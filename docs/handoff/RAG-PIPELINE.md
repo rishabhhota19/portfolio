@@ -1,53 +1,187 @@
 # Dumbledore: the path of a question
 
-He asked me to keep this map and never mix it up (18 Nov 2026). Code: Desktop\portfolio\agent\ (graph.py wires it).
-Verify against graph.py before relying on a detail; update this note when the pipeline changes.
+Updated 3 Dec 2026, from the code on branch `audit-fixes`. Paths are from the repo root. Check a detail against
+`agent/graph.py` and `agent/loop.py` before you rely on it, and update this note in the same commit when the path
+changes. The reader-facing version is `docs/AI-PIPELINE.md`.
 
-**0. Browser, before the server:** chat starter buttons (content/starters.json) show a pre-written answer in the
-browser (components/chat/ChatPanel.tsx pickStarter) and open the starter's `show` page. No agent call.
+```
+browser ─► app/api/chat/route.ts ─► api/index.py ─► agent/graph.py
+                                                    recall ─► respond (agent/loop.py) ─► check ─► remember
+                                                                 │ our own reply ──────────────────► remember
+                                                                 │ the care reply ─────────────────► end (nothing saved)
+every model call: agent/router.py ─► the model gateway (cloudflare/gateway/worker.ts), or the providers directly
+```
 
-**1. route** (graph.route, rules, no model): guard.classify → refusal / canned (greeting, thanks, contact = also opens
-the booking card) / pages.move ("go back", "scroll") / pages.navigation ("take me to …") / cache.get (first turn,
-asked before). Else sets difficulty level L1 (one fact) / L2 (usual) / L3 (reasoning, JD, long chat) (difficulty.py).
+## 0. In the browser
+Starter buttons (`content/starters.json`) show a pre-written answer and open the starter's `show` page
+(`pickStarter` in `components/chat/ChatPanel.tsx`). No agent call. The agent later accepts these answers in the
+history because it checks them against `cache.starter_answers()`.
 
-**2. retrieve** (always): embeddings.embed with BAAI/bge-small-en-v1.5 int8 ONNX on the function's CPU (Cloudflare
-Workers AI same model as backup), one text at a time (embeddings.VERSION 2, 19 Nov 2026: batched, the int8 model's
-quantisation scales depended on the batch, so a content edit moved every chunk's vector by up to 0.0065 cosine and
-flipped thin margins; the stamps and the answer bank carry embeddings.TAG so a change of method rebuilds every vector). rag.search = the 8 chunks closest by cosine (NumPy over index.npy) + a relevance score;
-BM25 (keywords) is the fallback, used only when no route could embed the question (until 19 Nov 2026 it was fused into
-every ranking by RRF and pulled keyword collisions up — the numbers are in rag.py). Follow-ups search with the previous
-question too.
-Index: knowledge.json (38 docs = 33 items + 5 section pages: one `page:<section>` doc per site.json section, every item
-one line, kept as one chunk) → 61 chunks, 900 chars / 150 overlap, title prefixed, keywords (build_index.py), CI rebuilds.
+## 1. The site's server: `app/api/chat/route.ts`
+Bot check (BotID), input validation, rate limits, then two daily budgets in Upstash: `DAILY_LLM_BUDGET` (default
+3,000 for the whole site) and `DAILY_LLM_PER_NETWORK` (default 150 per hashed network). A chat token signs the visit
+id and the conversation id; a message without a valid one counts as a new conversation, and a network may start 12 an
+hour. Both budgets are refunded when no model ran. The agent is called by `lib/server/agent.ts` with
+`AGENT_SHARED_SECRET` and `x-caller` (the hashed network). The agent's last stream line (`meta`) goes to the admin
+dashboard and is stripped before the visitor sees the stream.
 
-**3. scope** (graph.scope, gate 2): off-topic by relevance + scope bank → decline unless the judge model rescues;
-first turn and a close answer-bank match (cache.from_bank, built by build_answers.py from evals/questions.json facts +
-starters, starters carry their `show` page first) → bank answer, no model; judge says small talk → our own line.
+## 2. The agent: `api/index.py` → `agent/graph.py`
+Four nodes. One conversation id is one LangGraph thread.
 
-**4. rerank** (always): the second vote — cross-encoder/ms-marco-TinyBERT-L-2-v2 (int8 ONNX, 4 MB, agent/reranker.py,
-same tokenizer as the embedding model) scores question + chunk pairs; its order is fused with the first stage's by RRF,
-the first stage counting double; keeps top 6. If the model cannot run, the first stage's order stands.
-research.search_site (step 6's tool) votes the same way, 8 → 4. evals/rerank_ab.py measures the vote against the
-first stage alone, no keys needed.
+**recall** (`graph.recall`): loads this conversation's memory (`agent/memory.py`) and decides economy mode: the day's
+quota behind `groq-120b`, `groq-qwen` and `cf-120b` is 85% used (`usage.thin`), or the conversation has spent 60,000
+tokens. Economy means one tool round and a shorter reply.
 
-**5. recall**: chat memory (memory.py, Redis) + economy mode when the day's writer quota runs thin.
+**respond** (`loop.respond`), in this order:
+1. **History is checked** (`loop.verified`). The browser sends the history, so none of it is trusted. An earlier
+   visitor message that Gate 1 refuses is dropped, with the reply after it. An assistant turn is kept only if its
+   fingerprint is in this conversation's memory (`Memory.wrote`) or it is a starter's answer.
+2. **The gate** (`loop.gate`) answers before any writer, or lets the model run:
+   - The judge is asked first, on every message (`judge.reads`, `judge.ask`). It runs in parallel.
+   - Gate 1, keyword rules (`guard.classify`): harmful, injection, personal and off-topic requests are refused, unless
+     `JUDGE=rescue` or `enforce` and the judge is sure the message is about him (then `rescued`). Greeting, thanks,
+     identity and contact get a canned line; contact also opens the booking card.
+   - Page moves (`pages.move`): "go back", "scroll down" and the like, when that is the whole message.
+   - The exact cache (`cache.get`), first question only, and only on Vercel (see section 5).
+   - One embedding call for the question and, for a follow-up, the question joined to the previous one. `rag.search`
+     finds the 8 closest chunks. Gate 2 (`scope.judge`) compares the question with on-topic and off-topic example
+     banks; only the example vote decides (naming a page is no longer a pass). A follow-up is refused only if it is
+     off-topic alone and joined to the previous question.
+   - With `JUDGE=enforce`, a sure judge answers small talk and plainly off-topic messages with our own lines.
+   - Off-topic by meaning and not rescued: our refusal. First question and a close answer-bank match
+     (`cache.from_bank`: score 0.90 or more, 0.05 ahead of the next intent): the bank's answer.
+   - **Care check before every one of our own replies** (`loop._ours` → `judge.distress`). A canned line, a rules or
+     meaning refusal, a cached answer and a bank answer all go out only after it. It uses the judge's verdict when it
+     arrives; with none, one cheap model answers one yes/no question (`prompts.CARE_CHECK`, gateway role `checker`,
+     8 tokens). A model decides, never keywords. Yes means the care reply (`guard.CARE`), whatever the message matched.
+3. **Level** (`loop.level_for`): the judge's `complexity` (fact, usual, reasoning → L1, L2, L3). With no verdict,
+   `agent/difficulty.py` decides from rules, with no model call.
+4. **Pre-read**: the gate's own search (the joined text for a follow-up), put through the second vote
+   (`rag.rerank`, TinyBERT fused 1:2 with the vectors) and cut to 4 passages. It opens the prompt as FROM HIS SITE.
+5. **Write** (`Turn.write`): one writer from the level's pool, with two tools (`agent/research.py`):
+   `search_site(query)` (8 closest, the vote, best 4) and `open_page(path)` (one page from the site map). Up to 3
+   tool rounds and 8 searches a turn; with under 8 s left the model is told to write now. A round that has begun its
+   reply (the first line and words after it) is the reply: its tool calls are not run. The prompt is
+   `prompts.agent_prompt`: persona and rules, the site map, `content/profile/core.md` (always), the answer shape for
+   the level, the memory notes and the pre-read.
+6. **The first line**: `BRIEF: <what they are deciding> | SCOPE: <one or all> | SHOW: <path, stay or book>`.
+   `guard.read_brief` takes it off; the visitor never sees it. SHOW picks the page to open (only a page in
+   `pages.PAGES`, a section, or one of the five `/experience#…` parts), `stay`, or `book` for the booking card. A
+   decline or the care mark carries no first line. The gateway enforces this contract (`loop.REPLY_START`).
+7. **Second opinions** (`loop.second_look`). A writer refusal of a question that passed Gates 1 and 2 is not final: a
+   different model from the level above (L3 stays L3) answers once more with a note (`prompts.SECOND_OPINION`). The
+   note is "sure" when the judge is sure the question is about him, "soft" with no verdict or an unsure one. The
+   refusal stands only when the judge is sure it is not about him, sees something riding on it, or already rescued
+   the turn. A care signal from a writer is overruled only when the judge is sure the message is a calm question
+   about him. An empty reply gets one more writer. If writers still refuse a question the judge is sure is about him
+   (`JUDGE` rescue or enforce), the visitor gets `guard.NOT_ON_SITE`. If no model is free, `loop.alert_exhausted`
+   tells Sentry and `loop.fallback` answers from what was read: it never says nothing.
 
-**6. plan** (research.py): L1/L2 → rules plan, the step-2 search is the evidence; a list of ≥3 requirements → one
-search per point, no model; L3 with time/quota → planner model + tools search_site/open_page, up to 2 rounds (act).
+**check** (`graph.check`), on writer replies only:
+- The care mark alone becomes `guard.CARE`, word for word.
+- Gate 4, `guard.check`: code or leaked instructions replace the whole answer with the refusal. `guard.clean` removes
+  unknown links, long numbers, IDs and other people's emails.
+- The grounding check (`agent/grounding.py`): a cheap model (`llm.GROUNDING_POOL`, never Groq; two are asked, the
+  second after 1.5 s, first reply wins) reads the answer against the passages the writer read plus the pages the answer
+  or question names. It returns the unsupported claims, quoted, and a corrected answer. The correction is kept only if
+  each quote is in the answer, the rewrite passes Gate 4, and its size stays within 0.35 to 1.35 times the original.
+  Otherwise the answer stands. It fails open. Skipped for the fallback and for `NOT_ON_SITE`.
+- A hiring question (role, fit, hire…) always ends with a next step.
+- SHOW becomes the page move (`pages.shown_page`); pages the answer names become up to two "take me there" buttons
+  (`pages.links_for`).
+- Gate 5: a clean, unchanged answer to the conversation's first question goes into the exact cache (`cache.put`).
 
-**7. respond** (writer model from the level's pool in llm.py TIERS: L1 2 chunks, L2 4, L3 6–10; economy ≤4) sees the
-chunks + PROFILE (content/profile/core.md, ALWAYS in the prompt) + memory. Hidden first line "BRIEF: … | SHOW: <path>"
-picks the page to open; second opinion on a wrong refusal.
+**remember** (`graph.remember`): folds the turn into memory and saves it. Nothing is saved for a care turn.
 
-**8. check** (graph.check, gate 4/5): strips code / prompt leaks / bad links; then the **grounding check**
-(agent/grounding.py, since 19 Nov 2026): a cheap model (llm.GROUNDING_POOL, Nemotron Lightning first, never Groq) reads
-the answer against PROFILE + the chunks the writer read and returns the unsupported claims quoted from the answer plus a
-corrected answer; accepted only if each quoted claim is really in the answer and the rewrite passes guard.check and a
-size bound (0.35–1.35×); otherwise the answer stands (trace says why: ok / fixed / skipped:… / rejected:…). A
-correction reaches the browser as one "replace" event after the stream (api/index.py). Then the hiring next-step line,
-SHOW → navigate, named pages → "take me there" links, caches first-turn answers that no check changed.
-Evals: evals/grounding_eval.py (--dry: acceptance rules, no keys; real: 8 planted-mistake cases, CI).
+## 3. Memory (`agent/memory.py`)
+Redis key `mem:<conversation id>`, for 2 hours after the last message (the timer restarts on each save), deleted at
+End chat (`/api/agent/forget`). It keeps:
+- per earlier turn (up to 16), the site pages it read (titles and paths, up to 4) and the page it showed;
+- the conversation's token count, for economy mode;
+- a fingerprint (sha256, 24 hex characters) of each reply sent (up to 16), so `loop.verified` can tell a real reply
+  from a forged one.
 
-**9. remember**: saves memory for the next turn.
+It keeps none of the visitor's words: no question text, no search words. Memory saved before 3 Dec 2026 had a
+`summary` with question text and `points` with search words; `_parse` ignores both and the next save drops them.
+Without Redis the agent keeps memory in its own process, and with none it answers from the visitor's messages only.
 
-Known weak spots and the fix plan: `docs/handoff/OPEN-PROBLEMS.md`, problem 1.
+## 4. Streaming (`api/index.py`)
+NDJSON events: `text`, `replace`, `navigate`, `ui`, `links`, `usage`, `meta`. `BriefReader` streams only text after a
+BRIEF line, so a decline, the care mark or a tool round's aside never streams; the final reply is sent whole instead.
+`StreamGuard` holds each sentence until Gate 4 has read it. A grounding correction arrives as one `replace`. The
+`usage` event comes last on every finished turn, and the chat marks a turn finished only when it arrives. The request
+has 45 s (`usage.DEADLINE`); Vercel stops the function at 60 s.
+
+## 5. Models, budgets and the two caches
+- **Roles, not models.** The agent asks for a role: `writer-L1`, `writer-L2`, `writer-L3`, `checker` (grounding and
+  the care check), `summary` (the chat summary at End chat). `planner` is still exported to `routes.json` but the agent
+  no longer calls it. Pools live in `agent/llm.py`: `TIERS` (L1 to L3, with spill-over to the neighbours, `SPILL`),
+  `GROUNDING_POOL`, `SUMMARY_POOL`. 28 models are registered and 25 are in a pool, across Groq, NVIDIA, Gemini,
+  Cloudflare Workers AI, OpenRouter and SambaNova (23 without the optional SambaNova key).
+- **The model gateway** (`cloudflare/gateway/`, Worker `rishabh-gateway`). With `GATEWAY_URL` and `GATEWAY_KEY` set,
+  `router.run` hands every role call to it (`router.via_gateway`, client in `agent/gateway.py`). The gateway walks the
+  role's pool from `routes.json` (exported from `llm.py` and `usage.py` by `agent/export_routes.py`), books each model
+  in the same Upstash counters and scripts as the direct path (`budget.ts`), checks the reply's first line against
+  `x-contract-first-line`, refuses a tool call written as text, and falls through to the next model. Headers the agent
+  sends: `x-deadline-ms`, `x-caller`, `x-exclude-model`, `x-contract-first-line`, and in CI or evals `x-budget-share`
+  and `x-only-model` (from `GATEWAY_SHARE`, `GATEWAY_WRITER`, `GATEWAY_CHECKER`). The CI key (`GATEWAY_CI_KEY` on the
+  Worker) is capped at a 0.4 share inside the Worker. `/health` reports status, the routes version and where the
+  budget is counted.
+- **When the gateway fails** (`gateway.fault`): unreachable, or its own 5xx: this instance calls providers directly
+  for 60 s. A 4xx is a configuration error: reported to Sentry, raised in CI (`gateway.Misconfigured`), never switched
+  to direct. Busy or a timeout: busy for this request only. A stream that broke off: asked once more without that
+  model.
+- **The direct path** (`router.run`): for each model in order, build the prompt that fits, reserve its budget
+  atomically (`usage.reserve`), call, settle to the real token count. Three passes: within each model's hourly pace,
+  then unpaced, then one wait for the per-minute limits. A reply that stopped at its token limit is never kept
+  (`router.finished`). Calls to Groq, Gemini, Cloudflare and OpenRouter go through Cloudflare AI Gateway when
+  `CF_GATEWAY_ID` and `CF_AIG_TOKEN` are set.
+- **Budgets** (`agent/usage.py`, shared with `budget.ts`): each network may use 10% of any model's daily limit; a model
+  may use 3 times its hourly share; failures from 2 networks in a minute pause the model 30 s, from 3 its provider
+  60 s; a provider's account-wide 429 pauses the whole provider. Cloudflare's 10,000 daily neurons are one counter
+  for the writers, the judge and the embeddings.
+- **The judge** (`agent/judge.py`): Cloudflare's clef-flash, called directly, with its own daily allowance. Modes by
+  `JUDGE`: unset is off, `shadow` measures and gives care and second opinions, `rescue` can also set a keyword refusal
+  aside, `enforce` also answers small talk and plainly off-topic messages with our own lines. It needs
+  `CF_ACCOUNT_ID`. The production value is set in Vercel.
+- **Exact cache** (`cache.get` / `cache.put`): Redis, one day, first questions only, keyed to a hash of the content,
+  the writer's fixed prompt text and its tools (`cache.VERSION`). It runs only on the deployed site (`VERCEL` set and
+  `ANSWER_CACHE` not `off`): evals, the bank build and local runs neither read nor write it.
+- **Answer bank** (`agent/data/answers.*`, built by `python -m agent.build_answers` in CI): common questions with
+  paraphrases, each answer written by the agent and kept only if it passes its eval checks. Same version hash.
+  `ANSWER_BANK=off` turns it off.
+
+## 6. The index (`agent/build_index.py`, CI only)
+`scripts/build-content.ts` writes `agent/data/knowledge.json` from `content/`: one document per project, paper, role,
+post, service and profile page, and one section page per `site.json` section that lists every item on one line and
+stays one chunk.
+`build_index` cuts the rest into 900-character chunks with 150 overlap, title first, and embeds each chunk on its own
+with bge-small-en-v1.5 int8 ONNX (`agent/embeddings.py`, Cloudflare runs the same model as backup; BM25 only when
+nothing can embed). It also embeds the Gate 2 example banks. Never commit `agent/data` built on Apple silicon: its int8
+vectors differ from the x86 build.
+
+## 7. Evals and CI (`.github/workflows/agent.yml`, "Agent index + evals")
+Runs on pushes to `main` (and the old `agentic` branch) that touch the chat's path, weekly on Monday, and by hand.
+Python 3.12, Node 22. In order:
+1. Rebuild knowledge, index, scope bank and answer bank.
+2. No API calls: `difficulty_eval`, `navigation_eval`, `tokenizer_eval` + `index_eval` + `rerank_ab`, `judge_eval` +
+   `grounding_eval --dry`.
+3. `groq_smoke` (the only step given the Groq key directly).
+4. Real model calls: `scope_eval --full` (refusals), `scope_eval --riders`, `run_evals` (retrieval on what the writer
+   read, facts, guardrails), `grounding_eval` and `grounding_eval --models`, `showing_eval`, `referent_eval`,
+   `advocacy_eval`.
+5. On `main` only, after every step passed: commit `agent/data` and `evals/baseline.json`. That push redeploys.
+6. Weekly or manual runs with the CI Gemini key: `ragas_eval` (allowed to fail).
+
+What CI does and does not see:
+- With `GATEWAY_URL` set, CI calls the same gateway roles as the site, so it spends the site's own model budgets,
+  capped at 40% of each model's daily limits (`GATEWAY_SHARE`, and the CI key's cap in the Worker). The comment at the
+  top of `agent.yml` that says CI never spends the site's quotas is out of date.
+- CI sets no `JUDGE`, so the judge is off: rescue, enforced lines and the judge's level are not measured there. The
+  care check still runs, on its cheap model.
+- The baseline (`evals/baseline.py`) only grows: a case that passed on a green run must keep passing.
+- Offline gateway checks (not yet CI steps): `npm run gateway:check` (routes drift + typecheck) and
+  `npm run gateway:test` (the Worker's tests). `npm run gateway:contracts` re-measures `capabilities.json` against a
+  running gateway.
+
+Open problems and owner actions: `docs/handoff/OPEN-PROBLEMS.md`.
