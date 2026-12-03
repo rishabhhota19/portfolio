@@ -8,7 +8,7 @@ const paths = [
   {
     kicker: "For recruiters",
     title: "Hiring for an AI role?",
-    body: "Sr. AI Researcher, three-plus years from paper to production: agents, fine-tuning and medical imaging. One paper published, two under review.",
+    body: "Sr. AI Researcher and former founding AI engineer: nearly four years in industry, six in AI research, from paper to production. Two papers published, five more submitted or in progress.",
     from: "recruiters",
     second: { href: site.resume, label: "Download résumé", event: "resume_download" },
   },
@@ -22,10 +22,10 @@ const paths = [
 ];
 
 const stats = [
-  { value: "96%", label: "Accuracy, knee X-ray OA grading on AWS" },
+  { value: "98%", label: "KL grading accuracy, knee X-ray pipeline in production at Fortis Hospital" },
   { value: "1 day", label: "Launch collateral via multi-agent system, down from 7–10" },
   { value: "IF 2.3", label: "LCSNet, published in Elsevier IBM" },
-  { value: "3+ yrs", label: "Shipping research into production" },
+  { value: "Nearly 4 yrs", label: "In industry; 6 years in AI research" },
 ];
 
 const prompts = [
@@ -54,7 +54,7 @@ export default function Home() {
           <div className="reveal" style={{ ["--i" as string]: 2 }}>
             <p className="max-w-xl text-lg leading-relaxed text-muted sm:text-xl">
               Agents and multi-agent orchestration, LLM fine-tuning and serving, medical-imaging models, and research on
-              when quantum-inspired attention actually helps. Three-plus years taking ideas from paper to production.
+              when quantum-inspired attention actually helps. Nearly four years in industry and six in AI research, from OsteosConnect's founding team to Simplilearn, taking ideas from paper to production.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
               <BookCall from="hero" className="btn-lg">

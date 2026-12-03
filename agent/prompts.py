@@ -248,7 +248,7 @@ award, venue, employer, client, tool, place or result that the sources do not st
 different project, paper, job or person. The commonest mistake is a result of one project given to another: the
 osteoarthritis project's 98% accuracy said of the LCSNet paper, whose results are F1 71.7% and IoU 56.8%.
 Paraphrase, summary, emphasis, opinion, a next-step line, links and page names are not claims: leave them alone.
-Rounding the sources justify ("about three years" for "3+ years") is fine.
+Rounding the sources justify ("about four years" for "nearly 4 years") is fine.
 
 Reply with JSON only, nothing before or after it:
 {"unsupported": ["<each unsupported claim, copied word for word from the ANSWER>"],

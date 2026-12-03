@@ -1,7 +1,7 @@
 [
   {
     "q": "What does Rishabh do right now?",
-    "a": "He's a **Sr. AI Researcher at Simplilearn** in Bengaluru (since Mar 2026). He researches new AI tech hands-on and turns it into agentic automation for complex business workflows. Before that he was an AI Researcher at Simplilearn, and an AI Engineer at OsteosConnect, where he led an osteoarthritis X-ray pipeline graded at 98% accuracy, tested in a randomised controlled trial and deployed at Fortis.",
+    "a": "He's a **Sr. AI Researcher at Simplilearn** in Bengaluru (since Mar 2026). He researches new AI tech hands-on and turns it into agentic automation for complex business workflows. Before that he was an AI Researcher at Simplilearn, and a founding AI engineer at OsteosConnect, where he led an osteoarthritis X-ray pipeline from the MVP to production: 98% grading accuracy, tested in a randomised controlled trial at SRM Medical College, Trichy, and deployed at Fortis Hospital.",
     "show": {
       "path": "/experience#01-simplilearn-sr-ai-researcher",
       "label": "Sr. AI Researcher"
@@ -9,7 +9,7 @@
   },
   {
     "q": "What's his strongest project?",
-    "a": "Two stand out:\n- **[Product Launch System](/projects/product-launch-system):** AI automation with a human in the loop, one unified system that connects three teams (product, content review and design) from programme sheet to editable Illustrator artwork; **88 tested versions in eleven weeks**, in use as an internal tool.\n- **Osteoarthritis X-ray grading (OsteosConnect):** **98% accuracy and AUC** on Kellgren–Lawrence grading, report to the doctor in under 2 minutes, deployed at Fortis Hospital.",
+    "a": "Two stand out:\n- **[Product Launch System](/projects/product-launch-system):** AI automation with a human in the loop, one unified system that connects three teams (product, content review and design) from programme sheet to editable Illustrator artwork; **88 tested versions in eleven weeks**, in use as an internal tool.\n- **Osteoarthritis X-ray grading (OsteosConnect, as a founding AI engineer):** **98% accuracy and AUC** on Kellgren–Lawrence grading, report to the doctor in under 2 minutes; tested in a randomised controlled trial at SRM Medical College, Trichy, and in production at Fortis Hospital.",
     "show": {
       "path": "/projects/product-launch-system",
       "label": "Product Launch System"

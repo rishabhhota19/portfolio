@@ -7,9 +7,9 @@ summary: Always-on context for the recruiter agent. Keep this short; details liv
 
 **Now:** Sr. AI Researcher at Simplilearn (on-site, Bengaluru), since Mar 2026. Works on automating complex workflows, agentic orchestration, open source, and hands-on research into new AI tech. Before that, AI Researcher at Simplilearn (Mar 2025 – Mar 2026).
 
-**Experience:** 3+ years turning AI research into production prototypes and AWS-hosted pipelines.
+**Experience:** nearly 4 years in industry and 6 years of AI research, turning research into production systems: a founding AI engineer at OsteosConnect, now Sr. AI Researcher at Simplilearn.
 - Simplilearn — Sr. AI Researcher (Mar 2026 – present), AI Researcher (Mar 2025 – Mar 2026).
-- OsteosConnect Inc (remote, California) — AI Engineer (Feb 2024 – Mar 2025), AI/ML Intern (Jul 2023 – Jan 2024). Led clinicians and engineers to an osteoarthritis X-ray pipeline: Kellgren–Lawrence grading at 98% accuracy and AUC, segmentation double-check, report to the doctor in under 2 minutes; tested in a randomised controlled trial at SRM Trichy; deployed at Fortis Nagarbhavi, Bengaluru; >90% concordance with radiologists; outperformed competitor RBKnee.
+- OsteosConnect Inc (remote, California) — Founding AI Engineer on the founding team (Feb 2024 – Mar 2025), AI/ML Intern before that (Jul 2023 – Jan 2024). As a founding engineer he led clinicians and engineers from the MVP to an osteoarthritis X-ray pipeline in production: Kellgren–Lawrence grading at 98% accuracy and AUC, segmentation double-check, report to the doctor in under 2 minutes; tested in a randomised controlled trial at SRM Medical College, Trichy; deployed and scaled at Fortis Hospital, Nagarbhavi, Bengaluru; >90% concordance with radiologists; outperformed competitor RBKnee.
 - Smartknower (Bangalore) — Data Science & ML Intern (Nov 2020 – Jan 2021).
 
 **Education:** B.E. Electronics & Communication, B.M.S. College of Engineering, Bangalore (2019–2023).

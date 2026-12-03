@@ -25,7 +25,7 @@ keywords: [education, degree, college, university, bmsce, certification, certifi
 - Best Team Award at Simplilearn (Q3) for automating collateral creation for new program launches, cutting turnaround from 7–10 days to 1 day.
 - Published the novel LCSNet architecture in Intelligence-Based Medicine (Elsevier, Impact Factor 2.3).
 - Built a scalable sales-training system at Simplilearn.
-- Led MVP development with doctors and researchers at OsteosConnect; his osteoarthritis classification and reporting solution outperformed competitor RBKnee.
+- As a founding engineer, led MVP development with doctors and researchers at OsteosConnect; his osteoarthritis classification and reporting solution went into production at Fortis Hospital and outperformed competitor RBKnee.
 - 6th prize, final-year major project showcase at BMSCE.
 - Published in Springer and Inderscience venues.
 - 2nd prize, Coca-Cola Cup district-level football.

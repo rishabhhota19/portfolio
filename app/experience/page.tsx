@@ -11,7 +11,7 @@ export default function ExperiencePage() {
   return (
     <>
       <PageIntro label="Experience" title={<>From DICOM files to <em className="text-accent">agent fleets.</em></>}>
-        Three-plus years across healthcare AI and ed-tech, from research prototypes to production pipelines.
+        Nearly four years in industry and six in AI research, across healthcare AI and ed-tech: a founding AI engineer at OsteosConnect, from research prototypes to production at Fortis Hospital.
       </PageIntro>
 
       <section className="mx-auto max-w-6xl px-5 sm:px-8">

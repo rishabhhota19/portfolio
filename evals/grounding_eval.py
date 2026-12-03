@@ -43,7 +43,7 @@ CASES = [
      "**88 tested versions in eleven weeks**, and it is in use as an internal tool.\n- [Product Launch System](/projects/product-launch-system): three teams, from programme sheet to editable artwork.",
      ["project:product-launch-system"], ("unchanged",)),
     ("years-paraphrase", "How many years of experience does he have?",
-     "**About three years** of turning AI research into production prototypes and AWS-hosted pipelines.",
+     "**About four years** in industry and six years of AI research, turning research into production systems.",
      [], ("unchanged",)),
     ("invented-tool", "What did he build the Product Launch System with?",
      "**Claude Agent Skills, Adobe Illustrator automation and Kubernetes**, with a human in the loop.\n- 88 tested versions in eleven weeks.",
