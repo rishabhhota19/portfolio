@@ -185,12 +185,15 @@ lives only in the tab; the agent keeps a short-lived working memory (below). Whe
 | `api/index.py` | FastAPI: `/api/agent/chat` (NDJSON events), `/api/agent/warm`, `/api/agent/summarize`, `/api/agent/session/{id}`, `/api/agent/health` |
 | `evals/run_evals.py` | Retrieval / fact / guardrail checks over `evals/questions.json` |
 | `evals/scope_eval.py` | Refusal pipeline: leaks and false refusals over `evals/scope.json` |
-| `evals/navigation_eval.py` | "Take me to …" lands on the right page (`evals/navigation.json`, no API calls) |
+| `evals/navigation_eval.py` | Every page the agent can name exists and lands on itself, the Experience page's parts have their anchors, moves are moves (`evals/navigation.json`, no API calls) |
+| `evals/memory_eval.py` | Session memory with a scripted writer: what is kept (never the visitor's words), the next turn, forged replies dropped; no API calls |
+| `evals/harness.py` | How the model evals ask the agent: as the chat endpoint does, with one rule for a turn no model answered |
+| `evals/summary.py` | CI: the evals' reports as one table on the run page |
 | `evals/ragas_eval.py` | RAGAS: faithfulness, answer relevancy, context precision |
 | `evals/rerank_ab.py` | The second vote vs the first stage alone at the writer's depth (hits, MRR@6), and the BM25 fallback; no keys |
 | `evals/grounding_eval.py` | The grounding check on answers with planted mistakes (caught / false alarms); `--dry` tests its acceptance rules with no keys |
 | `evals/model_bench.py` | Is a free model good enough for a pool? Fact accuracy, latency, tokens |
-| `evals/groq_smoke.py` | CI: one real question per Groq model (a broken key or path fails) |
+| `evals/groq_smoke.py` | CI: one real question per Groq model, on the live writer's prompt (a broken key or path fails) |
 | `evals/advocacy_eval.py` | Recruiter cases (`evals/advocacy.json`): proof, links, a next step, no invented gaps |
 | `evals/baseline.py` | The ratchet: a case that passed before must keep passing (`evals/baseline.json`) |
 | `app/api/*` | Next.js gateway: security checks, then calls the Python agent; logging + lead email |
@@ -235,16 +238,18 @@ npm run evals         # checks; writes evals/results.jsonl
 npm run evals:ragas   # RAGAS scores on those results (Gemini as the judge)
 npm run evals:rerank  # does the re-ranker beat RRF? (needs the Cloudflare keys)
 npm run evals:difficulty  # the L1/L2/L3 rules vs hand-labelled questions (no API calls)
-npm run evals:nav     # navigation: "take me to …" → the right page (no API calls)
+npm run evals:nav     # navigation: pages, the Experience page's parts, moves (no API calls)
 npm run evals:scope   # refusal pipeline through the whole agent: 0 leaks, 0 false refusals
 npm run evals:load    # concurrency: old vs new router at 5–100 simultaneous chatters (fake providers, real limits)
 python -m evals.advocacy_eval  # the 12 recruiter cases through the whole agent (real LLM calls)
 ```
 The **recruiter cases** check that Dumbledore represents him the way a good agent would and stays honest doing it: job
 descriptions, why hire him, weaknesses, too junior, a bio, a comparison. Each needs proof, links and a next step, with no
-invented gaps. The **ratchet** (`evals/baseline.py`) sits under the evals: a case that passed on the last fully green run
-must keep passing, however good the percentages look. A case that has never passed is reported but doesn't fail the
-run. Green full runs add to `evals/baseline.json` and never remove from it.
+invented gaps. The **ratchet** (`evals/baseline.py`) sits under the evals: a case that has passed must keep passing,
+however good the percentages look, judged on evidence: a case that fails on two recorded runs in a row is a regression
+and fails the run; a first failure is a warning. A case no model had capacity for is untested, never passed, and an
+eval with more than a fifth of its cases untested fails as not measured. Only CI on `main` records outcomes in
+`evals/baseline.json`, green run or red; cases are taken out of the ratchet only by a reviewed quarantine.
 
 ## Deploy (Vercel + Cloudflare, free)
 Push to `main`; Vercel builds the site and the Python function (`requirements.txt`).
