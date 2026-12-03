@@ -5,8 +5,9 @@ import { Suspense } from "react";
 import { AdminLogin } from "@/components/admin/AdminLogin";
 import { Dashboard } from "@/components/admin/Dashboard";
 import { COOKIE, adminConfigured, validSession } from "@/lib/server/admin";
+import { privateMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Dashboard", robots: { index: false, follow: false } };
+export const metadata: Metadata = privateMetadata("Dashboard");
 
 // Private: not in the nav, the sitemap or the agent's site map. The shell is static; who you are (the cookie)
 // is read inside Suspense, as Cache Components require.
@@ -25,6 +26,6 @@ async function Gate() {
   if (!adminConfigured()) {
     return <p className="text-muted">The dashboard isn&apos;t set up yet: add ADMIN_PASSWORD and ADMIN_SESSION_SECRET.</p>;
   }
-  const signedIn = validSession((await cookies()).get(COOKIE)?.value);
+  const signedIn = await validSession((await cookies()).get(COOKIE)?.value);
   return signedIn ? <Dashboard /> : <AdminLogin />;
 }

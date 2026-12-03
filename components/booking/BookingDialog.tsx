@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
-import { OPEN_BOOKING_EVENT } from "@/components/chat/events";
+import { OPEN_BOOKING_EVENT, openBooking } from "@/components/chat/events";
 
 // The card's code loads on the first click, not with every page.
 const BookingCard = dynamic(() => import("./BookingCard").then((m) => m.BookingCard), { ssr: false });
@@ -15,13 +15,14 @@ export function BookingDialog() {
   useEffect(() => {
     const open = (e: Event) => setFrom((e as CustomEvent<{ from: string }>).detail?.from || "site");
     window.addEventListener(OPEN_BOOKING_EVENT, open);
-    // A link can open it too: the 3D site's "Book a call" lands on /?book=3d. Read once, then the URL is cleaned.
+    // A link can open it too: the 3D site's "Book a call" lands on /?book=3d. Read once, then the URL is cleaned, and
+    // it opens the way every button does (the event above), as the chat's /?chat=1 does in ChatLauncher.tsx.
     const url = new URL(window.location.href);
     const linked = url.searchParams.get("book");
     if (linked !== null) {
-      setFrom(linked.replace(/[^a-z0-9 -]/gi, "").slice(0, 30) || "link");
       url.searchParams.delete("book");
       window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      openBooking(linked.replace(/[^a-z0-9 -]/gi, "").slice(0, 30) || "link");
     }
     return () => window.removeEventListener(OPEN_BOOKING_EVENT, open);
   }, []);

@@ -3,7 +3,7 @@
 // language — and the server adds the city-level location and network. Never anything the visitor typed.
 import type { VisitRequest } from "@/lib/chat-types";
 
-type Saved = Omit<VisitRequest, "activeSeconds"> & { activeMs: number };
+type Saved = Omit<VisitRequest, "activeSeconds" | "token"> & { activeMs: number; token?: string };
 
 const KEY = "visit";
 const MAX = 60; // pages / actions kept per visit
@@ -57,6 +57,29 @@ export function currentVisit(): Saved {
 
 export const sessionId = () => currentVisit().sessionId;
 
+let asking: Promise<string | undefined> | null = null;
+
+/** The visit's analytics token: asked for once per tab from /api/visit/start (behind BotID) and kept with the visit.
+ * The heartbeats and the visit report carry it; without one they aren't sent, since the server would write nothing. */
+export function visitToken(): Promise<string | undefined> {
+  const v = currentVisit();
+  if (v.token) return Promise.resolve(v.token);
+  asking ??= fetch("/api/visit/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId: v.sessionId }) })
+    .then((r): Promise<{ token?: string }> | { token?: string } => (r.ok ? r.json() : {}))
+    .then(({ token }) => {
+      if (token) {
+        v.token = token;
+        save();
+      }
+      return token;
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      asking = null;
+    });
+  return asking;
+}
+
 export function addPage(path: string) {
   const v = currentVisit();
   if (v.pages[v.pages.length - 1] !== path && v.pages.length < MAX) {
@@ -89,11 +112,13 @@ let pinged = false;
 const ANALYTICS = (process.env.NEXT_PUBLIC_ANALYTICS_URL ?? "").replace(/\/+$/, ""); // cloudflare/analytics/
 
 /** Presence for the admin dashboard ("on the site now"): on each page change and every 30 s, only while visible. */
-export function ping() {
+export async function ping() {
   const v = currentVisit();
   const page = v.pages[v.pages.length - 1];
   if (!page || document.visibilityState !== "visible") return;
-  const body = JSON.stringify({ sessionId: v.sessionId, page, first: !pinged, referrer: v.referrer, utm: v.utm });
+  const token = await visitToken();
+  if (!token) return;
+  const body = JSON.stringify({ sessionId: v.sessionId, token, page, first: !pinged, referrer: v.referrer, utm: v.utm });
   pinged = true;
   const viaSite = () => {
     fetch("/api/visit/live", { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: true }).catch(() => {});
@@ -126,14 +151,15 @@ export function warmAgent() {
   fetch("/api/agent/warm", { priority: "low" }).catch(() => {});
 }
 
-/** Reports the visit (called when the tab is hidden or closed). Skipped if nothing much changed. */
+/** Reports the visit (called when the tab is hidden or closed). Skipped if nothing much changed, or if the tab has no
+ * token yet (it closed within a moment of opening): the page may be closing, so there is no time to ask for one. */
 export function sendVisit() {
-  const { activeMs, ...rest } = currentVisit();
+  const { activeMs, token, ...rest } = currentVisit();
   const activeSeconds = Math.round(activeMs / 1000);
   const changed = `${rest.pages.length}:${rest.actions.length}:${Math.floor(activeSeconds / 30)}`;
-  if (changed === lastSent || rest.pages.length === 0) return;
+  if (changed === lastSent || rest.pages.length === 0 || !token) return;
   lastSent = changed;
-  const body = JSON.stringify({ ...rest, activeSeconds } satisfies VisitRequest);
+  const body = JSON.stringify({ ...rest, token, activeSeconds } satisfies VisitRequest);
   // sendBeacon is built for this: the browser delivers it even while the page is closing.
   const sent = navigator.sendBeacon?.("/api/visit", new Blob([body], { type: "application/json" }));
   if (!sent) {

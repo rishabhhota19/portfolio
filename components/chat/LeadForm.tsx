@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import site from "@/content/site.json";
+import { Field, TextField } from "@/components/site/Field";
 
 export type LeadDetails = {
   name: string;
@@ -15,9 +17,6 @@ type Props = {
   onSubmit: (lead: LeadDetails) => Promise<string | null>; // null = sent; otherwise what to tell the visitor
   onCancel: () => void;
 };
-
-const field =
-  "w-full rounded-xl border border-rule bg-paper px-3.5 py-2.5 text-sm outline-none transition-colors placeholder:text-muted/70 focus:border-accent";
 
 export function LeadForm({ onSubmit, onCancel }: Props) {
   const [state, setState] = useState<"idle" | "sending" | "error">("idle");
@@ -43,38 +42,44 @@ export function LeadForm({ onSubmit, onCancel }: Props) {
   }
 
   return (
-    <form onSubmit={handle} className="space-y-2.5 rounded-3xl border border-rule bg-surface p-5">
-      <p className="font-serif text-xl leading-tight">Share your details</p>
+    <form onSubmit={handle} aria-labelledby="lead-title" className="space-y-3 rounded-3xl border border-rule bg-surface p-5">
+      <p id="lead-title" className="font-serif text-xl leading-tight">
+        Share your details
+      </p>
       <p className="text-xs text-muted">Rishabh gets an email with your note and a short summary of this chat.</p>
-      <div className="grid grid-cols-2 gap-2">
-        <input name="name" required maxLength={80} placeholder="Your name" className={field} autoComplete="name" />
-        <input
+      <div className="grid grid-cols-2 gap-3">
+        {/* Focus lands here when the form opens: the button that opened it is gone. */}
+        <Field label="Your name" name="name" required maxLength={80} autoComplete="name" autoFocus />
+        <Field
+          label="Work email"
           name="email"
           required
           type="email"
           maxLength={120}
           pattern="[^@\s]+@[^@\s]+\.[^@\s]+"
           title="An email address like name@company.com"
-          placeholder="Work email"
-          className={field}
+          placeholder="name@company.com"
           autoComplete="email"
         />
-        <input name="company" maxLength={80} placeholder="Company" className={field} autoComplete="organization" />
-        <input name="role" maxLength={80} placeholder="Role you're hiring for" className={field} />
-        <input
+        <Field label="Company" optional name="company" maxLength={80} autoComplete="organization" />
+        <Field label="Role you're hiring for" optional name="role" maxLength={80} />
+        <Field
+          label="Phone"
+          optional
           name="phone"
           type="tel"
           maxLength={30}
           pattern="[+0-9\s().\-]*"
           title="Digits, spaces and + ( ) - only"
-          placeholder="Phone (optional)"
-          className={`${field} col-span-2`}
           autoComplete="tel"
+          className="col-span-2"
         />
       </div>
-      <textarea name="note" maxLength={600} rows={2} placeholder="Anything he should know? (optional)" className={field} />
+      <TextField label="Anything he should know?" optional name="note" maxLength={600} rows={2} />
       {state === "error" ? (
-        <p className="text-xs text-accent">{problem || "Couldn't send that — please email rishabhhota19@gmail.com directly."}</p>
+        <p className="text-xs text-accent" role="alert">
+          {problem || `Couldn't send that — please email ${site.email} directly.`}
+        </p>
       ) : null}
       <div className="flex items-center justify-end gap-2">
         <button type="button" onClick={onCancel} className="label px-3 py-2 hover:text-ink">

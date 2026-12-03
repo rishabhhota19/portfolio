@@ -1,9 +1,11 @@
 import { initBotId } from "botid/client/core";
 
-// Vercel BotID: invisible bot checks on the endpoints that spend LLM tokens, send email, or sign in.
-// (Not /api/visit: it's sent with sendBeacon while the page closes, which BotID can't sign.)
+// Vercel BotID: invisible bot checks on the endpoints that spend LLM tokens, send email, or sign in, and on the one
+// that gives a visit its analytics token. (Not /api/visit itself: it's sent with sendBeacon while the page closes,
+// which BotID can't sign; it carries that token instead.)
 initBotId({
   protect: [
+    { path: "/api/visit/start", method: "POST" },
     { path: "/api/chat", method: "POST" },
     { path: "/api/lead", method: "POST" },
     { path: "/api/book", method: "POST" },

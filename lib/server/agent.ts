@@ -2,14 +2,14 @@ import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import starters from "@/content/starters.json";
 import type { ChatMessage } from "@/lib/chat-types";
-import { ipHash } from "@/lib/server/request";
+import { ipHash, ownOrigin } from "@/lib/server/request";
 import type { SessionRow } from "@/lib/server/sheets";
 
-// Client for the Python agent (api/index.py). Locally AGENT_URL=http://127.0.0.1:8000;
-// on Vercel the agent lives on the same domain, so the request's own origin is used.
-function agentUrl(req: Request, path: string) {
-  const base = process.env.AGENT_URL || new URL(req.url).origin;
-  return `${base}/api/agent/${path}`;
+// Client for the Python agent (api/index.py). Locally AGENT_URL=http://127.0.0.1:8000. On Vercel the agent is this
+// same deployment (its /api/agent/* goes to the Python function, next.config.ts), at the address configuration gives
+// (ownOrigin), never the request's Host header: the shared secret below must only ever go to our own agent.
+function agentUrl(path: string) {
+  return `${process.env.AGENT_URL || ownOrigin()}/api/agent/${path}`;
 }
 
 if (process.env.VERCEL && !process.env.AGENT_SHARED_SECRET) {
@@ -17,22 +17,32 @@ if (process.env.VERCEL && !process.env.AGENT_SHARED_SECRET) {
   console.error("[agent] AGENT_SHARED_SECRET is not set: every call to the agent will be refused");
 }
 
+/** A preview deployment sits behind Vercel's protection. The call gets through with Vercel's automation bypass when it
+ * is switched on (VERCEL_AUTOMATION_BYPASS_SECRET, set by Vercel), else with the visitor's own Vercel sign-in cookie:
+ * that one cookie, never the visitor's others. Production needs neither. */
+function protectionPass(req: Request): Record<string, string> {
+  const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+  if (bypass) return { "x-vercel-protection-bypass": bypass };
+  const jwt = /(?:^|;\s*)(_vercel_jwt=[^;]+)/.exec(req.headers.get("cookie") ?? "")?.[1];
+  return jwt ? { cookie: jwt } : {};
+}
+
 function agentHeaders(req: Request) {
   return {
     "content-type": "application/json",
     "x-agent-secret": process.env.AGENT_SHARED_SECRET ?? "",
     "x-caller": ipHash(req), // hashed network: the agent's fair shares and outage detection count networks, not requests
-    cookie: req.headers.get("cookie") ?? "", // lets the call through Vercel's preview protection
+    ...protectionPass(req),
   };
 }
 
 const CHAT_TIMEOUT_MS = 50_000; // Vercel stops the route at 60 s; a hung call must not hold the visitor's placeholder until then
 
 /** Streams the agent's answer, or returns null if the agent is unavailable (logged, with a Sentry event: a wrong
- * secret or a crashed agent must never look like a quiet outage). */
+ * secret or a crashed agent must never look like a quiet outage) or the visitor left before it answered. */
 export async function askAgent(req: Request, conversationId: string, sessionId: string, messages: ChatMessage[]) {
   try {
-    const res = await fetch(agentUrl(req, "chat"), {
+    const res = await fetch(agentUrl("chat"), {
       method: "POST",
       headers: agentHeaders(req),
       body: JSON.stringify({ conversation_id: conversationId, session_id: sessionId, messages }),
@@ -45,6 +55,7 @@ export async function askAgent(req: Request, conversationId: string, sessionId: 
     }
     return res.body;
   } catch (err) {
+    if (req.signal.aborted) return null; // the visitor stopped or left before the first words: not an outage
     console.error("[agent] chat call failed:", err);
     Sentry.captureException(err);
     return null;
@@ -54,7 +65,7 @@ export async function askAgent(req: Request, conversationId: string, sessionId: 
 /** The model web's budgets today and the embedding lineup (admin dashboard). Costs ~70 Redis commands: on demand only. */
 export async function agentHealth(req: Request): Promise<Record<string, unknown> | null> {
   try {
-    const res = await fetch(agentUrl(req, "health"), { headers: agentHeaders(req), signal: AbortSignal.timeout(10_000) });
+    const res = await fetch(agentUrl("health"), { headers: agentHeaders(req), signal: AbortSignal.timeout(10_000) });
     return res.ok ? ((await res.json()) as Record<string, unknown>) : null;
   } catch {
     return null;
@@ -158,7 +169,7 @@ export async function summarizeChat(
   { conversationId = "", sharedDetails = false }: { conversationId?: string; sharedDetails?: boolean } = {},
 ): Promise<ChatSummary> {
   try {
-    const res = await fetch(agentUrl(req, "summarize"), {
+    const res = await fetch(agentUrl("summarize"), {
       method: "POST",
       headers: agentHeaders(req),
       body: JSON.stringify({ messages, shared_details: sharedDetails, session_id: sessionId, conversation_id: conversationId }),
@@ -178,7 +189,7 @@ export async function summarizeChat(
  * of it): the agent deletes its working memory of the conversation all the same, as the privacy page says it does. */
 export async function forgetChat(req: Request, conversationId: string): Promise<void> {
   try {
-    const res = await fetch(agentUrl(req, "forget"), {
+    const res = await fetch(agentUrl("forget"), {
       method: "POST",
       headers: agentHeaders(req),
       body: JSON.stringify({ conversation_id: conversationId }),
@@ -195,7 +206,7 @@ type Usage = Pick<SessionRow,"tokensIn" | "tokensOut" | "tokensTotal" | "llmCall
 /** The visit's real token totals (counted by the Python agent). Empty if the visitor didn't use the LLM. */
 export async function sessionUsage(req: Request, sessionId: string): Promise<Usage> {
   try {
-    const res = await fetch(agentUrl(req, `session/${sessionId}`), { headers: agentHeaders(req), signal: AbortSignal.timeout(5000) });
+    const res = await fetch(agentUrl(`session/${sessionId}`), { headers: agentHeaders(req), signal: AbortSignal.timeout(5000) });
     if (!res.ok) return {};
     const usage = (await res.json()) as Usage;
     return usage.llmCalls || usage.summaryTokens ? usage : {};

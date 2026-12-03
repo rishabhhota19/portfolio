@@ -1,18 +1,20 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { PageIntro } from "@/components/site/bits";
 import { AskAgentButton } from "@/components/chat/AskAgentButton";
 import { site } from "@/lib/content";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Résumé",
   description: "Download Rishabh Hota's résumé.",
-};
+  path: "/resume",
+});
 
 export default function ResumePage() {
   return (
     <>
       <PageIntro label="Résumé" title={<>The one-page story, <em className="text-accent">in three pages.</em></>}>
-        Prefer a conversation? Dumbledore, my AI agent, can answer anything on it.
+        Prefer a conversation? Dumbledore, my AI agent, answers questions about the same work from this site&apos;s pages.
       </PageIntro>
       <div className="mx-auto max-w-6xl px-5 sm:px-8">
         <div className="flex flex-wrap gap-3">

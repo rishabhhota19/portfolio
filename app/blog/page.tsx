@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { PageIntro } from "@/components/site/bits";
 import { posts } from "@/lib/content";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Writing",
   description: "Notes on agents, RAG, LLM systems and research by Rishabh Hota.",
-};
+  path: "/blog",
+});
 
 export default function BlogPage() {
   return (

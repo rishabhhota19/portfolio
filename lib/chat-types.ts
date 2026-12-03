@@ -17,6 +17,7 @@ export type Lead = {
 export type ChatRequest = {
   sessionId: string; // the visit (one browser tab on the site) — token totals add up per visit
   conversationId: string;
+  token?: string; // the chat token the first answer's header carried (CHAT_TOKEN_HEADER); none on the first message
   messages: ChatMessage[];
   page: string;
 };
@@ -38,6 +39,7 @@ export type LeadRequest = EndRequest & { lead: Lead };
 /** What the browser reports about a visit (no personal data: the server adds location and network). */
 export type VisitRequest = {
   sessionId: string;
+  token: string; // from /api/visit/start: without it the beacon writes nothing
   startedAt: string;
   activeSeconds: number; // time the tab was actually visible
   pages: string[];

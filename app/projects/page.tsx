@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { PageIntro, Tag } from "@/components/site/bits";
 import { projectMeta, projects } from "@/lib/content";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Projects",
   description: "Agents, LLM systems, medical-imaging pipelines and research prototypes built by Rishabh Hota.",
-};
+  path: "/projects",
+});
 
 export default function ProjectsPage() {
   return (

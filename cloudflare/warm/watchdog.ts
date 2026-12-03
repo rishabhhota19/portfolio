@@ -9,7 +9,8 @@
 //   Upstash     UPSTASH_EMAIL, UPSTASH_API_KEY (Console → Account → Management API); the database is found by
 //               UPSTASH_ENDPOINT, the REST host the site uses
 //   Cloudflare  CF_ANALYTICS_TOKEN (an API token with Account Analytics: Read), CF_ACCOUNT_ID
-//   Email       SHEETS_WEBHOOK_URL, SHEETS_SECRET (the Apps Script that already mails him lead alerts)
+//   Email       SHEETS_WEBHOOK_URL, SHEETS_MAIL_SECRET (the Apps Script that already mails him lead alerts; its mail
+//               secret, the script's MAIL_SECRET, signs each message and is never sent)
 // A source without its secrets is reported as "not set up", never as fine.
 //
 // Pace: a monthly quota is judged by where the month is heading (used so far ÷ share of the month gone), a daily one
@@ -25,7 +26,7 @@ export interface WatchEnv {
   CF_ANALYTICS_TOKEN?: string;
   CF_ACCOUNT_ID?: string;
   SHEETS_WEBHOOK_URL?: string;
-  SHEETS_SECRET?: string;
+  SHEETS_MAIL_SECRET?: string;
 }
 
 type Level = "ok" | "warn" | "act" | "unknown";
@@ -159,6 +160,13 @@ function line(r: Reading): string {
   return `${mark.padEnd(7)} ${r.service}: ${r.what} ${fmt(r.used)} of ${fmt(r.limit)} ${r.unit}, heading for ${pct}%${r.note ? ` (${r.note})` : ""}`;
 }
 
+async function hmacHex(secret: string, text: string) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", key, enc.encode(text));
+  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export async function watch(env: WatchEnv, now = new Date()): Promise<{ readings: Reading[]; mailed: boolean; body: string }> {
   const gone = monthGone(now);
   const settled = await Promise.allSettled([upstash(env, gone), vercel(env, now, gone), cloudflare(env, now)]);
@@ -185,12 +193,14 @@ export async function watch(env: WatchEnv, now = new Date()): Promise<{ readings
   ].join("\n");
   const send = worst !== "ok" || monday || calibrating;
   let mailed = false;
-  if (send && env.SHEETS_WEBHOOK_URL && env.SHEETS_SECRET) {
+  if (send && env.SHEETS_WEBHOOK_URL && env.SHEETS_MAIL_SECRET) {
     const subject = worst === "act" ? "Portfolio: a free quota is nearly used up" : worst === "warn" ? "Portfolio: a free quota is past 60% pace" : "Portfolio: weekly quota summary";
+    // The same signed message the site sends (lib/server/sheets.ts postMail): the script checks it with MAIL_SECRET.
+    const mail = JSON.stringify({ at: Date.now(), subject, body });
     const res = await fetch(env.SHEETS_WEBHOOK_URL, {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ secret: env.SHEETS_SECRET, mail: { subject, body } }),
+      headers: { "content-type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ mail, sig: await hmacHex(env.SHEETS_MAIL_SECRET, mail) }),
     });
     mailed = res.ok && ((await res.json().catch(() => ({}))) as { ok?: boolean }).ok === true;
   }

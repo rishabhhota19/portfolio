@@ -1,6 +1,7 @@
 // The site's heavy media (video loops, 3D models, large images), served by Cloudflare: free, unlimited bandwidth,
-// so it never counts against Vercel's 100 GB a month. Static files only, no code.
-// The files live once, in public/media/: Vercel serves the same folder as the fallback (lib/media.ts).
+// so it never counts against Vercel's 100 GB a month. Static files only, no code. The files live once, in
+// public/media/. Nothing on the site loads from it at the moment (the loader, lib/media.ts, was removed unused on
+// 3 Dec 2026, and the CSP no longer allows NEXT_PUBLIC_MEDIA_BASE): put both back before using it again.
 // Deploy: npm run media:deploy
 {
   "name": "rishabh-media",

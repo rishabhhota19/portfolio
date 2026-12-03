@@ -51,7 +51,7 @@ export async function POST(req: Request) {
     const s =
       data.messages.length &&
       // The lead is always kept; the model summary only for a chat that went through /api/chat (signed token).
-      verifyChatToken(data.conversationId, data.token) &&
+      verifyChatToken(sessionId, data.conversationId, data.token) &&
       (await allow(`sum:conv:${data.conversationId}`, SUMMARIES_PER_CHAT, 86_400)) &&
       (await spendDailyBudget(SUMMARY_BUDGET, "budget-summary"))
         ? // The chat only: the model is told that the form was filled in, never what was typed into it.
