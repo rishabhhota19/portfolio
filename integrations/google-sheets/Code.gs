@@ -12,8 +12,9 @@
  *   4. After editing this file later: Deploy → Manage deployments → Edit → New version (same URL).
  *
  * Rows are upserted by Session ID. Empty incoming values never overwrite filled cells, so the visit beacon,
- * chat summaries and a lead submission all land in the same row. When the site has no Resend key it sends
- * notify: true with a lead, and this script emails it to your own inbox (MailApp, free).
+ * chat summaries and a lead submission all land in the same row. A lead or call request is emailed to you on its own
+ * (Resend, or the signed mail below); only when that email could not go does the site send its row with
+ * notify: true, and this script emails the row to your own inbox (MailApp, free).
  * Privacy: IP addresses older than 90 days are blanked automatically (checked once a day).
  *
  * Email is stricter than rows, because it goes out from your own Gmail. It has its own secret, and that secret is
@@ -21,7 +22,8 @@
  * request seen in transit can't be altered, replayed later, or used to learn the secret. Mail is plain text, with
  * no sender name or HTML from the caller. It goes to you, with one exception: the short note that declines a
  * call request, which goes to the address the booking was made with. Its words are fixed here, the caller only fills
- * in the visitor's first name and the time, it goes once per booking, and at most OUTSIDE_PER_DAY a day.
+ * in the visitor's first name and the slot's start time (written out here, in India time), it goes once per booking,
+ * and at most OUTSIDE_PER_DAY a day.
  */
 
 var SHEET_NAME = 'Sessions';
@@ -30,6 +32,7 @@ var SITE_URL = 'https://rishabh-hota.vercel.app'; // the only link a decline not
 var SENDER_NAME = 'Rishabh Hota'; // how a decline note is signed and who it is from
 var MAIL_MAX_AGE_MS = 5 * 60 * 1000; // a signed email older than this is refused
 var OUTSIDE_PER_DAY = 20; // decline notes to visitors, a day
+var TIME_ZONE = 'Asia/Kolkata'; // how a decline note writes the time: "Fri, 4 Dec, 10:30 am IST"
 
 // [header, key in the JSON row, column width]
 var COLUMNS = [
@@ -122,8 +125,9 @@ function doPost(e) {
 }
 
 // { mail: "<the message as JSON text>", sig: "<hex HMAC-SHA256 of that text with MAIL_SECRET>" }. The message is
-// { at, subject, body, replyTo? } for an email to you, or { at, decline: { booking, to, first, when } } for the note
-// that declines a call request. `at` is when the site made it, in milliseconds.
+// { at, subject, body, replyTo? } for an email to you, or { at, decline: { booking, to, first, start } } for the note
+// that declines a call request (start: the slot's start, an ISO time in UTC). `at` is when the site made it, in
+// milliseconds.
 function mail_(signed) {
   var props = PropertiesService.getScriptProperties();
   var secret = props.getProperty('MAIL_SECRET');
@@ -148,9 +152,9 @@ function mail_(signed) {
 
   var d = m.decline;
   var first = String(d.first || '').trim();
-  var when = String(d.when || '').trim();
+  var when = slotLabel_(d.start);
   if (!/^rh[a-v0-9]{32}$/.test(String(d.booking)) || !EMAIL_.test(String(d.to)) || String(d.to).length > 120
-      || !FIRST_NAME_.test(first) || !WHEN_.test(when)) {
+      || !FIRST_NAME_.test(first) || !when) {
     return { ok: false, error: 'bad decline' };
   }
   if (cache.get('declined:' + d.booking)) return { ok: false, error: 'already sent' }; // one note per booking
@@ -178,10 +182,20 @@ function mail_(signed) {
 }
 
 var EMAIL_ = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-// What a decline note may carry: one word for the name (nothing a mail app would turn into a link) and the time as
-// the site writes it, "Fri, 4 Dec, 10:30 am IST". Anything else is refused, and the site tells you to write yourself.
+// What a decline note may carry: one word for the name (nothing a mail app would turn into a link) and the slot's start
+// as the site keeps it, an ISO time in UTC ("2026-12-04T05:00:00.000Z"). Anything else is refused, and the site tells
+// you to write yourself.
 var FIRST_NAME_ = /^[^\s@<>\/\\:.]{1,40}$/;
-var WHEN_ = /^[A-Za-z]{3},? \d{1,2} [A-Za-z]{3},? \d{1,2}:\d{2}[\s\u202f]?[apAP]\.?[mM]\.? IST$/;
+var START_ = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
+
+// The slot's start in India time, "Fri, 4 Dec, 10:30 am IST", or '' if it isn't a start time the site would send.
+function slotLabel_(start) {
+  var iso = String(start || '');
+  var date = new Date(iso);
+  if (!START_.test(iso) || isNaN(date.getTime())) return '';
+  var time = Utilities.formatDate(date, TIME_ZONE, 'h:mm a').toLowerCase();
+  return Utilities.formatDate(date, TIME_ZONE, 'EEE, d MMM') + ', ' + time + ' IST';
+}
 
 function hmacHex_(text, key) {
   var bytes = Utilities.computeHmacSha256Signature(text, key, Utilities.Charset.UTF_8);

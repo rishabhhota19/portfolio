@@ -38,9 +38,18 @@ function agentHeaders(req: Request) {
 
 const CHAT_TIMEOUT_MS = 50_000; // Vercel stops the route at 60 s; a hung call must not hold the visitor's placeholder until then
 
-/** Streams the agent's answer, or returns null if the agent is unavailable (logged, with a Sentry event: a wrong
- * secret or a crashed agent must never look like a quiet outage) or the visitor left before it answered. */
-export async function askAgent(req: Request, conversationId: string, sessionId: string, messages: ChatMessage[]) {
+/** Why the agent gave no answer: "aborted" when the visitor stopped or left first (the agent may well have run its
+ * models already, so nothing is given back), "failed" when the agent itself was unavailable or too slow. */
+export type AgentMiss = "aborted" | "failed";
+
+/** Streams the agent's answer, or says why there is none. An unavailable agent is logged, with a Sentry event: a wrong
+ * secret or a crashed agent must never look like a quiet outage. */
+export async function askAgent(
+  req: Request,
+  conversationId: string,
+  sessionId: string,
+  messages: ChatMessage[],
+): Promise<{ body: ReadableStream<Uint8Array> } | { miss: AgentMiss }> {
   try {
     const res = await fetch(agentUrl("chat"), {
       method: "POST",
@@ -51,14 +60,14 @@ export async function askAgent(req: Request, conversationId: string, sessionId: 
     if (!res.ok || !res.body) {
       console.error(`[agent] chat answered ${res.status}`);
       Sentry.captureMessage(`Agent chat answered ${res.status}`, "warning");
-      return null;
+      return { miss: "failed" };
     }
-    return res.body;
+    return { body: res.body };
   } catch (err) {
-    if (req.signal.aborted) return null; // the visitor stopped or left before the first words: not an outage
+    if (req.signal.aborted) return { miss: "aborted" }; // the visitor stopped or left before the first words: not an outage
     console.error("[agent] chat call failed:", err);
     Sentry.captureException(err);
-    return null;
+    return { miss: "failed" };
   }
 }
 

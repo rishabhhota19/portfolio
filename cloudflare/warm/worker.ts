@@ -31,8 +31,14 @@ async function sameKey(given: string, expected: string | undefined) {
 const warm = {
   async scheduled(controller: { scheduledTime: number; cron: string }, env: Env) {
     if (controller.cron === DAILY) {
-      const { readings, mailed } = await watch(env, new Date(controller.scheduledTime));
+      const { readings, wanted, mailed } = await watch(env, new Date(controller.scheduledTime));
       console.log(`[watchdog] ${readings.map((r) => `${r.service}/${r.what}: ${r.level}`).join("; ")}; mailed ${mailed}`);
+      if (wanted && !mailed) {
+        // The day's warning didn't reach him: an error in the log, and a failed run in the Worker's metrics.
+        const why = readings.find((r) => r.service === "Email")?.note ?? "unknown";
+        console.error(`[watchdog] the email was due but not sent: ${why}`);
+        throw new Error(`watchdog email not sent: ${why}`);
+      }
       return;
     }
     // A fresh URL each time: the CDN keeps the warm-up's reply for 3 minutes, keyed by the whole URL, and would answer

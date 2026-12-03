@@ -306,8 +306,13 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         return;
       }
 
-      // On a retry the question is already the last message in the transcript.
-      const asked = retryOf ? transcript(messagesRef.current) : [...transcript(messagesRef.current), { role: "user" as const, content: text }];
+      // On a retry the conversation is cut at the failed reply: the question before it goes again, and neither that
+      // reply (a broken-off answer would make the history end on the assistant) nor anything after it is sent.
+      const failedAt = retryOf ? messagesRef.current.findIndex((m) => m.id === retryOf) : -1;
+      if (retryOf && failedAt < 0) return; // that reply is gone (the chat was cleared): nothing left to retry
+      const asked = retryOf
+        ? transcript(messagesRef.current.slice(0, failedAt))
+        : [...transcript(messagesRef.current), { role: "user" as const, content: text }];
       const history = newestWithin(asked.slice(-LIMITS.maxHistory), LIMITS.maxHistoryChars);
       let questionId: string | undefined;
       if (retryOf) {

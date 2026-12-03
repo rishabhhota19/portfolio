@@ -1,6 +1,7 @@
 import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import type { Lead } from "@/lib/chat-types";
+import { mailOwner } from "@/lib/server/sheets";
 
 const escape = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -13,16 +14,9 @@ type LeadEmail = {
   meta: { country: string; city: string; device: string; page: string };
 };
 
-/** Emails Rishabh a new recruiter lead via Resend's REST API. */
+/** Emails Rishabh a new recruiter lead: through Resend when it is set up, else (or if Resend fails) from his own Gmail
+ * through the Sheet's script. True when one of them sent it; false tells the caller to have the Sheet row carry it. */
 export async function sendLeadEmail({ lead, summary, topics, followUp, meta }: LeadEmail) {
-  const apiKey = process.env.RESEND_API_KEY;
-  const to = process.env.LEAD_ALERT_EMAIL;
-  if (!apiKey || !to) {
-    // No address in this line: it goes to the function log, and Sentry keeps console lines as breadcrumbs.
-    console.info("[email] RESEND_API_KEY / LEAD_ALERT_EMAIL not set — lead email skipped (the Sheet's script sends it)");
-    return false;
-  }
-
   const rows: [string, string][] = [
     ["Name", lead.name],
     ["Email", lead.email],
@@ -36,6 +30,20 @@ export async function sendLeadEmail({ lead, summary, topics, followUp, meta }: L
     ["From", [meta.city, meta.country].filter(Boolean).join(", ") || "—"],
     ["Device / page", `${meta.device} · ${meta.page}`],
   ];
+  const subject = `New lead: ${lead.name}${lead.company ? ` (${lead.company})` : ""}${lead.role ? ` — ${lead.role}` : ""}`;
+  const text = rows.map(([k, v]) => `${k}: ${v}`).join("\n");
+  if (await viaResend(lead, rows, subject, text)) return true;
+  return mailOwner({ subject, body: text, replyTo: lead.email }).catch(() => false);
+}
+
+async function viaResend(lead: Lead, rows: [string, string][], subject: string, text: string) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const to = process.env.LEAD_ALERT_EMAIL;
+  if (!apiKey || !to) {
+    // No address in this line: it goes to the function log, and Sentry keeps console lines as breadcrumbs.
+    console.info("[email] RESEND_API_KEY / LEAD_ALERT_EMAIL not set — the lead email goes through the Sheet's script");
+    return false;
+  }
 
   const html = `
     <div style="font-family:system-ui,sans-serif;max-width:560px">
@@ -59,9 +67,9 @@ export async function sendLeadEmail({ lead, summary, topics, followUp, meta }: L
         from: process.env.RESEND_FROM || "Portfolio Agent <onboarding@resend.dev>",
         to: [to],
         reply_to: lead.email,
-        subject: `New lead: ${lead.name}${lead.company ? ` (${lead.company})` : ""}${lead.role ? ` — ${lead.role}` : ""}`,
+        subject,
         html,
-        text: rows.map(([k, v]) => `${k}: ${v}`).join("\n"),
+        text,
       }),
       signal: AbortSignal.timeout(10_000),
     });

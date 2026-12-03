@@ -92,8 +92,10 @@ export default function PrivacyPage() {
           as “chat opened”) without the part of the address after the “?”, and respects your browser&apos;s “Do Not
           Track” setting. Errors are reported to Sentry without chat text or personal details. Hosting is on Vercel.
           Upstash Redis keeps the short-lived parts: rate limits, token counts, the chat memory and summaries above,
-          the hashed IP for spotting repeat visits (90 days), and any Sheet write that failed, for up to two days until
-          it is sent again — without your IP address or phone number.
+          the hashed IP for spotting repeat visits (90 days), and any Sheet write that failed, each for up to two days
+          until it is sent again. A failed write is kept without your IP address, and without your phone number, which
+          already reached Rishabh in the email about your details; only when that email could not be sent, so the
+          Sheet&apos;s row has to carry it instead, does the kept write include the phone number.
         </p>
 
         <h2>Questions or deletion</h2>

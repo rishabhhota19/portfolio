@@ -57,7 +57,8 @@ export async function POST(req: Request) {
   }
 
   // Model calls are counted twice: against this network's share of the day, then the site's whole budget. Both are
-  // given back when the reply needed no model, or the visitor left before the agent answered.
+  // given back only when no model ran for the reply: the agent was unavailable, or answered without one. A visitor
+  // who leaves early gets nothing back, whenever they leave: the agent runs the turn's models before its first line.
   const share = `budget-net:${ip}` as const;
   if (!(await spendDailyBudget(NETWORK_DAILY, share))) {
     return json({ error: "chat_limit", message: "That's as many answers as your network gets today. Leave your details and Rishabh will reply." }, 429, issued);
@@ -69,13 +70,13 @@ export async function POST(req: Request) {
   const refund = () => Promise.all([refundDailyBudget(), refundDailyBudget(share)]);
 
   const answer = await askAgent(req, conversationId, sessionId, messages);
-  if (!answer) {
+  if ("miss" in answer) {
+    if (answer.miss === "aborted") return json({ error: "cancelled" }, 499); // nobody is waiting; the models may have run
     await refund();
-    if (req.signal.aborted) return json({ error: "cancelled" }, 499); // nobody is waiting for this reply
     return offline(RESTING, 30, issued); // the agent is restarting or every model is paused: a retry in half a minute usually works
   }
 
-  const { stream, meta } = splitMeta(answer, req.signal);
+  const { stream, meta } = splitMeta(answer.body, req.signal);
   after(async () => {
     const m = await meta;
     if (m === ABORTED) return; // the visitor stopped the answer part-way: the model still ran, so its call stays counted

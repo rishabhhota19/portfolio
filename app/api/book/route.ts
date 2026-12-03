@@ -6,7 +6,7 @@ import { addNotes, bookingReady, istLabel, newEventId, openSlots, requestCall, R
 import * as events from "@/lib/server/events";
 import { decisionToken, ipHash, ownOrigin, verifyChatToken } from "@/lib/server/request";
 import { logSession, mailOwner } from "@/lib/server/sheets";
-import { allow, envNumber, firstTime, spendDailyBudget, store } from "@/lib/server/store";
+import { allow, envNumber, firstTime, spendDailyBudget, store, take } from "@/lib/server/store";
 import { bookRequest, json } from "@/lib/server/validate";
 import { networkOf, whereAndDevice } from "@/lib/server/visitor";
 
@@ -50,12 +50,18 @@ export async function POST(req: Request) {
     return json({ ok: false, error: "rate_limited", message: "You've asked for a few calls today already. Email him instead." }, 429);
   }
   // Everyone together: each request holds a slot until he answers (or it lapses), so a few networks can't fill his days.
-  if (!(await allow("book:all", RULES.requestsPerDay, 86_400))) {
+  // Only requests that were booked count: a taken slot or a calendar error gives its place back.
+  const daily = await take("book:all", RULES.requestsPerDay, 86_400);
+  if (!daily) {
     return json({ ok: false, error: "rate_limited", message: "He has had a lot of call requests today. Please email him instead." }, 429);
   }
+  const refused = async (res: Response) => {
+    await daily.release();
+    return res;
+  };
   // One request per slot even if two people click at the same moment; the hold lasts the time it takes to book.
   if (!(await firstTime(`book:hold:${b.start}`, 120))) {
-    return json({ ok: false, error: "taken", message: "Someone just took that time. Please pick another." }, 409);
+    return refused(json({ ok: false, error: "taken", message: "Someone just took that time. Please pick another." }, 409));
   }
 
   const id = newEventId();
@@ -66,12 +72,12 @@ export async function POST(req: Request) {
   try {
     if (!(await stillOpen(b.start))) {
       await store.set(SLOTS_KEY, "", 1);
-      return json({ ok: false, error: "taken", message: "That time isn't free any more. Please pick another." }, 409);
+      return refused(json({ ok: false, error: "taken", message: "That time isn't free any more. Please pick another." }, 409));
     }
     await requestCall(id, b, links);
   } catch (err) {
     Sentry.captureException(err);
-    return json({ ok: false, error: "unavailable", message: "That didn't go through. Please email him instead." }, 503);
+    return refused(json({ ok: false, error: "unavailable", message: "That didn't go through. Please email him instead." }, 503));
   }
   await store.set(SLOTS_KEY, "", 1); // the next visitor sees this slot gone
 
