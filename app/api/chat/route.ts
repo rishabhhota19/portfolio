@@ -18,7 +18,7 @@ const NETWORK_DAILY = envNumber("DAILY_LLM_PER_NETWORK", 150);
 const NEW_CHATS_PER_HOUR = 12; // conversations one network may start in an hour
 
 // retryAfter: how long the chat panel rests (input off, "Try again" on the failed turn) before it tries by itself.
-const offline = (message: string, retryAfter: number) => json({ error: "offline", message, retryAfter }, 503);
+const offline = (message: string, retryAfter: number, headers: HeadersInit) => json({ error: "offline", message, retryAfter }, 503, headers);
 const RESTING = "I'm taking a short break. The quick answers below still work — or share your details and Rishabh will reply.";
 
 /**
@@ -45,23 +45,26 @@ export async function POST(req: Request) {
   if (!continuing && !(await allow(`chat:start:${ip}`, NEW_CHATS_PER_HOUR, 3600))) {
     return json({ error: "rate_limited", message: "That's a lot of new chats from your network — give it a few minutes and try again." }, 429);
   }
+  // From here the conversation has started, so every answer carries its token, a refusal or a rest included: a visitor
+  // retrying while the agent rests is continuing the same chat, not starting new ones.
+  const issued = { [CHAT_TOKEN_HEADER]: issueChatToken(sessionId, conversationId) };
   // Per visitor first; the per-network limit is looser because colleagues in one office share an IP.
   if (!(await allow(`chat:visit:${sessionId}`, 20, 600)) || !(await allow(`chat:ip:${ip}`, 60, 600))) {
-    return json({ error: "rate_limited", message: "You're sending messages quickly — give it a minute and try again." }, 429);
+    return json({ error: "rate_limited", message: "You're sending messages quickly — give it a minute and try again." }, 429, issued);
   }
   if (!(await allow(`chat:conv:${conversationId}`, LIMITS.maxSessionMessages, 86_400))) {
-    return json({ error: "chat_limit", message: "That's the limit for one chat. Leave your details and Rishabh will take it from here." }, 429);
+    return json({ error: "chat_limit", message: "That's the limit for one chat. Leave your details and Rishabh will take it from here." }, 429, issued);
   }
 
   // Model calls are counted twice: against this network's share of the day, then the site's whole budget. Both are
   // given back when the reply needed no model, or the visitor left before the agent answered.
   const share = `budget-net:${ip}` as const;
   if (!(await spendDailyBudget(NETWORK_DAILY, share))) {
-    return json({ error: "chat_limit", message: "That's as many answers as your network gets today. Leave your details and Rishabh will reply." }, 429);
+    return json({ error: "chat_limit", message: "That's as many answers as your network gets today. Leave your details and Rishabh will reply." }, 429, issued);
   }
   if (!(await spendDailyBudget(DAILY_BUDGET))) {
     await refundDailyBudget(share);
-    return offline(RESTING, 300); // today's model calls are spent: a retry won't help for a while
+    return offline(RESTING, 300, issued); // today's model calls are spent: a retry won't help for a while
   }
   const refund = () => Promise.all([refundDailyBudget(), refundDailyBudget(share)]);
 
@@ -69,7 +72,7 @@ export async function POST(req: Request) {
   if (!answer) {
     await refund();
     if (req.signal.aborted) return json({ error: "cancelled" }, 499); // nobody is waiting for this reply
-    return offline(RESTING, 30); // the agent is restarting or every model is paused: a retry in half a minute usually works
+    return offline(RESTING, 30, issued); // the agent is restarting or every model is paused: a retry in half a minute usually works
   }
 
   const { stream, meta } = splitMeta(answer, req.signal);
@@ -85,7 +88,7 @@ export async function POST(req: Request) {
       "content-type": "application/x-ndjson; charset=utf-8", // agent events, one JSON object per line
       "cache-control": "no-store",
       "x-accel-buffering": "no",
-      [CHAT_TOKEN_HEADER]: issueChatToken(sessionId, conversationId),
+      ...issued,
     },
   });
 }
