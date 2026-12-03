@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { track } from "@/lib/analytics";
 import { isPrivatePath } from "@/lib/private";
 import { warmAgent } from "@/lib/visit";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AgentTabs } from "./AgentTabs";
 import { HIDE_AGENT_EVENT, OPEN_AGENT_EVENT, openAgent, type OpenAgentDetail } from "./events";
 
@@ -25,10 +25,13 @@ export function ChatLauncher() {
   const [open, setOpen] = useState(false);
   const [inChat, setInChat] = useState(false); // a chat is under way (opened, not ended): the tabs stay on a phone
   const [pending, setPending] = useState<PendingQuestion | null>(null);
+  const opener = useRef<HTMLElement | null>(null); // what had keyboard focus when the agent opened
 
   useEffect(() => {
     const onOpen = (e: Event) => {
       const { question, source } = (e as CustomEvent<OpenAgentDetail>).detail ?? {};
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active !== document.body && !active.closest(".agent-sheet")) opener.current = active;
       setLoaded(true);
       setOpen(true);
       setInChat(true);
@@ -65,6 +68,17 @@ export function ChatLauncher() {
 
   useEffect(() => {
     if (open) warmAgent(); // someone who read for a while before opening the chat: wake the agent if it's been 3+ min
+  }, [open]);
+
+  // Put away or ended: keyboard focus goes back to what opened the agent, or to the header's Ask button if that is
+  // gone (a page it took the visitor to), instead of falling to the top of the page.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !open) {
+      const back = opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("[data-agent-toggle]");
+      requestAnimationFrame(() => back?.focus()); // after the page behind is no longer inert (ChatPanel.tsx)
+    }
+    wasOpen.current = open;
   }, [open]);
 
   if (admin) return null;

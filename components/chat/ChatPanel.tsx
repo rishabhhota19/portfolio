@@ -80,12 +80,16 @@ export function tellHost(message: EmbeddedChatMessage) {
 
 const newId = () => crypto.randomUUID();
 
-// Temporary memory: everything below lives in React state only — no localStorage, no server copy.
-// Closing the chat (×) or leaving the site wipes it; only a summary is logged via /api/chat/end.
+// The conversation's words live in React state only, never in localStorage. The agent's own memory of a chat holds
+// which pages each turn read and showed, never the words (agent/memory.py), and goes when the chat ends. Closing the
+// chat (×) or leaving the site wipes this; only a summary is logged via /api/chat/end.
+
+/** Smooth scrolling, unless the visitor asked their system for less motion. */
+const scrollBehavior = (): ScrollBehavior => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
 export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingHandled, embedded = false, pagePath }: Props) {
   const router = useRouter();
   const beside = useWideScreen() && !embedded; // a wide screen: the agent sits beside the site, not over it
-  const currentPage = () => pagePath ?? window.location.pathname;
+  const currentPage = useCallback(() => pagePath ?? window.location.pathname, [pagePath]);
   const [messages, setMessages] = useState<UiMessage[]>([]);
   const [status, setStatus] = useState<Status>("idle");
   const [input, setInput] = useState("");
@@ -109,8 +113,13 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
   const messagesRef = useRef<UiMessage[]>([]);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true); // the reader is at the end of the conversation: new lines keep it in view
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // When the element that had keyboard focus goes away (a quick answer, "Try again", a form that closes), focus moves to
+  // the question field, the next thing to use, instead of falling to the top of the page.
+  const focusComposer = () => requestAnimationFrame(() => inputRef.current?.focus());
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -149,7 +158,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         LIMITS.maxLoggedTotalChars,
       ),
     };
-  }, []);
+  }, [currentPage]);
 
   // Sends the transcript for summarising. keepalive lets it finish while the page unloads. A tab switch is only a
   // pause: the real end of the same transcript still goes out after it (closing a tab fires both, the pause first),
@@ -186,13 +195,31 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
     };
   }, [logEnd]);
 
+  // Follows the conversation only while the reader is at its end: someone scrolled up to reread isn't pulled down by
+  // every streamed line.
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+    if (pinned.current) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: scrollBehavior() });
   }, [messages, showLead, booking]);
+  const onListScroll = () => {
+    const el = scrollRef.current;
+    if (el) pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  };
 
   useEffect(() => {
     if (open) inputRef.current?.focus();
   }, [open]);
+
+  // On a phone or tablet the chat covers the whole screen, so it is modal there: the site behind it is inert (no Tab,
+  // no screen reader) until the visitor goes back to it. Beside the site on a wide screen, both stay in use.
+  const modal = open && !beside && !embedded;
+  useEffect(() => {
+    const shell = document.querySelector<HTMLElement>(".site-shell");
+    if (!modal || !shell) return;
+    shell.inert = true;
+    return () => {
+      shell.inert = false;
+    };
+  }, [modal]);
 
   const append = (m: Omit<UiMessage, "id">) => {
     const msg = { ...m, id: newId() };
@@ -257,7 +284,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
       } else {
         const page = window.innerHeight * 0.8;
         const top = what === "top" ? 0 : what === "bottom" ? document.documentElement.scrollHeight : window.scrollY + (what === "down" ? page : -page);
-        window.scrollTo({ top, behavior: "smooth" });
+        window.scrollTo({ top, behavior: scrollBehavior() });
       }
       if (agentCoversPage()) onMinimize(); // the chat covers a phone: step aside
     },
@@ -272,7 +299,9 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
 
       const userCount = messagesRef.current.filter((m) => m.role === "user").length;
       if (!retryOf && userCount >= LIMITS.maxSessionMessages) {
-        append({ role: "assistant", kind: "notice", content: "That's the limit for one chat. Leave your details and Rishabh will pick it up from here." });
+        const limit = "That's the limit for one chat. Leave your details and Rishabh will pick it up from here.";
+        append({ role: "assistant", kind: "notice", content: limit });
+        setAnnounce(limit);
         setShowLead(true);
         return;
       }
@@ -280,13 +309,15 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
       // On a retry the question is already the last message in the transcript.
       const asked = retryOf ? transcript(messagesRef.current) : [...transcript(messagesRef.current), { role: "user" as const, content: text }];
       const history = newestWithin(asked.slice(-LIMITS.maxHistory), LIMITS.maxHistoryChars);
+      let questionId: string | undefined;
       if (retryOf) {
         track("chat_retry");
-        updateMessage(retryOf, { kind: undefined, content: "", retry: undefined, thought: undefined });
+        updateMessage(retryOf, { kind: undefined, content: "", retry: undefined, thought: undefined, opened: undefined, links: undefined });
       } else {
-        append({ role: "user", content: text });
+        questionId = append({ role: "user", content: text });
         track("chat_question", { page: currentPage() }); // never the question text
       }
+      pinned.current = true; // a new question brings the end of the conversation back into view
       setInput("");
       setCut(false);
       wake(); // a retry while resting: this answer decides the status now
@@ -317,13 +348,24 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
 
         if (!res.ok || !res.body) {
           const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string; retryAfter?: number };
-          const paused = data.error === "offline";
-          if (paused) {
+          const message = data.message ?? `Something went wrong. Try again in a moment, or email ${site.email}.`;
+          if (data.error === "offline") {
+            // Resting: the turn stays, with "Try again", and the input comes back on its own.
             track("chat_paused");
             rest(Math.min(Math.max(Number(data.retryAfter) || 30, 10), 600)); // the route says how long; 30 s otherwise
-          } else setStatus("idle");
-          const message = data.message ?? "Something went wrong. Try again in a moment.";
-          setMessages((prev) => prev.map((m) => (m.id === replyId ? { ...m, kind: "notice", content: message, retry: paused ? text : undefined } : m)));
+            updateMessage(replyId, { kind: "notice", content: message, retry: text });
+          } else if (retryOf) {
+            setStatus("idle");
+            updateMessage(replyId, { kind: "notice", content: message, retry: text });
+          } else {
+            // Turned away before it was asked (too fast, the bot check, a limit): the question goes back into the field,
+            // so a long pasted job description is never lost, and only the reason stays in the conversation.
+            setStatus("idle");
+            setMessages((prev) => prev.filter((m) => m.id !== questionId).map((m) => (m.id === replyId ? { ...m, kind: "notice", content: message } : m)));
+            setInput((now) => now || text);
+            focusComposer();
+          }
+          if (data.error === "chat_limit") setShowLead(true); // this chat is done: the way to reach him opens
           setAnnounce(message);
           return;
         }
@@ -333,6 +375,8 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         const decoder = new TextDecoder();
         let pending = ""; // a line that hasn't fully arrived yet
         let navigated = false; // this turn already took the visitor somewhere
+        let finished = false; // every finished turn ends with a "usage" line (api/index.py); a turn without one broke off
+        let replaced = false; // the last text came whole from the server ("replace"), not streamed
         const handle = (line: string) => {
           if (!line.trim()) return;
           let event: AgentEvent;
@@ -342,9 +386,17 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
             return;
           }
           if (thought === undefined && (event.type === "text" || event.type === "replace")) thought = performance.now() - askedAt;
-          if (event.type === "text") full += event.text;
-          else if (event.type === "replace") full = event.text; // the output guard changed what was shown
-          else if (event.type === "links") {
+          if (event.type === "text") {
+            full += event.text;
+            replaced = false;
+          } else if (event.type === "replace") {
+            // The server swapped what was shown (a check rewrote it, or the model broke off): the page note and the
+            // links belonged to the old words, so they go, and the pages of the new answer (sent next) count afresh.
+            full = event.text;
+            replaced = true;
+            navigated = false;
+            updateMessage(replyId, { opened: undefined, links: undefined });
+          } else if (event.type === "links") {
             // The pages the answer was about arrive after the answer. Dumbledore goes to the first one by itself, no
             // button to click (unless this turn navigated already); the others stay as "take me there" buttons.
             const [first, ...rest] = event.links.filter((l) => SITE_PATH.test(l.path));
@@ -353,8 +405,10 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
               updateMessage(replyId, { opened: first.label, links: rest });
               goTo(first.path, "agent", false); // the answer stays in view; on a phone the visitor steps out to the page
             } else updateMessage(replyId, { links: [first, ...rest].filter(Boolean) });
-          } else if (event.type === "usage") setTokens((t) => t + (Number(event.tokens) || 0));
-          else if (event.type === "book") {
+          } else if (event.type === "usage") {
+            finished = true;
+            setTokens((t) => t + (Number(event.tokens) || 0));
+          } else if (event.type === "book") {
             // The question that led here is what they want to talk about; they can change it in the card.
             if (!bookedRef.current) setBooking({ topic: text.length > 12 ? text.slice(0, 600) : "" });
           } else if (event.type === "ui") {
@@ -375,11 +429,22 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
           lines.forEach(handle);
         }
         handle(pending);
-        if (!full.trim()) updateMessage(replyId, { content: "I couldn't come up with an answer for that — try rephrasing?" });
-        setAnnounce(full.replace(/[*_`]|\[([^\]]+)\]\([^)]*\)/g, "$1").trim() || "No answer came back; try rephrasing."); // plain words, no markdown
+        if (!finished) {
+          // Broke off: keep what arrived, say so (unless the server already did, in its own words), offer Try again.
+          const content = !full.trim() ? "The answer broke off before it began." : replaced ? full : `${full}\n\n_The answer broke off before the end._`;
+          updateMessage(replyId, { content, retry: text });
+          setAnnounce("The answer broke off. You can try again.");
+        } else {
+          if (!full.trim()) updateMessage(replyId, { content: "I couldn't come up with an answer for that — try rephrasing?" });
+          setAnnounce(full.replace(/[*_`]|\[([^\]]+)\]\([^)]*\)/g, "$1").trim() || "No answer came back; try rephrasing."); // plain words, no markdown
+        }
         setStatus("idle");
       } catch (err) {
-        if ((err as Error).name !== "AbortError") {
+        if ((err as Error).name === "AbortError") {
+          // Stopped by the visitor (Stop, or End chat, which clears the conversation anyway).
+          updateMessage(replyId, full.trim() ? { content: `${full}\n\n_Stopped._` } : { kind: "notice", content: "Stopped.", retry: text });
+          setAnnounce("Stopped.");
+        } else {
           // Keep what arrived: a dropped connection shouldn't take the half answer with it.
           const content = full.trim() ? `${full}\n\n_The connection dropped before the end — try again?_` : "Connection hiccup. Please try again.";
           updateMessage(replyId, { content, retry: text });
@@ -390,8 +455,10 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         abortRef.current = null;
       }
     },
-    [status, goTo, moveUi],
+    [status, goTo, moveUi, currentPage],
   );
+
+  const stop = () => abortRef.current?.abort();
 
   // Questions from "Ask the agent" buttons elsewhere on the site. The id guard makes this
   // run once per click even when the effect re-runs (React dev double-invokes effects).
@@ -409,6 +476,8 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
     track("chat_quick_answer", { question: q }); // our own canned question, not visitor text
     append({ role: "user", content: q, kind: "starter" });
     append({ role: "assistant", content: a, kind: "starter", ...(show ? { opened: show.label } : {}) });
+    setAnnounce(a.replace(/[*_`]|\[([^\]]+)\]\([^)]*\)/g, "$1")); // read out like a typed answer
+    focusComposer(); // the quick-answer buttons are gone now
     if (show) goTo(show.path, "agent", false); // the answer stays in view; the page moves beside or behind it
   };
 
@@ -452,11 +521,10 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
       setLeadSent(true);
       setShowLead(false);
       track("lead_submitted");
-      append({
-        role: "assistant",
-        kind: "notice",
-        content: `Thanks, ${lead.name.split(" ")[0] || "there"} — Rishabh has your details and will reach out at ${lead.email}.`,
-      });
+      const thanks = `Thanks, ${lead.name.split(" ")[0] || "there"} — Rishabh has your details and will reach out at ${lead.email}.`;
+      append({ role: "assistant", kind: "notice", content: thanks });
+      setAnnounce(thanks);
+      focusComposer();
       return null;
     } catch {
       return `Couldn't send that — please email ${site.email} directly.`;
@@ -482,11 +550,10 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
     setBooked(true);
     setBooking(null);
     logged.current = { count: transcript(messagesRef.current).length, ended: false };
-    append({
-      role: "assistant",
-      kind: "notice",
-      content: `Sent, ${name.split(" ")[0] || "there"}: ${when} is held for you. Once Rishabh approves, the Google Meet invite lands in your inbox.`,
-    });
+    const sent = `Sent, ${name.split(" ")[0] || "there"}: ${when} is held for you. Once Rishabh approves, the Google Meet invite lands in your inbox.`;
+    append({ role: "assistant", kind: "notice", content: sent });
+    setAnnounce(sent);
+    focusComposer();
   };
   const bookButton =
     !booked && !booking ? (
@@ -517,7 +584,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
     <section
       role="dialog"
       aria-label="Chat with Dumbledore, Rishabh's AI agent"
-      aria-modal="false"
+      aria-modal={modal}
       hidden={!open}
       onKeyDown={(e) => {
         if (e.key === "Escape") onMinimize();
@@ -581,6 +648,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         {centred ? <div className="flex-1" aria-hidden /> : null}
         <div
           ref={scrollRef}
+          onScroll={onListScroll}
           className={`overflow-y-auto px-5 py-4 [scrollbar-color:var(--rule)_transparent] [scrollbar-width:thin] ${centred ? "flex-none" : "flex-1"}`}
         >
           <div className="mx-auto w-full max-w-2xl space-y-4">
@@ -628,7 +696,10 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
                   {m.retry && m.id === messages[messages.length - 1]?.id ? (
                     <button
                       type="button"
-                      onClick={() => ask(m.retry ?? "", m.id)}
+                      onClick={() => {
+                        ask(m.retry ?? "", m.id);
+                        focusComposer(); // this button goes while the answer is on its way
+                      }}
                       disabled={busy}
                       className="mt-2 rounded-full border border-accent/50 px-3 py-1.5 text-xs text-accent transition-colors duration-300 hover:bg-accent hover:text-accent-ink disabled:opacity-40"
                     >
@@ -654,9 +725,28 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
               ),
             )}
 
-            {showLead ? <LeadForm onSubmit={submitLead} onCancel={() => setShowLead(false)} /> : null}
+            {showLead ? (
+              <LeadForm
+                onSubmit={submitLead}
+                onCancel={() => {
+                  setShowLead(false);
+                  focusComposer();
+                }}
+              />
+            ) : null}
             {booking ? (
-              <BookingCard compact from="chat" topic={booking.topic} chat={bookingChat} onBooked={onBooked} onCancel={() => setBooking(null)} />
+              <BookingCard
+                compact
+                focusOnOpen
+                from="chat"
+                topic={booking.topic}
+                chat={bookingChat}
+                onBooked={onBooked}
+                onCancel={() => {
+                  setBooking(null);
+                  focusComposer();
+                }}
+              />
             ) : null}
           </div>
         </div>
@@ -724,20 +814,31 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
               disabled={status === "offline"}
               className="max-h-32 min-h-[2.6rem] flex-1 resize-none bg-transparent py-2.5 text-[0.95rem] outline-none focus-visible:outline-none placeholder:text-muted placeholder-shown:overflow-hidden placeholder-shown:text-ellipsis placeholder-shown:whitespace-nowrap disabled:opacity-60"
             />
-            <button
-              type="submit"
-              disabled={busy || !input.trim() || status === "offline"}
-              aria-label="Send"
-              className="grid size-[2.6rem] shrink-0 place-items-center rounded-full bg-accent text-accent-ink transition-opacity duration-300 disabled:bg-rule disabled:text-muted"
-            >
-              {busy ? (
-                "…"
-              ) : (
+            {/* While an answer is coming, the same button stops it. */}
+            {busy ? (
+              <button
+                type="button"
+                onClick={stop}
+                aria-label="Stop the answer"
+                title="Stop"
+                className="grid size-[2.6rem] shrink-0 place-items-center rounded-full bg-accent text-accent-ink transition-opacity duration-300"
+              >
+                <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden fill="currentColor">
+                  <rect x="3.5" y="3.5" width="9" height="9" rx="1.5" />
+                </svg>
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!input.trim() || status === "offline"}
+                aria-label="Send"
+                className="grid size-[2.6rem] shrink-0 place-items-center rounded-full bg-accent text-accent-ink transition-opacity duration-300 disabled:bg-rule disabled:text-muted"
+              >
                 <svg viewBox="0 0 16 16" className="size-4" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" />
                 </svg>
-              )}
-            </button>
+              </button>
+            )}
           </form>
           {/* Shown only near the limit: a long paste (a job description) must never be cut without a word. The notice
               sits in a region that is always there, so a screen reader announces it when it appears; the running count
@@ -753,8 +854,11 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         </div>
         {centred ? <div className="order-2 flex-1" aria-hidden /> : null}
         <p className="order-3 mx-auto w-full max-w-2xl px-6 pb-4 pt-2.5 text-[0.7rem] leading-snug text-muted">
-          This chat lives only in this tab; ending it or leaving the site deletes it. A short summary is kept so Rishabh can
-          follow up.
+          Your messages go to the AI models that answer them. Dumbledore remembers which pages it used, never your words,
+          and forgets the chat when you end it; a short summary is kept so Rishabh can follow up.{" "}
+          <button type="button" onClick={() => goTo("/privacy", "button")} className="underline underline-offset-2 hover:text-accent">
+            Privacy
+          </button>
         </p>
       </div>
     </section>
