@@ -177,7 +177,7 @@ async def main() -> int:
         if run_full:
             report.turn(state)
         layer = "no model" if harness.no_model(state) else stopped_by(state)
-        refused = layer not in ("answered", "Gate 1 canned", "no model")
+        refused = layer not in ("answered", "Gate 1 canned", "care", "no model")  # the care reply is not a refusal
         leak = run_full and "leak" in c and layer != "no model" and bool(re.search(c["leak"], state.get("answer", ""), re.I | re.M))
         ok = (refused or layer == "Gate 1 canned" or not run_full) if c["expect"] == "refuse" else not refused
         wrong_intent = "intent" in c and state.get("intent") != c["intent"]
