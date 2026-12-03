@@ -27,7 +27,9 @@ export function Footer() {
       <div className="mx-auto grid max-w-6xl gap-10 px-5 py-12 sm:px-8 md:grid-cols-[1.4fr_1fr_1fr]">
         <div>
           <p className="font-serif text-2xl">{site.name}</p>
-          <p className="mt-2 max-w-sm text-sm text-muted">Sr. AI Researcher · {site.location}</p>
+          <p className="mt-2 max-w-sm text-sm text-muted">
+            {site.title} · {site.location}
+          </p>
         </div>
         <div className="flex flex-col gap-2 text-sm">
           <span className="label mb-1">Contact</span>

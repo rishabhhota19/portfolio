@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { track } from "@/lib/analytics";
+import { isPrivatePath } from "@/lib/private";
 import { warmAgent } from "@/lib/visit";
 import { useEffect, useState } from "react";
 import { AgentTabs } from "./AgentTabs";
@@ -52,7 +53,7 @@ export function ChatLauncher() {
   }, []);
 
   // The stylesheet moves the site aside while he is on screen, and the header reads the same mark (agent-state.ts).
-  const admin = pathname.startsWith("/admin"); // the private dashboard has no visitor chat
+  const admin = isPrivatePath(pathname); // the dashboard and the booking decision page have no visitor chat
   const shown = open && !admin;
   useEffect(() => {
     if (shown) document.documentElement.dataset.agent = "open";

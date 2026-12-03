@@ -8,6 +8,7 @@ export type Post = (typeof content.blog)[number];
 export type Service = (typeof content.services)[number];
 
 export const site: Site = content.site;
+export const builtAt: string = content.builtAt; // when the content bundle was built (scripts/build-content.ts)
 export const projects: Project[] = content.projects;
 export const publications: Publication[] = content.publications;
 export const experience: Role[] = content.experience;

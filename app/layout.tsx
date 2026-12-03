@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Comic_Neue } from "next/font/google";
-import Script from "next/script";
 import "./globals.css";
 import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
@@ -8,6 +7,8 @@ import { ChatLauncher } from "@/components/chat/ChatLauncher";
 import { BookingDialog } from "@/components/booking/BookingDialog";
 import { VisitTracker } from "@/components/site/VisitTracker";
 import { SiteChrome } from "@/components/site/SiteChrome";
+import { Analytics } from "@/components/site/Analytics";
+import { PersonJsonLd } from "@/components/site/PersonJsonLd";
 import { site } from "@/lib/content";
 
 // The whole site is set in Comic Sans (Rishabh's call, 15 Nov 2026). Windows and macOS have it installed, so there
@@ -21,6 +22,8 @@ const comic = Comic_Neue({
   preload: false,
 });
 
+// The home page's tags (app/page.tsx sets none). Every other page sets its own title, text, address and share card
+// with lib/seo.ts, which replaces these.
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
   title: {
@@ -28,13 +31,15 @@ export const metadata: Metadata = {
     template: `%s — ${site.name}`,
   },
   description: site.tagline,
+  alternates: { canonical: "/" },
   openGraph: {
     title: `${site.name} — ${site.role}`,
     description: site.tagline,
-    url: site.url,
+    url: "/",
     siteName: site.name,
     type: "website",
   },
+  twitter: { card: "summary_large_image" }, // its title, text and image come from openGraph, page by page
 };
 
 export const viewport: Viewport = {
@@ -47,25 +52,6 @@ export const viewport: Viewport = {
 // Sets data-theme before first paint so there's no light/dark flash.
 const themeScript = `(function(){try{var t=localStorage.getItem('theme');if(t!=='light'&&t!=='dark'){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}if(location.pathname.indexOf('/agent-embed')===0){t='descent'}document.documentElement.dataset.theme=t}catch(e){}})()`;
 
-// Analytics (both cookieless, each off until its env var is set):
-// Cloudflare Web Analytics for traffic, Umami for custom events (chat opened, lead submitted, …).
-const beaconToken = process.env.NEXT_PUBLIC_CF_BEACON_TOKEN;
-const umamiId = process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID;
-
-// Tells Google who this site is about (schema.org Person), from the résumé.
-const personJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "Person",
-  name: site.name,
-  jobTitle: "Senior AI Researcher",
-  worksFor: { "@type": "Organization", name: "Simplilearn" },
-  alumniOf: { "@type": "CollegeOrUniversity", name: "B.M.S. College of Engineering" },
-  address: { "@type": "PostalAddress", addressLocality: "Bengaluru", addressCountry: "IN" },
-  url: site.url,
-  sameAs: [site.linkedin, site.github].filter(Boolean),
-  knowsAbout: ["Agentic AI", "LangGraph", "Retrieval-augmented generation", "LLM fine-tuning", "Computer vision", "Medical imaging", "Quantum machine learning"],
-};
-
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -75,12 +61,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(personJsonLd).replace(/</g, "\\u003c") }}
-        />
       </head>
       <body>
+        <PersonJsonLd />
         <a
           href="#main"
           className="sr-only z-50 bg-accent px-3 py-2 text-accent-ink focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
@@ -105,23 +88,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <BookingDialog />
           <VisitTracker />
         </SiteChrome>
-        {/* Analytics load when the browser is idle, so they never compete with the page itself. */}
-        {beaconToken ? (
-          <Script
-            strategy="lazyOnload"
-            src="https://static.cloudflareinsights.com/beacon.min.js"
-            data-cf-beacon={JSON.stringify({ token: beaconToken })}
-          />
-        ) : null}
-        {umamiId ? (
-          <Script
-            strategy="lazyOnload"
-            src="https://cloud.umami.is/script.js"
-            data-website-id={umamiId}
-            data-domains={new URL(site.url).hostname}
-            data-do-not-track="true"
-          />
-        ) : null}
+        <Analytics />
       </body>
     </html>
   );

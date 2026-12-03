@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { PageIntro } from "@/components/site/bits";
 import { AskAgentButton } from "@/components/chat/AskAgentButton";
 import { site } from "@/lib/content";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Résumé",
   description: "Download Rishabh Hota's résumé.",
-};
+  path: "/resume",
+});
 
 export default function ResumePage() {
   return (

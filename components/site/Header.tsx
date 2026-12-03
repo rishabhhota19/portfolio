@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import site from "@/content/site.json";
 import { useAgentOpen } from "@/components/chat/agent-state";
+import { isPrivatePath } from "@/lib/private";
 import { hideAgent, openAgent } from "@/components/chat/events";
 import { ThemeToggle } from "./ThemeToggle";
 import { BookCall, CubeIcon, SparkleIcon } from "./cta";
@@ -27,7 +28,7 @@ export function Header() {
   const [hidden, setHidden] = useState(false);
   const last = useRef(0);
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
-  const chat = !pathname.startsWith("/admin"); // the private dashboard has no visitor chat
+  const chat = !isPrivatePath(pathname); // the dashboard and the booking decision page have no visitor chat
 
   useEffect(() => {
     const onScroll = () => {

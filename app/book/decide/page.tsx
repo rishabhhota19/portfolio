@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { privateMetadata } from "@/lib/seo";
 import { Decide } from "./Decide";
 
-export const metadata: Metadata = { title: "Call request", robots: { index: false, follow: false } };
+export const metadata: Metadata = privateMetadata("Call request");
 
 /** Where the Approve and Decline links in Rishabh's email land. Nothing happens until he presses a button here, so
  * an email scanner that opens the link can't approve or decline anything. */

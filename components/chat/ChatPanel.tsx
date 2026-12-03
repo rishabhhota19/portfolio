@@ -444,7 +444,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
       });
       if (!res.ok) {
         const said = (await res.json().catch(() => null)) as { message?: string } | null;
-        return said?.message ?? "Couldn't send that — please email rishabhhota19@gmail.com directly.";
+        return said?.message ?? `Couldn't send that — please email ${site.email} directly.`;
       }
       // The server has this much of the chat, but the chat goes on: its real end is still sent (it writes nothing
       // new for the same transcript, and tells the agent to forget the conversation).
@@ -459,7 +459,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
       });
       return null;
     } catch {
-      return "Couldn't send that — please email rishabhhota19@gmail.com directly.";
+      return `Couldn't send that — please email ${site.email} directly.`;
     }
   };
 

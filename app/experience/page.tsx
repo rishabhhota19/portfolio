@@ -1,11 +1,21 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { PageIntro } from "@/components/site/bits";
 import { experience, profile } from "@/lib/content";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Experience",
   description: "Roles, skills, education and certifications of Rishabh Hota.",
-};
+  path: "/experience",
+});
+
+const sections = [
+  { id: "education", title: "Education", html: profile.educationHtml },
+  { id: "skills", title: "Skills & tools", html: profile.skillsHtml },
+  { id: "certifications", title: "Certifications", html: profile.certificationsHtml },
+  { id: "achievements", title: "Achievements", html: profile.achievementsHtml },
+  { id: "softskills", title: "Soft skills", html: profile.softSkillsHtml },
+];
 
 export default function ExperiencePage() {
   return (
@@ -38,16 +48,18 @@ export default function ExperiencePage() {
         </ol>
       </section>
 
-      <section className="mx-auto mt-10 grid max-w-6xl gap-12 border-t border-rule px-5 pt-12 sm:px-8 lg:grid-cols-2">
-        <div>
-          <p className="label">Skills & tools</p>
-          <div className="prose-journal mt-2 text-[0.95rem]" dangerouslySetInnerHTML={{ __html: profile.skillsHtml }} />
-        </div>
-        <div>
-          <p className="label">Education & recognition</p>
-          <div className="prose-journal mt-2 text-[0.95rem]" dangerouslySetInnerHTML={{ __html: profile.educationHtml }} />
-        </div>
-      </section>
+      {/* The rest of his record, one section each, in the 3D descent's order. Each id is the anchor the agent links to
+          (/experience#education and so on, agent/pages.py), and the 3D page flies to the chamber of the same name. */}
+      <div className="mx-auto mt-10 max-w-6xl divide-y divide-rule border-t border-rule px-5 sm:px-8">
+        {sections.map((s) => (
+          <section key={s.id} id={s.id} aria-labelledby={`${s.id}-title`} className="grid scroll-mt-24 gap-4 py-12 md:grid-cols-[13rem_1fr] md:gap-10">
+            <h2 id={`${s.id}-title`} className="font-serif text-3xl leading-tight">
+              {s.title}
+            </h2>
+            <div className="prose-journal max-w-2xl text-[0.95rem]" dangerouslySetInnerHTML={{ __html: s.html }} />
+          </section>
+        ))}
+      </div>
     </>
   );
 }

@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { AskAgentButton } from "@/components/chat/AskAgentButton";
 import { PageIntro, Tag } from "@/components/site/bits";
 import { services, site } from "@/lib/content";
 import { MailIcon, ServiceArt, ServiceIcon } from "@/components/site/icons";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Services",
   description: "Agentic systems, RAG, fine-tuning and serving, medical imaging, applied research, training and AI strategy: what Rishabh Hota builds, teaches and advises on.",
-};
+  path: "/services",
+});
 
 // Each service has an #anchor (its slug): the agent's "take me there" links land on it (agent/pages.py).
 export default function ServicesPage() {

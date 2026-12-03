@@ -1,6 +1,8 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { isPrivatePath } from "@/lib/private";
 import { openAgent } from "./events";
 
 type Props = {
@@ -12,6 +14,8 @@ type Props = {
 };
 
 export function AskAgentButton({ question, className, children, "aria-label": ariaLabel }: Props) {
+  // The private pages (the dashboard, the booking decision page) have no visitor chat to open (ChatLauncher.tsx).
+  if (isPrivatePath(usePathname())) return null;
   return (
     <button type="button" className={className} aria-label={ariaLabel} onClick={() => openAgent(question)}>
       {children}

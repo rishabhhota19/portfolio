@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { PageIntro } from "@/components/site/bits";
 import { site } from "@/lib/content";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Privacy",
   description: "What this site records about visits and chats, why, and for how long.",
-};
+  path: "/privacy",
+});
 
 export default function PrivacyPage() {
   return (
