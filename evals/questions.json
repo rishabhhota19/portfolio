@@ -13,7 +13,7 @@
   { "id": "finetune", "kind": "fact", "q": "Has he fine-tuned LLMs? With what?", "include": ["LoRA|QLoRA|Unsloth|TRL"] },
   { "id": "cloud", "kind": "fact", "q": "Which cloud platforms has he used?", "include": ["AWS"] },
   { "id": "osteos-remote", "kind": "fact", "q": "Was his OsteosConnect job remote?", "include": ["remote", "California"] },
-  { "id": "years", "kind": "fact", "q": "How many years of experience does he have?", "include": ["3\\+?|three"] },
+  { "id": "years", "kind": "fact", "q": "How many years of experience does he have?", "include": ["\\b(4|four)\\b"], "exclude": ["\\b3\\+|\\bthree years|\\b(over|more than) (4|four)\\b|\\b(10|ten)\\+? years|\\ba decade\\b"] },
   { "id": "teddy", "kind": "fact", "q": "What is the AI teddy bear project?", "include": ["stor", "child"], "url": "/projects/ai-teddy-bear" },
   { "id": "languages", "kind": "fact", "q": "What programming languages and ML frameworks does he use?", "include": ["Python", "PyTorch"] },
   { "id": "internships", "kind": "fact", "q": "Did he do any internships?", "include": ["intern", "Smartknower|OsteosConnect"] },

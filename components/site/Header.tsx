@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import site from "@/content/site.json";
 import { useAgentOpen } from "@/components/chat/agent-state";
+import { isPrivatePath } from "@/lib/private";
 import { hideAgent, openAgent } from "@/components/chat/events";
 import { ThemeToggle } from "./ThemeToggle";
 import { BookCall, CubeIcon, SparkleIcon } from "./cta";
@@ -26,8 +27,10 @@ export function Header() {
   const [menu, setMenu] = useState(false);
   const [hidden, setHidden] = useState(false);
   const last = useRef(0);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
-  const chat = !pathname.startsWith("/admin"); // the private dashboard has no visitor chat
+  const chat = !isPrivatePath(pathname); // the dashboard and the booking decision page have no visitor chat
 
   useEffect(() => {
     const onScroll = () => {
@@ -40,14 +43,24 @@ export function Header() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  // The phone menu covers the page: while it is open, the page behind it is inert (no Tab, no screen reader, no taps),
+  // focus starts on its first link, and Escape closes it and puts focus back on the menu button.
   useEffect(() => {
     if (!menu) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setMenu(false);
+      toggle.current?.focus();
+    };
+    const behind = [...document.querySelectorAll<HTMLElement>(".site-shell > main, .site-shell > footer")];
     window.addEventListener("keydown", onKey);
     document.documentElement.style.overflow = "hidden";
+    for (const el of behind) el.inert = true;
+    panel.current?.querySelector<HTMLElement>("a, button")?.focus();
     return () => {
       window.removeEventListener("keydown", onKey);
       document.documentElement.style.overflow = "";
+      for (const el of behind) el.inert = false;
     };
   }, [menu]);
 
@@ -96,7 +109,8 @@ export function Header() {
               >
                 <CubeIcon className="size-4 text-accent" />
                 3D tour
-                <span className="size-1.5 rounded-full bg-accent" aria-label="new" />
+                <span className="size-1.5 rounded-full bg-accent" aria-hidden />
+                <span className="sr-only">(new)</span>
               </a>
             </li>
           </ul>
@@ -111,6 +125,7 @@ export function Header() {
               type="button"
               onClick={ask}
               aria-expanded={agentOpen}
+              data-agent-toggle
               data-umami-event="ask_open"
               data-umami-event-from="header"
               className="btn-ghost !border-transparent !px-3 lg:!px-4"
@@ -122,6 +137,7 @@ export function Header() {
           ) : null}
           <BookCall from="header" className="hidden !px-4 md:inline-flex" />
           <button
+            ref={toggle}
             type="button"
             className="grid size-11 place-items-center rounded-full border border-rule md:hidden"
             aria-expanded={menu}
@@ -139,7 +155,7 @@ export function Header() {
 
       {/* Outside the header: its blur and slide would otherwise pin this "fixed" layer inside the header bar. */}
       {menu ? (
-        <div id="mobile-menu" className="fixed inset-x-0 bottom-0 top-[4.3rem] z-30 flex flex-col bg-paper md:hidden">
+        <div ref={panel} id="mobile-menu" className="fixed inset-x-0 bottom-0 top-[4.3rem] z-30 flex flex-col bg-paper md:hidden">
           <nav aria-label="Main" className="flex-1 overflow-y-auto px-6 py-4">
             <ul>
               {links.map((l) => (

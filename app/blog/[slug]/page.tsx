@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArticleSkeleton } from "@/components/site/bits";
 import { getPost, posts } from "@/lib/content";
+import { pageMetadata } from "@/lib/seo";
 
 export function generateStaticParams() {
   return posts.map((p) => ({ slug: p.slug }));
@@ -13,7 +14,7 @@ export async function generateMetadata({ params }: PageProps<"/blog/[slug]">): P
   const { slug } = await params;
   const post = getPost(slug);
   if (!post) notFound(); // a real 404 for unknown slugs
-  return { title: post.title, description: post.summary };
+  return pageMetadata({ title: post.title, description: post.summary, path: `/blog/${slug}`, type: "article" });
 }
 
 // Shell outside Suspense (prefetched, instant), the URL-specific post inside — see app/projects/[slug]/page.tsx.

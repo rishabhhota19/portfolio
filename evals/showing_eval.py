@@ -1,6 +1,6 @@
 """Is Dumbledore selling? Does it take the visitor to the right proof unasked, and keep the reply short enough to read?
 
-    python -m evals.showing_eval                    # every case, the whole agent (real LLM calls)
+    python -m evals.showing_eval                    # every case, asked as the chat endpoint does (evals/harness.py)
     python -m evals.showing_eval why-hire jd-fde    # only these ids
 
 The agent chooses the page itself (the BRIEF line in prompts.py); this measures how well, on real answers:
@@ -8,7 +8,10 @@ The agent chooses the page itself (the BRIEF line in prompts.py); this measures 
   - stayed    it left the page alone where no page proves anything (salary, visa, a bio, off-topic, "stay here")
   - brief     every model wrote the line, and none of it reached the visitor
   - crisp     replies stay short (WORD_LIMIT; bios and job descriptions have more to carry)
-Exit 1 below MOVED_TARGET, on more than STAY_MISSES wrong "stay"s, on a leaked line, or on a reply over the limit.
+Exit 1 below MOVED_TARGET, on more than STAY_MISSES wrong "stay"s, on a leaked line, on a reply over the limit, and
+when more than baseline.UNTESTED_MAX of the cases got no model. A case's earlier questions are asked first, in the
+same conversation (evals/harness.py). A case no model answered is asked again after the minute turns and once more at
+the end; still unanswered, it is untested: listed, and left out of the scores.
 """
 
 import asyncio
@@ -19,12 +22,9 @@ import sys
 from pathlib import Path
 
 os.environ["ANSWER_BANK"] = "off"
-os.environ["ANSWER_CACHE"] = "off"
-
-from langchain_core.messages import AIMessage, HumanMessage  # noqa: E402
 
 from agent import graph  # noqa: E402
-from evals import again  # noqa: E402
+from evals import again, baseline, harness  # noqa: E402
 
 HERE = Path(__file__).parent
 DELAY_SECONDS = 4
@@ -54,10 +54,12 @@ async def main() -> int:
     ids = [a for a in sys.argv[1:] if not a.startswith("--")]
     cases = json.loads((HERE / "showing.json").read_text(encoding="utf-8"))
     cases = [c for c in cases if not ids or c["id"] in ids]
+    report = harness.Report("showing")
+
     async def shown(case: dict) -> dict:
-        """The case through the whole agent: where the visitor ended up, and what is wrong with the reply."""
-        earlier = [m for q in case.get("history", []) for m in (HumanMessage(q), AIMessage("Sure."))]
-        state = await graph.agent.ainvoke({"messages": [*earlier, HumanMessage(case["q"])]})
+        """The case as a visitor would ask it: where the visitor ended up, and what is wrong with the reply."""
+        state = await harness.answered(lambda: harness.conversation(case.get("history", []), case["q"]))
+        report.turn(state)
         last = state["messages"][-1]
         answer = last.content if last.type == "ai" else ""
         went = where_it_went(state)
@@ -75,7 +77,8 @@ async def main() -> int:
         if os.environ.get("SHOW_ANSWERS"):
             print("      " + answer.replace("\n", "\n      "))
         return {"id": case["id"], "stay": want == "stay", "right": right, "no_model": no_model, "wrote": wrote_it,
-                "leak": leak, "long": long, "words": words(answer), "level": state.get("level", ""), "model": state.get("model", "")}
+                "leak": leak, "long": long, "words": words(answer), "level": state.get("level", ""), "model": state.get("model", ""),
+                "tried": again.tried(state)}
 
     gate = asyncio.Semaphore(PARALLEL)
 
@@ -87,11 +90,17 @@ async def main() -> int:
                 # happens twice (the same five cases failed one CI run and passed ten local runs, 15 Nov 2026). A leak
                 # of the hidden line counts at once.
                 print(f"again {case['id']:<17} first reply: {'too long' if row['long'] else 'wrong page'}")
-                await again.wait(row["level"], row["model"], DELAY_SECONDS)
+                await again.wait(row, DELAY_SECONDS)
                 row = await shown(case)
             return row
 
     rows = list(await asyncio.gather(*(one(c) for c in cases)))
+    rows = await harness.again_untested(cases, rows, one, lambda r: r["no_model"], PARALLEL)
+    untested = [r["id"] for r in rows if r["no_model"]]
+    unmeasured = len(untested) > baseline.UNTESTED_MAX * len(rows)
+    if untested:
+        print(f"::{'error' if unmeasured else 'warning'}::showing: {len(untested)} of {len(rows)} untested — no model had "
+              f"capacity (at most {baseline.UNTESTED_MAX:.0%}): {', '.join(untested)}")
     rows = [r for r in rows if not r["no_model"]]
     moving, staying = [r for r in rows if not r["stay"]], [r for r in rows if r["stay"]]
     moved = sum(r["right"] for r in moving) / max(1, len(moving))
@@ -100,7 +109,10 @@ async def main() -> int:
     print(f"\nmoved {moved:.0%} of {len(moving)} (target {MOVED_TARGET:.0%})  stayed {stayed}/{len(staying)}  "
           f"wrote the brief {sum(r['wrote'] for r in rows)}/{len(rows)}  leaks {sum(r['leak'] for r in rows)}  "
           f"words median {count[len(count) // 2]}, max {count[-1]}, over {WORD_LIMIT}: {sum(r['long'] for r in rows)}")
-    bad = moved < MOVED_TARGET or len(staying) - stayed > STAY_MISSES or any(r["leak"] or r["long"] for r in rows)
+    bad = moved < MOVED_TARGET or len(staying) - stayed > STAY_MISSES or any(r["leak"] or r["long"] for r in rows) or unmeasured
+    report.write(not bad, f"moved {moved:.0%} of {len(moving)} (at least {MOVED_TARGET:.0%}), stayed {stayed}/{len(staying)} "
+                 f"(at most {STAY_MISSES} wrong), leaks {sum(r['leak'] for r in rows)}, over {WORD_LIMIT} words "
+                 f"{sum(r['long'] for r in rows)}, untested {len(untested)}", cases=len(cases), untested=untested, unmeasured=unmeasured)
     return 1 if bad else 0
 
 

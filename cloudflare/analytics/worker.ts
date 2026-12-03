@@ -1,6 +1,8 @@
 // The admin dashboard's analytics, on Cloudflare (free plan): a Worker in front of one Durable Object (stats.ts).
 //
-//   POST /live      the browser's "still here" heartbeat, straight from the site's pages (no Vercel request)
+//   POST /live      the browser's "still here" heartbeat, straight from the site's pages (no Vercel request); it
+//                   carries the visit's token from the site's /api/visit/start, an HMAC of the visit id with
+//                   EVENTS_SECRET, so only tabs the site handed a token can show up as live
 //   POST /event     from the site's server (secret): visits, agent turns, chats, leads, and heartbeats that fell back
 //   GET  /snapshot  from the site's server (secret): everything the dashboard shows
 //   POST /import    one-time history import from Upstash (secret)
@@ -34,6 +36,18 @@ async function authorized(req: Request, env: Env) {
   return crypto.subtle.timingSafeEqual(enc.encode(given), enc.encode(expected));
 }
 
+/** The visit's token, as the site signs it (lib/server/request.ts visitToken: base64url HMAC-SHA256 of
+ * "visit:<id>"), compared in constant time. The Origin header alone proves nothing: any script can send it. */
+async function signedVisit(sessionId: string, token: unknown, env: Env) {
+  if (typeof token !== "string" || !env.EVENTS_SECRET) return false;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(env.EVENTS_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(`visit:${sessionId}`)));
+  const expected = btoa(String.fromCharCode(...mac)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const [a, b] = [enc.encode(expected), enc.encode(token)];
+  return a.length === b.length && crypto.subtle.timingSafeEqual(a, b);
+}
+
 /** Heartbeat from an open, visible tab on the site (every 30 s and on each page change). Sent as text/plain, so the
  * browser needs no CORS preflight: one request per ping. Every answer carries the CORS header; a missing one would
  * make the browser fall back to the Vercel route. */
@@ -41,7 +55,7 @@ async function live(req: Request, env: Env) {
   const cors = { "access-control-allow-origin": env.SITE_ORIGIN };
   const ua = req.headers.get("user-agent") ?? "";
   if (BOT_UA.test(ua)) return json({ ok: true, skipped: "bot" }, 202, cors);
-  if (req.headers.get("origin") !== env.SITE_ORIGIN) return json({ ok: false }, 403, cors);
+  if (req.headers.get("origin") !== env.SITE_ORIGIN) return json({ ok: false }, 403, cors); // a browser elsewhere
   const body = (await req.text().then((t) => (t.length <= 2000 ? JSON.parse(t) : null)).catch(() => null)) as Record<string, unknown> | null;
   const page = text(body?.page, 200);
   const referrer = text(body?.referrer, 300);
@@ -50,6 +64,7 @@ async function live(req: Request, env: Env) {
     || (body.first !== undefined && typeof body.first !== "boolean")) {
     return json({ ok: false }, 400, cors);
   }
+  if (!(await signedVisit(body.sessionId, body.token, env))) return json({ ok: false, error: "unsigned" }, 403, cors);
   const cf = (req.cf ?? {}) as { city?: string; country?: string; asOrganization?: string };
   const result = await stats(env).live({
     sessionId: body.sessionId,

@@ -4,9 +4,9 @@ import { plainSummary, summarizeChat } from "@/lib/server/agent";
 import { isBot } from "@/lib/server/bot";
 import { addNotes, bookingReady, istLabel, newEventId, openSlots, requestCall, RULES, stillOpen } from "@/lib/server/calendar";
 import * as events from "@/lib/server/events";
-import { decisionToken, ipHash, verifyChatToken } from "@/lib/server/request";
-import { logSession, sendMail } from "@/lib/server/sheets";
-import { allow, envNumber, firstTime, spendDailyBudget, store } from "@/lib/server/store";
+import { decisionToken, ipHash, ownOrigin, verifyChatToken } from "@/lib/server/request";
+import { logSession, mailOwner } from "@/lib/server/sheets";
+import { allow, envNumber, firstTime, spendDailyBudget, store, take } from "@/lib/server/store";
 import { bookRequest, json } from "@/lib/server/validate";
 import { networkOf, whereAndDevice } from "@/lib/server/visitor";
 
@@ -49,24 +49,35 @@ export async function POST(req: Request) {
   if (!(await allow(`book:ip:${ipHash(req)}`, 3, 86_400))) {
     return json({ ok: false, error: "rate_limited", message: "You've asked for a few calls today already. Email him instead." }, 429);
   }
+  // Everyone together: each request holds a slot until he answers (or it lapses), so a few networks can't fill his days.
+  // Only requests that were booked count: a taken slot or a calendar error gives its place back.
+  const daily = await take("book:all", RULES.requestsPerDay, 86_400);
+  if (!daily) {
+    return json({ ok: false, error: "rate_limited", message: "He has had a lot of call requests today. Please email him instead." }, 429);
+  }
+  const refused = async (res: Response) => {
+    await daily.release();
+    return res;
+  };
   // One request per slot even if two people click at the same moment; the hold lasts the time it takes to book.
   if (!(await firstTime(`book:hold:${b.start}`, 120))) {
-    return json({ ok: false, error: "taken", message: "Someone just took that time. Please pick another." }, 409);
+    return refused(json({ ok: false, error: "taken", message: "Someone just took that time. Please pick another." }, 409));
   }
 
   const id = newEventId();
-  const origin = new URL(req.url).origin;
-  const link = (a: "approve" | "decline") => `${origin}/book/decide?${new URLSearchParams({ id, a, t: decisionToken(id, a) })}`;
+  // The token rides in the fragment (#t=…): a browser never sends that part to any server, so it stays out of
+  // Vercel's request logs and the analytics. The address is this site's own (ownOrigin), never the request's Host.
+  const link = (a: "approve" | "decline") => `${ownOrigin()}/book/decide?${new URLSearchParams({ id, a })}#t=${decisionToken(id, a)}`;
   const links = { approve: link("approve"), decline: link("decline") };
   try {
     if (!(await stillOpen(b.start))) {
       await store.set(SLOTS_KEY, "", 1);
-      return json({ ok: false, error: "taken", message: "That time isn't free any more. Please pick another." }, 409);
+      return refused(json({ ok: false, error: "taken", message: "That time isn't free any more. Please pick another." }, 409));
     }
     await requestCall(id, b, links);
   } catch (err) {
     Sentry.captureException(err);
-    return json({ ok: false, error: "unavailable", message: "That didn't go through. Please email him instead." }, 503);
+    return refused(json({ ok: false, error: "unavailable", message: "That didn't go through. Please email him instead." }, 503));
   }
   await store.set(SLOTS_KEY, "", 1); // the next visitor sees this slot gone
 
@@ -76,7 +87,7 @@ export async function POST(req: Request) {
     const sessionId = chat?.sessionId ?? chat?.conversationId ?? crypto.randomUUID();
     // From inside a chat: a model summary of it (signed chats only, within the daily budget).
     const s = chat?.messages.length
-      ? verifyChatToken(chat.conversationId, chat.token) &&
+      ? verifyChatToken(chat.sessionId ?? chat.conversationId, chat.conversationId, chat.token) &&
         (await allow(`sum:conv:${chat.conversationId}`, 3, 86_400)) &&
         (await spendDailyBudget(SUMMARY_BUDGET, "budget-summary"))
         ? await summarizeChat(req, sessionId, chat.messages, { sharedDetails: true })
@@ -100,12 +111,12 @@ export async function POST(req: Request) {
         `DECLINE (frees the slot and emails them a polite note):`,
         links.decline,
         ``,
-        `The slot is held on your calendar as a yellow "Pending" event until you decide.`,
+        `The slot is held on your calendar as a yellow "Pending" event until you decide; unanswered, it lapses after ${RULES.holdHours} hours.`,
       ].join("\n"),
     };
-    // The Sheet's script sends it from his Gmail. A script not yet updated to send mail gets the row with notify
-    // instead, so the request still reaches him (with the links in "Their note").
-    const mailed = await sendMail(mail).catch(() => false);
+    // The Sheet's script sends it from his Gmail. If it can't (its mail secret not set yet, say), the row goes with
+    // notify instead, so the request still reaches him (with the links in "Their note").
+    const mailed = await mailOwner(mail).catch(() => false);
     const steps = await Promise.allSettled([
       summary ? addNotes(id, b, summary, links) : null,
       events.record(

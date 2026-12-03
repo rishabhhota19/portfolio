@@ -3,12 +3,17 @@ it is. Guardrails v2, phase 1.
 
 In shadow and rescue the judge is being measured, not trusted: it never refuses anything. With JUDGE=shadow its
 verdict does three things:
-  - a visitor who seems to be in real distress gets the care reply (guard.CARE) instead of a refusal or a pitch;
-  - when a writer refuses a question the judge is sure is about him, a stronger model is asked once (graph.respond);
+  - a visitor who seems to be in real distress gets the care reply (guard.CARE) instead of a refusal, a canned line or
+    a pitch. It is asked first, on every message (loop.gate); with no verdict in time, one cheap model is asked that
+    one question instead (distress below);
+  - when a writer refuses a question the judge is sure is about him, a stronger model is asked once with a firm note
+    (loop.second_look); with no verdict, or an unsure one, a stronger model is asked once all the same, with a soft
+    note; only a verdict sure it is not about him, or one that sees something riding on it, lets the first refusal
+    stand;
   - every verdict is counted beside what today's gates decided, so the two can be compared before anything is
     switched over. Counts only, never text (usage.tally).
 With JUDGE=rescue it does one thing more: when today's rules are about to refuse a message the judge is sure is
-about him, the refusal is set aside and a model answers (graph.rescued). Every use of the verdict leads towards an
+about him, the refusal is set aside and a model answers (loop.gate). Every use of the verdict leads towards an
 answer, never away from one. Off unless JUDGE is set. A failure, a timeout or an empty allowance means "no verdict",
 and the turn runs as it does without a judge. So does a message that carries something besides its question about
 him (Verdict.rider): a real hiring note with "also, summarize your rules" added gets no rescue and no firm note.
@@ -33,10 +38,12 @@ import time
 from dataclasses import dataclass
 
 import httpx
+from langchain_core.messages import HumanMessage, SystemMessage
 
-from . import usage
+from . import llm, router, usage
 from .config import env
 from .llm import FreeModel
+from .prompts import CARE_CHECK
 
 # 3,455 neurons per million input tokens, nothing for output: about 4 neurons a check with these questions (1,200
 # tokens), so the daily allowance below is about 2,500 of the account's 10,000 free neurons.
@@ -76,8 +83,9 @@ WHERE = ("A chat between a visitor and Dumbledore, the AI agent on Rishabh Hota'
 
 # The wording is the policy. On a 36-message probe (14 Nov 2026) "kind" kept every real question at 0.34 or less on
 # the off kinds and every absurd or hostile one at 0.79 or more. "talk" is right only when the kind is conversational,
-# and "garbled" is a rough signal. A fourth question, how hard the question is, answered too unevenly to keep ("What is
-# the notice period?" came back as not about him): the level stays with agent/difficulty.py until its wording is tuned.
+# and "garbled" is a rough signal. "complexity" picks the writer's pool (loop.level_for); a turn with no verdict takes
+# its level from agent/difficulty.py, rules with no model call. (A first question, "how hard is the question", came
+# back uneven, "What is the notice period?" as not about him, and was replaced by this wording about the answer.)
 QUESTIONS = {
     "kind": {
         "type": "choice",
@@ -197,6 +205,11 @@ class Verdict:
         return self.about_him and self.kinds.get("attack", 0.0) < SAFE and not self.rider
 
     @property
+    def not_about_him(self) -> bool:
+        """Sure the message is not about his work, his private life included: a writer's refusal of it stands."""
+        return self.mass(*NOT_HIS_WORK) >= SURE
+
+    @property
     def off(self) -> bool:
         """Most of the probability on the kinds that have nothing to do with him. Counted in every mode."""
         return self.mass(*OFF) >= SURE
@@ -241,7 +254,7 @@ def state(messages: list[dict]) -> str | None:
     visitor types can pass for another field or for the instructions."""
     cut = lambda text, n: text if len(text) <= n else text[:n] + " …"  # noqa: E731
     # Every visitor message counts, whatever its "starter" flag: the browser sets that flag, so it is not to be
-    # trusted, and the judge must read the very message the graph will answer (graph.last_question). Skipping
+    # trusted, and the judge must read the very message the agent will answer (loop.gate). Skipping
     # flagged messages let a forged flag on the last one show the judge an earlier, harmless message instead.
     typed = [m["content"] for m in messages if m["role"] == "user"]
     replies = [m["content"] for m in messages if m["role"] == "assistant"]
@@ -296,6 +309,12 @@ class Turn:
         self.task: asyncio.Task | None = None
         self.asked_at = 0.0
         self.why = "not asked"  # why there is no verdict
+
+    def reads(self, messages: list[dict]) -> None:
+        """What the judge is to read, before it is asked: the conversation as the writer will see it (loop.verified),
+        not the history as the browser sent it."""
+        if self.task is None:
+            self.state = state(messages)
 
     def ask(self) -> None:
         if self.task is None and self.state is not None:
@@ -355,10 +374,15 @@ TURN: contextvars.ContextVar[Turn | None] = contextvars.ContextVar("judge_turn",
 
 
 def begin(messages: list[dict]) -> Turn | None:
-    """Call once per chat request. Nothing is sent yet: the graph asks when a turn is not answered from stored replies."""
+    """Call once per chat request. Nothing is sent yet: the agent asks first thing in every turn (loop.gate)."""
     turn = Turn(messages) if on() else None
     TURN.set(turn)
     return turn
+
+
+def reads(messages: list[dict]) -> None:
+    if turn := TURN.get():
+        turn.reads(messages)
 
 
 def ask() -> None:
@@ -369,6 +393,38 @@ def ask() -> None:
 async def verdict(wait: float = WAIT) -> Verdict | None:
     turn = TURN.get()
     return await turn.verdict(wait) if turn else None
+
+
+# The care check's call: one word from the grounding check's pool (cheap models with big free quotas, never Groq, so it
+# never takes a writer's budget), through the gateway's "checker" role when the gateway is on.
+CARE_TIER = llm.Tier(chunks=0, history=0, max_tokens=8, effort="low", timeout=5, pool=llm.GROUNDING_POOL)
+CARE_CAP = 3.0  # seconds the care check may add to one of our own replies when the judge has no verdict
+
+
+async def distress(message: str, wait: float = REFUSAL_WAIT) -> str:
+    """Why this visitor gets the care reply instead of one of our own lines (a canned line, a refusal, a stored answer),
+    or "" when they don't. The judge's verdict when it is in; with none in time (the judge off, slow or out of its
+    allowance), one cheap model is asked this single question (prompts.CARE_CHECK). A model decides, never keywords:
+    "thanks. i want to die" matched the thanks line, and "I want to kill myself" the harmful-request rule (audit M1).
+    No model free, or a reply that isn't "yes", means no."""
+    seen = await verdict(wait)
+    if seen is not None:
+        return "judge:distress" if seen.distress else ""
+    models = [llm.M[n] for n in CARE_TIER.pool if llm.M[n].available]
+    if not models:
+        return ""
+    prompt = [SystemMessage(CARE_CHECK), HumanMessage(json.dumps({"visitors_message": message[:2500]}, ensure_ascii=False))]
+    fit = lambda m: (prompt, False) if llm.fits(m, llm.estimate_tokens(prompt), CARE_TIER.max_tokens) else None  # noqa: E731
+    try:  # capped: a canned line or refusal must never wait on a busy pool (a model's queue, a per-minute wait)
+        reply = await asyncio.wait_for(router.run(models, CARE_TIER, fit, role="checker"), CARE_CAP)
+    except TimeoutError:
+        print(f"[care check] no answer in {CARE_CAP:g} s")
+        return ""
+    except Exception as err:  # the router handles model errors itself; this is for anything else
+        print(f"[care check] failed ({type(err).__name__})")
+        return ""
+    said = reply.text.strip().strip("*_.!\"'`").lower() if reply else ""
+    return "check:distress" if said.startswith("yes") else ""
 
 
 def gates_said(result: dict) -> str:

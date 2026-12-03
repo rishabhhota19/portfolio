@@ -1,5 +1,5 @@
 import * as events from "@/lib/server/events";
-import { ipHash } from "@/lib/server/request";
+import { ipHash, verifyVisitToken } from "@/lib/server/request";
 import { allowNearby } from "@/lib/server/store";
 import { json, liveRequest } from "@/lib/server/validate";
 import { networkOf, sourceOf, whereAndDevice } from "@/lib/server/visitor";
@@ -15,6 +15,7 @@ export async function POST(req: Request) {
   const parsed = liveRequest.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return json({ ok: false }, 400);
   const p = parsed.data;
+  if (!verifyVisitToken(p.sessionId, p.token)) return json({ ok: false, error: "unsigned" }, 403); // see /api/visit/start
   const where = whereAndDevice(req);
   const ok = await events.live({
     sessionId: p.sessionId,

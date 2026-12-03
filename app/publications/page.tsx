@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { PageIntro, StatusChip } from "@/components/site/bits";
 import { publications } from "@/lib/content";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Research",
   description: "Publications and papers under review: medical imaging, quantum-inspired attention, decision support.",
-};
+  path: "/publications",
+});
 
 export default function PublicationsPage() {
   return (

@@ -1,4 +1,5 @@
 import "server-only";
+import site from "@/content/site.json";
 
 /**
  * Booking a call with Rishabh, straight into his Google Calendar.
@@ -6,11 +7,13 @@ import "server-only";
  * The site holds one OAuth refresh token for his own Google account (scripts/google-calendar-auth.mjs makes it), so it
  * can read when he is busy and add events. A visitor's booking is a request: a yellow "pending" hold on his calendar
  * and an email to him. Only when he approves (app/book/decide) does it become the real call, with the visitor as a
- * guest and a Google Meet link, and Google emails them the invite. Nothing else on his calendar is read: free/busy says only when, never
- * what.
+ * guest and a Google Meet link, and Google emails them the invite. Nothing else on his calendar is read: free/busy says
+ * only when, never what.
  *
  * His rules are RULES below: weekdays, 10 am to 9 pm India time, 30-minute calls with 15 minutes clear either side,
- * at least 3 hours' notice, up to 14 days ahead, at most 3 site bookings a day.
+ * at least 3 hours' notice, up to 14 days ahead, at most 3 approved calls a day. A request he hasn't answered in two
+ * days lapses and its slot opens again, so strangers' requests can't hold his calendar for long; and the site takes
+ * at most 10 requests a day from everyone together (app/api/book/route.ts).
  */
 
 export const RULES = {
@@ -23,7 +26,9 @@ export const RULES = {
   gap: 15, // clear minutes before and after, around any other event
   noticeHours: 3,
   daysAhead: 14,
-  perDay: 3, // calls booked through the site, per day
+  perDay: 3, // approved calls booked through the site, per day (a pending request holds only its own slot)
+  holdHours: 48, // an unanswered request lapses after this: the hold goes and the slot is offered again
+  requestsPerDay: 10, // call requests the site accepts a day, from everyone together
 };
 
 const IST_MS = 5.5 * 3600_000; // India has no daylight saving: one fixed offset
@@ -76,9 +81,13 @@ async function google<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 type Span = { start: number; end: number };
+type Ours = { id: string; created?: string; start: { dateTime?: string }; extendedProperties?: { private?: Record<string, string> } };
 
-/** When he is busy (any calendar event) and the calls already booked through the site, between two times. */
-async function busy(from: number, to: number): Promise<{ busy: Span[]; booked: number[] }> {
+/** A request he hasn't answered within RULES.holdHours. */
+const lapsed = (e: Pick<Ours, "created" | "extendedProperties">, now = Date.now()) =>
+  e.extendedProperties?.private?.state === "pending" && Date.parse(e.created ?? "") < now - RULES.holdHours * 3600_000;
+
+async function read(from: number, to: number) {
   const { calendarId } = config();
   const range = { timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString() };
   const [fb, ours] = await Promise.all([
@@ -86,21 +95,31 @@ async function busy(from: number, to: number): Promise<{ busy: Span[]; booked: n
       method: "POST",
       body: JSON.stringify({ ...range, timeZone: RULES.timeZone, items: [{ id: calendarId }] }),
     }),
-    google<{ items?: { start: { dateTime?: string } }[] }>(
+    google<{ items?: Ours[] }>(
       `/calendars/${encodeURIComponent(calendarId)}/events?${new URLSearchParams({
         ...range,
         singleEvents: "true",
         maxResults: "100",
         privateExtendedProperty: "source=portfolio",
-        fields: "items(start)",
+        fields: "items(id,created,start,extendedProperties/private/state)",
       })}`,
     ),
   ]);
   const spans = Object.values(fb.calendars ?? {}).flatMap((c) => c.busy ?? []);
-  return {
-    busy: spans.map((b) => ({ start: Date.parse(b.start), end: Date.parse(b.end) })),
-    booked: (ours.items ?? []).flatMap((e) => (e.start.dateTime ? [Date.parse(e.start.dateTime)] : [])),
-  };
+  return { spans: spans.map((b) => ({ start: Date.parse(b.start), end: Date.parse(b.end) })), ours: ours.items ?? [] };
+}
+
+/** When he is busy (any calendar event, a pending hold included) and the start times of the calls he approved, between
+ * two times. Holds that lapsed are removed first, so their slots count as free again. */
+async function busy(from: number, to: number): Promise<{ busy: Span[]; booked: number[] }> {
+  let { spans, ours } = await read(from, to);
+  const gone = ours.filter((e) => lapsed(e));
+  if (gone.length) {
+    await Promise.all(gone.map((e) => decline(e.id)));
+    ({ spans, ours } = await read(from, to)); // free/busy no longer has them
+  }
+  const approved = ours.filter((e) => e.extendedProperties?.private?.state === "approved" && e.start.dateTime);
+  return { busy: spans, booked: approved.map((e) => Date.parse(e.start.dateTime!)) };
 }
 
 /** The India-time calendar date of a moment, as YYYY-MM-DD. */
@@ -147,7 +166,8 @@ export async function openSlots(now = Date.now()): Promise<{ day: string; slots:
 /** A new event id in the form Google accepts (letters a–v and digits): the request's id from the start. */
 export const newEventId = () => `rh${crypto.randomUUID().replace(/-/g, "")}`;
 
-/** Is this exact start time still bookable? Checked again just before booking: someone may have taken it. */
+/** Is this exact start time still bookable? Checked again just before booking: someone may have taken it. A pending
+ * request for another time that day doesn't count against the day's limit; one for this time is busy all the same. */
 export async function stillOpen(startIso: string, now = Date.now()) {
   const start = Date.parse(startIso);
   if (!candidates(now).includes(start)) return false;
@@ -189,16 +209,11 @@ export async function requestCall(id: string, b: Booking, links: { approve: stri
   });
 }
 
-type Stored = {
-  id: string;
-  status: string;
-  description?: string;
-  start: { dateTime?: string };
-  extendedProperties?: { private?: Record<string, string> };
-};
-export type Request = Booking & { id: string; notes: string };
+type Stored = Ours & { status: string };
+export type Request = Booking & { id: string };
 
-/** The request as it was made, or null if it is gone, was not made by the site, or was already decided. */
+/** The request as it was made, or null if it is gone, was not made by the site, was already decided, or lapsed (it is
+ * then removed, and its slot is free again). */
 export async function pending(id: string): Promise<Request | null> {
   let e: Stored;
   try {
@@ -208,20 +223,22 @@ export async function pending(id: string): Promise<Request | null> {
   }
   const p = e.extendedProperties?.private ?? {};
   if (e.status === "cancelled" || p.source !== "portfolio" || p.state !== "pending" || !e.start.dateTime) return null;
-  // What the description says after the visitor's own words (the chat summary), without the approve/decline links.
-  const description = e.description ?? "";
-  const from = description.indexOf(CHAT_NOTES);
-  const notes = from < 0 ? "" : description.slice(from).split(`\n${APPROVE}`)[0].trim();
-  return { id, start: new Date(e.start.dateTime).toISOString(), name: p.name ?? "", email: p.email ?? "", company: p.company ?? "", topic: p.topic ?? "", notes };
+  if (lapsed(e)) {
+    await decline(id);
+    return null;
+  }
+  return { id, start: new Date(e.start.dateTime).toISOString(), name: p.name ?? "", email: p.email ?? "", company: p.company ?? "", topic: p.topic ?? "" };
 }
 
-/** He said yes: the hold becomes the real call, with a Meet link and the visitor invited. Google emails them. */
+/** He said yes: the hold becomes the real call, with a Meet link and the visitor invited. Google emails them the
+ * invite, so its description is written for them: what the call is about, never the chat summary or the notes that
+ * were for him (those stay in his email and the Sheet). Guests can't add other people to his calendar. */
 export async function approve(b: Request): Promise<{ meet: string }> {
   const event = await google<{ hangoutLink?: string }>(`${eventPath(b.id)}?conferenceDataVersion=1&sendUpdates=all`, {
     method: "PATCH",
     body: JSON.stringify({
       summary: `Call: ${who(b)} × Rishabh Hota`,
-      description: description(b, b.notes),
+      description: [`A ${RULES.minutes}-minute call with Rishabh Hota, booked on ${new URL(site.url).host}.`, ``, `What you'd like to talk about:`, b.topic].join("\n"),
       status: "confirmed",
       colorId: "10", // green
       attendees: [{ email: b.email, displayName: b.name }],
@@ -229,7 +246,7 @@ export async function approve(b: Request): Promise<{ meet: string }> {
       extendedProperties: {
         private: { source: "portfolio", state: "approved", name: b.name, email: b.email, company: b.company, topic: b.topic.slice(0, 900) },
       },
-      guestsCanInviteOthers: true,
+      guestsCanInviteOthers: false,
       reminders: { useDefault: true },
     }),
   });
@@ -243,12 +260,12 @@ export async function decline(id: string) {
   });
 }
 
-export const CHAT_NOTES = "From the chat with Dumbledore:";
-const APPROVE = "Approve (sends them the invite and a Meet link): ";
+const CHAT_NOTES = "From the chat with Dumbledore:";
 const decisionLinks = (links: { approve: string; decline: string }) =>
-  `${APPROVE}${links.approve}\nDecline (frees the slot, emails them a note): ${links.decline}`;
+  `Approve (sends them the invite and a Meet link): ${links.approve}\nDecline (frees the slot, emails them a note): ${links.decline}`;
 
-/** Adds the chat summary to the pending request once it is ready, above the approve and decline links. */
+/** Adds the chat summary to the pending request once it is ready, above the approve and decline links. Only he sees
+ * it: nobody is invited to a pending hold, and approving replaces this description with one written for the guest. */
 export async function addNotes(id: string, b: Booking, summary: string, links: { approve: string; decline: string }) {
   await google(`${eventPath(id)}?sendUpdates=none`, {
     method: "PATCH",
@@ -258,7 +275,7 @@ export async function addNotes(id: string, b: Booking, summary: string, links: {
 
 function description(b: Booking, extra: string) {
   return [
-    `Requested on rishabh-hota.vercel.app`,
+    `Requested on ${new URL(site.url).host}`,
     ``,
     `Name: ${b.name}`,
     `Email: ${b.email}`,

@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   if (!parsed.success || !passwordMatches(parsed.data.password)) {
     return json({ ok: false, error: "wrong_password", message: "That password isn't right." }, 401);
   }
-  const session = newSession();
+  const session = await newSession();
   (await cookies()).set(COOKIE, session.value, { ...cookieOptions, maxAge: session.maxAge });
   return json({ ok: true });
 }

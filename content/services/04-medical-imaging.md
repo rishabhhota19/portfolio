@@ -5,4 +5,4 @@ summary: "X-ray and CT classification, segmentation and reporting on AWS, with d
 tags: [computer vision, DICOM, SageMaker, segmentation, AWS]
 order: 4
 ---
-Led clinicians and engineers at OsteosConnect to an osteoarthritis pipeline that grades a knee X-ray at 98% accuracy and AUC, double-checks it with segmentation and reports to the doctor in under two minutes; tested in a randomised controlled trial and deployed at Fortis Hospital, Bengaluru. LCSNet, his lightweight caries segmentation network, is published in Elsevier's Intelligence-Based Medicine.
+As a founding AI engineer at OsteosConnect, led clinicians and engineers to an osteoarthritis pipeline that grades a knee X-ray at 98% accuracy and AUC, double-checks it with segmentation and reports to the doctor in under two minutes; tested in a randomised controlled trial at SRM Medical College, Trichy, and deployed in production at Fortis Hospital, Bengaluru. LCSNet, his lightweight caries segmentation network, is published in Elsevier's Intelligence-Based Medicine.

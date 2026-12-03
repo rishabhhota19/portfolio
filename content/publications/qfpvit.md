@@ -10,4 +10,4 @@ skills: ["transformers", "deep learning", "machine learning", "research publicat
 
 - Designs a **fidelity-phase quantum self-attention operator** for Vision Transformers and evaluates it on MedMNIST medical-imaging benchmarks.
 - Rishabh started with no quantum-computing background, with the goal of building a better attention mechanism using quantum algorithms. QFPViT is the result.
-- Communicated to the journal Quantum.
+- Under review at the journal Quantum.

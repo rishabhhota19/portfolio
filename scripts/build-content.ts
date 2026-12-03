@@ -30,6 +30,13 @@ function toPlainText(md: string) {
     .trim();
 }
 
+/** A front-matter date as an ISO string ("" when there is none or it can't be read). */
+function formatIso(value: unknown) {
+  if (!value) return "";
+  const d = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString();
+}
+
 function formatDate(value: unknown, withDay = false) {
   if (!value) return "";
   const d = value instanceof Date ? value : new Date(String(value));
@@ -86,6 +93,20 @@ const core = readOne("profile/core.md");
 const skills = readOne("profile/skills.md");
 const education = readOne("profile/education.md");
 
+/** A profile file's "## " sections, as HTML, picked by how their headings start (the 3D site's build reads the same
+ * headings the same way). /experience shows education, certifications, skills, achievements and soft skills as
+ * sections with those ids, the anchors the agent links to (agent/pages.py). The page titles each section itself, so
+ * a heading kept inside one becomes a level below (h3), or goes when `headings` is false. */
+function sectionsHtml(file: string, keep: (heading: string) => boolean = () => true, { headings = true } = {}) {
+  const { content } = matter(readText(path.join(contentDir, file)));
+  const parts = stripComments(content)
+    .split(/^(?=## )/m)
+    .filter((part) => keep((/^## (.*)/.exec(part)?.[1] ?? "").trim().toLowerCase()));
+  const md = parts.map((part) => (headings ? part.replace(/^## /, "### ") : part.replace(/^## .*\n/, ""))).join("\n");
+  return marked.parse(md, { async: false }) as string;
+}
+const startsWith = (word: string) => (heading: string) => heading.startsWith(word);
+
 const experience = readDir("experience").map((e) => ({
   slug: e.slug,
   title: str(e.data.title),
@@ -132,6 +153,8 @@ const blog = readDir("blog")
     summary: str(b.data.summary),
     date: formatDate(b.data.date, true),
     sortKey: b.data.date ? new Date(String(b.data.date instanceof Date ? b.data.date.toISOString() : b.data.date)).getTime() : 0,
+    // For the sitemap: an `updated:` date in the front matter when the post was rewritten, else its date.
+    modified: formatIso(b.data.updated ?? b.data.date),
     keywords: list(b.data.keywords),
     html: b.html,
     text: b.text,
@@ -154,7 +177,16 @@ const services = readDir("services").map((s) => ({
 
 const content = {
   site,
-  profile: { skillsHtml: skills.html, educationHtml: education.html },
+  // When this bundle was built: every page but a post (which has its own date) changes only through a build.
+  builtAt: new Date().toISOString(),
+  profile: {
+    educationHtml: sectionsHtml("profile/education.md", startsWith("education"), { headings: false }),
+    certificationsHtml: sectionsHtml("profile/education.md", startsWith("certifications"), { headings: false }),
+    // The soft skills have their own section, with their proofs (soft-skills.md), so skills.md's short list stays out.
+    skillsHtml: sectionsHtml("profile/skills.md", (h) => !h.startsWith("soft skills")),
+    achievementsHtml: sectionsHtml("profile/achievements.md"),
+    softSkillsHtml: sectionsHtml("profile/soft-skills.md"),
+  },
   experience: experience.map((e) => omit(e, "text", "keywords")),
   projects: projects.map((p) => omit(p, "text", "keywords")),
   publications: publications.map((p) => omit(p, "text", "keywords")),

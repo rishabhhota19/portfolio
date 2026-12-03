@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { isPrivatePath } from "@/lib/private";
 import { addAction, addPage, ping, sendVisit, setVisible, warmAgent } from "@/lib/visit";
 
 const IDLE_MS = 3 * 60_000; // no scroll, key or pointer movement for this long: stop the presence pings
@@ -13,13 +14,13 @@ export function VisitTracker() {
   const path = usePathname();
 
   useEffect(() => {
-    if (path.startsWith("/admin")) return; // the owner checking the dashboard isn't a visitor
+    if (isPrivatePath(path)) return; // the owner on the dashboard or deciding a call request isn't a visitor
     addPage(path);
     ping();
   }, [path]);
 
   useEffect(() => {
-    if (window.location.pathname.startsWith("/admin")) return;
+    if (isPrivatePath(window.location.pathname)) return;
     const onClick = (e: MouseEvent) => {
       const name = (e.target as Element | null)?.closest?.("[data-umami-event]")?.getAttribute("data-umami-event");
       if (name) addAction(name);

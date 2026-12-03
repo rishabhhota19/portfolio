@@ -9,7 +9,8 @@
 //   Upstash     UPSTASH_EMAIL, UPSTASH_API_KEY (Console → Account → Management API); the database is found by
 //               UPSTASH_ENDPOINT, the REST host the site uses
 //   Cloudflare  CF_ANALYTICS_TOKEN (an API token with Account Analytics: Read), CF_ACCOUNT_ID
-//   Email       SHEETS_WEBHOOK_URL, SHEETS_SECRET (the Apps Script that already mails him lead alerts)
+//   Email       SHEETS_WEBHOOK_URL, SHEETS_MAIL_SECRET (the Apps Script that already mails him lead alerts; its mail
+//               secret, the script's MAIL_SECRET, signs each message and is never sent)
 // A source without its secrets is reported as "not set up", never as fine.
 //
 // Pace: a monthly quota is judged by where the month is heading (used so far ÷ share of the month gone), a daily one
@@ -25,7 +26,7 @@ export interface WatchEnv {
   CF_ANALYTICS_TOKEN?: string;
   CF_ACCOUNT_ID?: string;
   SHEETS_WEBHOOK_URL?: string;
-  SHEETS_SECRET?: string;
+  SHEETS_MAIL_SECRET?: string;
 }
 
 type Level = "ok" | "warn" | "act" | "unknown";
@@ -159,7 +160,36 @@ function line(r: Reading): string {
   return `${mark.padEnd(7)} ${r.service}: ${r.what} ${fmt(r.used)} of ${fmt(r.limit)} ${r.unit}, heading for ${pct}%${r.note ? ` (${r.note})` : ""}`;
 }
 
-export async function watch(env: WatchEnv, now = new Date()): Promise<{ readings: Reading[]; mailed: boolean; body: string }> {
+async function hmacHex(secret: string, text: string) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", key, enc.encode(text));
+  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Sends the watchdog's email through the Sheet's script. Null when it went, else why not, in words for the readings. */
+async function mail(env: WatchEnv, subject: string, body: string): Promise<string | null> {
+  // The same signed message the site sends (lib/server/sheets.ts postMail): the script checks it with MAIL_SECRET.
+  const message = JSON.stringify({ at: Date.now(), subject, body });
+  try {
+    const res = await fetch(env.SHEETS_WEBHOOK_URL!, {
+      method: "POST",
+      headers: { "content-type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ mail: message, sig: await hmacHex(env.SHEETS_MAIL_SECRET!, message) }),
+    });
+    const answer = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (res.ok && answer.ok === true) return null;
+    return `the Sheet's script answered ${res.status}${answer.error ? `: ${answer.error}` : ""}`;
+  } catch (err) {
+    return `the Sheet's script could not be reached: ${String(err).slice(0, 120)}`;
+  }
+}
+
+const EMAIL = ["Email", "alerts to Rishabh"] as const;
+
+/** The day's readings and email. `wanted` says the email should have gone today (WARN, ACT, Monday, calibrating), so
+ * `wanted && !mailed` is a failure the caller reports; the "Email" reading says why (not set up, or the script's answer). */
+export async function watch(env: WatchEnv, now = new Date()): Promise<{ readings: Reading[]; wanted: boolean; mailed: boolean; body: string }> {
   const gone = monthGone(now);
   const settled = await Promise.allSettled([upstash(env, gone), vercel(env, now, gone), cloudflare(env, now)]);
   const readings: Reading[] = [];
@@ -170,29 +200,31 @@ export async function watch(env: WatchEnv, now = new Date()): Promise<{ readings
     else if (Array.isArray(s.value)) readings.push(...s.value);
     else { readings.push(...s.value.readings); items = s.value.items; }
   });
+  // Without its secrets the watchdog can't warn anyone: that is a reading too, on every run, not a quiet "mailed false".
+  const canMail = Boolean(env.SHEETS_WEBHOOK_URL && env.SHEETS_MAIL_SECRET);
+  if (!canMail) readings.push(missing(...EMAIL, "SHEETS_WEBHOOK_URL, SHEETS_MAIL_SECRET"));
   const worst = readings.some((r) => r.level === "act") ? "act" : readings.some((r) => r.level === "warn") ? "warn" : "ok";
   const monday = now.getUTCDay() === 1;
   const calibrating = items.length > 0 && !readings.some((r) => r.service === "Vercel" && r.level !== "unknown");
-  const unknown = readings.filter((r) => r.level === "unknown").length;
-  const body = [
-    worst === "act" ? "Something is close to its free limit. Act now:" : worst === "warn" ? "Something is heading past 60% of its free limit:"
-      : unknown ? `Fine where measured; ${unknown} reading${unknown > 1 ? "s" : ""} not available (see "?").` : "All free quotas are fine.",
-    "",
-    ...readings.map(line),
-    ...(calibrating || monday ? ["", "Vercel line items this month:", ...items.map((i) => `  ${i}`)] : []),
-    "",
-    "Sent by the quota watchdog (cloudflare/warm/watchdog.ts), daily at 09:07 IST; it mails only on WARN or ACT, and on Mondays.",
-  ].join("\n");
-  const send = worst !== "ok" || monday || calibrating;
+  const compose = () => {
+    const unknown = readings.filter((r) => r.level === "unknown").length;
+    return [
+      worst === "act" ? "Something is close to its free limit. Act now:" : worst === "warn" ? "Something is heading past 60% of its free limit:"
+        : unknown ? `Fine where measured; ${unknown} reading${unknown > 1 ? "s" : ""} not available (see "?").` : "All free quotas are fine.",
+      "",
+      ...readings.map(line),
+      ...(calibrating || monday ? ["", "Vercel line items this month:", ...items.map((i) => `  ${i}`)] : []),
+      "",
+      "Sent by the quota watchdog (cloudflare/warm/watchdog.ts), daily at 09:07 IST; it mails only on WARN or ACT, and on Mondays.",
+    ].join("\n");
+  };
+  const wanted = worst !== "ok" || monday || calibrating;
   let mailed = false;
-  if (send && env.SHEETS_WEBHOOK_URL && env.SHEETS_SECRET) {
+  if (wanted && canMail) {
     const subject = worst === "act" ? "Portfolio: a free quota is nearly used up" : worst === "warn" ? "Portfolio: a free quota is past 60% pace" : "Portfolio: weekly quota summary";
-    const res = await fetch(env.SHEETS_WEBHOOK_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ secret: env.SHEETS_SECRET, mail: { subject, body } }),
-    });
-    mailed = res.ok && ((await res.json().catch(() => ({}))) as { ok?: boolean }).ok === true;
+    const failed = await mail(env, subject, compose());
+    mailed = failed === null;
+    if (failed) readings.push({ ...missing(...EMAIL, ""), note: `not sent: ${failed}` });
   }
-  return { readings, mailed, body };
+  return { readings, wanted, mailed, body: compose() };
 }

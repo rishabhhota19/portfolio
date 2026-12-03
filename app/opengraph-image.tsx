@@ -16,7 +16,7 @@ export default async function Image() {
       <div style={{ width: "100%", height: "100%", display: "flex", background: PAPER, padding: 72, color: INK }}>
         <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flex: 1 }}>
           <div style={{ display: "flex", fontSize: 21, letterSpacing: 3, textTransform: "uppercase", color: "#a8a295" }}>
-            Sr. AI Researcher · Simplilearn · Bengaluru
+            {site.title} · {site.employer} · {site.location.split(",")[0]}
           </div>
           <div style={{ display: "flex", flexDirection: "column" }}>
             <div style={{ fontSize: 96, fontWeight: 700, lineHeight: 1 }}>{site.name}</div>

@@ -4,11 +4,18 @@ import { AskAgentButton } from "@/components/chat/AskAgentButton";
 import { BookCall, CubeIcon } from "@/components/site/cta";
 import { experience, featuredProjects, projectMeta, publications, site } from "@/lib/content";
 
+// The paper counts come from content/publications, so the recruiter card can't drift from the Research page.
+const count = (...statuses: string[]) => publications.filter((p) => statuses.includes(p.status)).length;
+const inWords = (n: number) => ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"][n] ?? String(n);
+const published = count("Published");
+const inReview = count("Submitted", "Under review");
+const papers = `${inWords(published)} paper${published === 1 ? "" : "s"} published, ${inWords(inReview).toLowerCase()} more submitted or under review.`;
+
 const paths = [
   {
     kicker: "For recruiters",
     title: "Hiring for an AI role?",
-    body: "Sr. AI Researcher, three-plus years from paper to production: agents, fine-tuning and medical imaging. One paper published, two under review.",
+    body: `Sr. AI Researcher and former founding AI engineer: nearly 4 years in industry and 6 years of AI research, from paper to production. ${papers}`,
     from: "recruiters",
     second: { href: site.resume, label: "Download résumé", event: "resume_download" },
   },
@@ -22,10 +29,10 @@ const paths = [
 ];
 
 const stats = [
-  { value: "96%", label: "Accuracy, knee X-ray OA grading on AWS" },
+  { value: "98%", label: "KL grading accuracy, knee X-ray pipeline in production at Fortis Hospital" },
   { value: "1 day", label: "Launch collateral via multi-agent system, down from 7–10" },
-  { value: "IF 2.3", label: "LCSNet, published in Elsevier IBM" },
-  { value: "3+ yrs", label: "Shipping research into production" },
+  { value: "IF 2.3", label: "LCSNet, published in Intelligence-Based Medicine (Elsevier)" },
+  { value: "Nearly 4 yrs", label: "In industry, and 6 years of AI research" },
 ];
 
 const prompts = [
@@ -54,7 +61,7 @@ export default function Home() {
           <div className="reveal" style={{ ["--i" as string]: 2 }}>
             <p className="max-w-xl text-lg leading-relaxed text-muted sm:text-xl">
               Agents and multi-agent orchestration, LLM fine-tuning and serving, medical-imaging models, and research on
-              when quantum-inspired attention actually helps. Three-plus years taking ideas from paper to production.
+              when quantum-inspired attention actually helps. Nearly 4 years in industry and 6 years of AI research, from OsteosConnect&apos;s founding team to Simplilearn, taking ideas from paper to production.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
               <BookCall from="hero" className="btn-lg">
@@ -160,7 +167,7 @@ export default function Home() {
             </p>
             <h2 className="font-serif text-3xl leading-tight sm:text-4xl">Walk inside the agent that answers for me.</h2>
             <p className="leading-relaxed text-muted">
-              A scroll-driven descent through my work, seven chambers down, with Dumbledore at its core. Built in three.js.
+              A scroll-driven descent through my work, chamber by chamber, with Dumbledore at its core. Built in three.js.
             </p>
             <span className="btn-ghost mt-2 w-fit !border-accent !text-accent">
               Open the 3D tour <span aria-hidden className="transition-transform duration-500 group-hover:translate-x-1">→</span>
@@ -257,7 +264,7 @@ export default function Home() {
           <p className="relative mt-6 max-w-xl text-lg leading-relaxed text-band-ink/70">
             Dumbledore, my AI agent, answers from my real projects, papers and experience using retrieval over this
             site&apos;s content, takes you to any page you ask for, and politely declines anything off-topic.
-            The conversation disappears when you close it.
+            It remembers which pages it read, never your words, and forgets even that when you end the chat.
           </p>
           <ul className="relative mt-10 flex flex-wrap gap-2.5">
             {prompts.map((q) => (

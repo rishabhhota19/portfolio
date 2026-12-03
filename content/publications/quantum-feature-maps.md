@@ -9,4 +9,4 @@ skills: ["transformers", "deep learning", "machine learning", "research publicat
 ---
 
 - Tests whether quantum-inspired feature maps actually improve Vision Transformer attention when compared at a **matched compute and parameter budget**. This dequantization study separates real gains from the effect of simply using more resources.
-- Communicated to Quantum Machine Intelligence (Springer).
+- Under review at Quantum Machine Intelligence (Springer).

@@ -1,22 +1,38 @@
 /**
- * Portfolio → Google Sheets logger: one row per visit in the "Sessions" tab.
+ * Portfolio → Google Sheets logger: one row per visit in the "Sessions" tab, and the site's emails.
  *
  * Setup (once):
  *   1. Create a Google Sheet. Extensions → Apps Script. Replace Code.gs with this file.
- *   2. Project Settings → Script properties → add SHARED_SECRET = <long random string>
- *      (the same value goes in Vercel as GOOGLE_SHEETS_SECRET).
+ *   2. Project Settings → Script properties → add two different long random strings:
+ *        SHARED_SECRET  for rows   (the same value goes in Vercel as GOOGLE_SHEETS_SECRET)
+ *        MAIL_SECRET    for emails (the same value goes in Vercel as GOOGLE_SHEETS_MAIL_SECRET, and in the warm
+ *                       Worker as SHEETS_MAIL_SECRET: wrangler secret put SHEETS_MAIL_SECRET --config cloudflare/warm/wrangler.jsonc)
  *   3. Deploy → New deployment → Web app. Execute as: Me. Who has access: Anyone.
  *      Copy the /exec URL into Vercel as GOOGLE_SHEETS_WEBHOOK_URL.
  *   4. After editing this file later: Deploy → Manage deployments → Edit → New version (same URL).
  *
  * Rows are upserted by Session ID. Empty incoming values never overwrite filled cells, so the visit beacon,
- * chat summaries and a lead submission all land in the same row. When the site has no Resend key it sends
- * notify: true with a lead, and this script emails it to your own inbox (MailApp, free).
+ * chat summaries and a lead submission all land in the same row. A lead or call request is emailed to you on its own
+ * (Resend, or the signed mail below); only when that email could not go does the site send its row with
+ * notify: true, and this script emails the row to your own inbox (MailApp, free).
  * Privacy: IP addresses older than 90 days are blanked automatically (checked once a day).
+ *
+ * Email is stricter than rows, because it goes out from your own Gmail. It has its own secret, and that secret is
+ * never sent: each message is signed (an HMAC of the exact message, which carries the time it was made), so a
+ * request seen in transit can't be altered, replayed later, or used to learn the secret. Mail is plain text, with
+ * no sender name or HTML from the caller. It goes to you, with one exception: the short note that declines a
+ * call request, which goes to the address the booking was made with. Its words are fixed here, the caller only fills
+ * in the visitor's first name and the slot's start time (written out here, in India time), it goes once per booking,
+ * and at most OUTSIDE_PER_DAY a day.
  */
 
 var SHEET_NAME = 'Sessions';
 var IP_RETENTION_DAYS = 90;
+var SITE_URL = 'https://rishabh-hota.vercel.app'; // the only link a decline note carries
+var SENDER_NAME = 'Rishabh Hota'; // how a decline note is signed and who it is from
+var MAIL_MAX_AGE_MS = 5 * 60 * 1000; // a signed email older than this is refused
+var OUTSIDE_PER_DAY = 20; // decline notes to visitors, a day
+var TIME_ZONE = 'Asia/Kolkata'; // how a decline note writes the time: "Fri, 4 Dec, 10:30 am IST"
 
 // [header, key in the JSON row, column width]
 var COLUMNS = [
@@ -40,7 +56,6 @@ var COLUMNS = [
   ['City', 'city', 110],
   ['Region', 'region', 70],
   ['Country', 'country', 60],
-  ['Lat, Lon', 'location', 120],
   ['Timezone', 'timezone', 120],
   ['Network / company', 'network', 180],
   // device
@@ -65,7 +80,8 @@ var COLUMNS = [
   ['Summary', 'summary', 380],
   ['Suggested follow-up', 'followUp', 260],
   ['Chat end reason', 'chatEndReason', 110],
-  // the lead (only what the visitor typed into "Share your details")
+  // the lead: what the visitor typed into "Share your details" or the booking card; without those, what the chat's
+  // AI summary picked out when they named themselves in the chat
   ['Lead?', 'leadShared', 50],
   ['Name', 'visitorName', 140],
   ['Email', 'email', 190],
@@ -81,19 +97,11 @@ var WRAP_KEYS = ['pages', 'actions', 'topics', 'summary', 'followUp', 'recruiter
 function doPost(e) {
   try {
     var body = JSON.parse(e.postData.contents);
+    // An email from the site: its own secret and checks (mail_ below), never mixed with rows.
+    if (body.mail !== undefined) return json_(mail_(body));
+
     var expected = PropertiesService.getScriptProperties().getProperty('SHARED_SECRET');
-    if (!expected || body.secret !== expected) return json_({ ok: false, error: 'unauthorized' });
-    // An email from the site ("Book a call": the approval request to you, a decline note to the visitor). Sent from
-    // your Gmail; `to` empty = you. Sent before any sheet work, so a busy sheet never holds it up.
-    if (body.mail) {
-      var m = body.mail;
-      var out = { to: m.to || Session.getEffectiveUser().getEmail(), subject: String(m.subject).slice(0, 200), body: String(m.body) };
-      if (m.html) out.htmlBody = String(m.html);
-      if (m.replyTo) out.replyTo = m.replyTo;
-      if (m.name) out.name = m.name;
-      MailApp.sendEmail(out);
-      if (!body.items && !body.row) return json_({ ok: true, mailed: 1 });
-    }
+    if (!expected || !sameText_(String(body.secret || ''), expected)) return json_({ ok: false, error: 'unauthorized' });
     // A batch of { row, notify } items (the site queues writes that failed while the sheet was busy).
     var items = (body.items || [{ row: body.row, notify: body.notify }]).filter(function (it) {
       return it && it.row && it.row.sessionId;
@@ -103,6 +111,7 @@ function doPost(e) {
     var lock = LockService.getScriptLock();
     lock.waitLock(20000);
     try {
+      dropRetiredColumns_();
       items.forEach(function (it) { upsert_(it.row); });
       blankOldIpsDaily_();
     } finally {
@@ -113,6 +122,92 @@ function doPost(e) {
   } catch (err) {
     return json_({ ok: false, error: String(err) });
   }
+}
+
+// { mail: "<the message as JSON text>", sig: "<hex HMAC-SHA256 of that text with MAIL_SECRET>" }. The message is
+// { at, subject, body, replyTo? } for an email to you, or { at, decline: { booking, to, first, start } } for the note
+// that declines a call request (start: the slot's start, an ISO time in UTC). `at` is when the site made it, in
+// milliseconds.
+function mail_(signed) {
+  var props = PropertiesService.getScriptProperties();
+  var secret = props.getProperty('MAIL_SECRET');
+  var text = signed.mail;
+  var sig = String(signed.sig || '');
+  if (!secret || typeof text !== 'string' || !sameText_(hmacHex_(text, secret), sig)) return { ok: false, error: 'unauthorized' };
+  var m = JSON.parse(text);
+  var age = Date.now() - Number(m.at);
+  if (!(age > -60000 && age < MAIL_MAX_AGE_MS)) return { ok: false, error: 'expired' }; // a minute's clock drift is fine
+  // Each signed message works once: the cache outlives MAIL_MAX_AGE_MS, after which `at` refuses it anyway.
+  var cache = CacheService.getScriptCache();
+  if (cache.get('sig:' + sig)) return { ok: false, error: 'already sent' };
+  cache.put('sig:' + sig, '1', 600);
+
+  var me = Session.getEffectiveUser().getEmail();
+  if (!m.decline) {
+    var own = { to: me, subject: String(m.subject || '').slice(0, 200), body: String(m.body || '').slice(0, 20000) };
+    if (m.replyTo && EMAIL_.test(String(m.replyTo))) own.replyTo = String(m.replyTo);
+    MailApp.sendEmail(own);
+    return { ok: true, mailed: 1 };
+  }
+
+  var d = m.decline;
+  var first = String(d.first || '').trim();
+  var when = slotLabel_(d.start);
+  if (!/^rh[a-v0-9]{32}$/.test(String(d.booking)) || !EMAIL_.test(String(d.to)) || String(d.to).length > 120
+      || !FIRST_NAME_.test(first) || !when) {
+    return { ok: false, error: 'bad decline' };
+  }
+  if (cache.get('declined:' + d.booking)) return { ok: false, error: 'already sent' }; // one note per booking
+  var today = new Date().toISOString().slice(0, 10);
+  var count = (props.getProperty('OUTSIDE_MAILS') || '').split(':');
+  var sent = count[0] === today ? Number(count[1]) || 0 : 0;
+  if (sent >= OUTSIDE_PER_DAY) return { ok: false, error: 'daily cap' };
+  props.setProperty('OUTSIDE_MAILS', today + ':' + (sent + 1));
+  cache.put('declined:' + d.booking, '1', 21600);
+  MailApp.sendEmail({
+    to: String(d.to),
+    replyTo: me,
+    name: SENDER_NAME,
+    subject: 'Your call request for ' + when,
+    body: [
+      'Hi ' + first + ',',
+      '',
+      'Thanks for asking for a call through my portfolio. I can\'t make ' + when + ', I\'m afraid.',
+      'Reply to this email and we\'ll find another time, or pick a new slot on ' + SITE_URL + '.',
+      '',
+      SENDER_NAME.split(' ')[0],
+    ].join('\n'),
+  });
+  return { ok: true, mailed: 1 };
+}
+
+var EMAIL_ = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+// What a decline note may carry: one word for the name (nothing a mail app would turn into a link) and the slot's start
+// as the site keeps it, an ISO time in UTC ("2026-12-04T05:00:00.000Z"). Anything else is refused, and the site tells
+// you to write yourself.
+var FIRST_NAME_ = /^[^\s@<>\/\\:.]{1,40}$/;
+var START_ = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/;
+
+// The slot's start in India time, "Fri, 4 Dec, 10:30 am IST", or '' if it isn't a start time the site would send.
+function slotLabel_(start) {
+  var iso = String(start || '');
+  var date = new Date(iso);
+  if (!START_.test(iso) || isNaN(date.getTime())) return '';
+  var time = Utilities.formatDate(date, TIME_ZONE, 'h:mm a').toLowerCase();
+  return Utilities.formatDate(date, TIME_ZONE, 'EEE, d MMM') + ', ' + time + ' IST';
+}
+
+function hmacHex_(text, key) {
+  var bytes = Utilities.computeHmacSha256Signature(text, key, Utilities.Charset.UTF_8);
+  return bytes.map(function (b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
+}
+
+// Compares two strings in time that doesn't depend on where they first differ.
+function sameText_(a, b) {
+  if (a.length !== b.length) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }
 
 function doGet() {
@@ -154,6 +249,22 @@ function upsert_(row) {
     return v === '' ? current[i] : v;
   });
   range.setValues([merged]);
+}
+
+// Columns the site no longer sends are deleted from an existing sheet once, so the columns after them line up with
+// COLUMNS again (rows are written by position). "Lat, Lon" went on 3 Dec 2026: a city is all the sheet needs.
+var RETIRED_HEADERS = ['Lat, Lon'];
+
+function dropRetiredColumns_() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('RETIRED_DROPPED') === RETIRED_HEADERS.join('|')) return;
+  var sheet = sheet_();
+  RETIRED_HEADERS.forEach(function (name) {
+    var header = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+    var i = header.indexOf(name);
+    if (i >= 0) sheet.deleteColumn(i + 1);
+  });
+  props.setProperty('RETIRED_DROPPED', RETIRED_HEADERS.join('|'));
 }
 
 // Blanks IP addresses older than IP_RETENTION_DAYS (by "Last seen"). Runs at most once a day.

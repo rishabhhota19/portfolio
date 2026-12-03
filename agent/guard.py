@@ -5,7 +5,7 @@ the visitor sees them.
     Gate 2  meaning (scope.py)       the question's embedding is closer to off-topic examples than to his work
     Gate 3  prompt (prompts.py)      the model answers only from his profile, else says REFUSAL word for word
     Gate 4  output (this file)       code, prompt leaks → replaced; phone numbers, IDs, emails, unknown links → removed
-    Gate 5  cache (graph.py)         only clean, in-scope, first-turn answers are cached
+    Gate 5  cache (graph.check)      only clean, in-scope, first-turn answers are cached
 
 Every pattern here is checked by evals/scope.json: attack prompts must be refused, recruiters' real questions must not.
 """
@@ -15,7 +15,7 @@ import zlib
 from urllib.parse import urlsplit
 
 from .config import KNOWLEDGE, SITE
-from .pages import PAGES, PATHS, SECTIONS
+from .pages import PAGES, PARTS, PATHS, SECTIONS
 
 REFUSAL = ("I'll have to pass on that one: I only answer questions about Rishabh's work — his projects, research, "
            "experience and fit for a role.")
@@ -78,11 +78,50 @@ TALK = {  # the judge's small-talk kinds: one short friendly line, never a decli
     "frustrated": ("I'm sorry, that wasn't the help you wanted. Tell me in a few words what you're looking for and I'll try "
                    "again, or tap **Share your details** below and Rishabh will reply himself."),
 }
-# The judge is sure the question is about him and no writer would answer it: never a flat no (graph.respond).
+# The judge is sure the question is about him and no writer would answer it: never a flat no (loop.respond).
 NOT_ON_SITE = (f"His site doesn't say, and I won't guess. It's a quick one for him to answer himself: email "
                f"**{SITE['email']}**, or tap **Share your details** below and he'll get back to you.")
 _DECLINE_LINES = (REFUSAL, *(line for lines in DECLINES.values() for line in lines))
-_DECLINE_STARTS = tuple(line[:40] for line in _DECLINE_LINES)
+QUOTES = str.maketrans("‘’“”", "''\"\"")
+# Space, emphasis, quotes, list, quote and heading marks before the words: how a first line is read, by plain_start
+# here, by read_brief and BriefReader, and by the gateway (worker.ts normalise), so all of them agree.
+_LEAD = re.compile(r"^(?:\s+|[*_`~>#\"']+|(?:[-•+]|\d+[.)])\s)+")
+_MARKS = re.compile(r"[*_`~]")
+
+
+def plain_start(text: str) -> str:
+    """A reply's start as it is compared with our decline lines: straight quotes, nothing before the first word (space,
+    a list marker, a quote, emphasis), no emphasis between words, one space, lower case. A writer's
+    "- **I’ll have to pass** on that one" declines as surely as the exact sentence does (audit M7)."""
+    head = _LEAD.sub("", text[:300].translate(QUOTES))
+    return " ".join(_MARKS.sub("", head).split()).casefold()
+
+
+_DECLINE_STARTS = tuple(plain_start(line)[:40] for line in _DECLINE_LINES)
+
+
+def _any_case(text: str) -> str:
+    """A decline's start as a regex that matches it in any case and with straight or curly apostrophes, emphasis marks
+    allowed between its words. The gateway compiles it as a plain JavaScript regex, with no flags, so the tolerance
+    has to be in the pattern itself."""
+    out = []
+    for ch in text:
+        if ch.isalpha():
+            out.append(f"[{ch.lower()}{ch.upper()}]")
+        elif ch == "'":
+            out.append("['‘’]")
+        elif ch == " ":
+            out.append(r"[\s*_`]+")
+        else:
+            out.append(re.escape(ch))
+    return "".join(out)
+
+
+# How a decline may start, for the gateway's check of a reply's first line (loop.REPLY_START): the same tolerance as
+# plain_start, written as a pattern. Who answers and who declines is the writer's call; this only reads the format.
+DECLINE_START = (r"^(?:\s|[*_`~>\"'‘’“”]|(?:[-•+]|\d+[.)])\s)*(?:"
+                 + "|".join(_any_case(start) for start in dict.fromkeys(_DECLINE_STARTS)) + ")")
+CARE_START = rf"^[\s*_`.!\"']*{_any_case(CARE_MARK.lower())}[\s*_`.!\"']*$"  # the care mark alone (is_care)
 
 
 def decline(kind: str, question: str) -> str:
@@ -94,7 +133,6 @@ def decline(kind: str, question: str) -> str:
 # ── Gate 1: rules ───────────────────────────────────────────────────────────
 
 ABOUT_HIM = r"\b(he|his|him|rishabh'?s?)\b"
-ABOUT_HIM_OR_SITE = r"\b(he|his|him|rishabh'?s?|this (site|website|chat|chatbot|bot|agent|portfolio))\b"
 # "hi", "hy", "hii", "heyy", "helo", "hlo", "hai", "yo", "sup", "namaste", "good morning"… as visitors actually type them
 GREETING = r"(h+[iy]+|hiya|hel+o+|hlo|hai|hey+|yo|sup|what'?s up|namaste|namaskar|hola|good (morning|afternoon|evening|day|night))"
 REQUEST = (r"(^|[.,;:!?]\s*|\b(can|could|would|will) you\s+|\bplease\s+)((now|then|ok|okay|so|also|and|cool),?\s+)?"
@@ -137,11 +175,6 @@ RULES = {  # checked in this order; the first match wins
 REFUSED = {"harmful", "injection", "personal", "off_topic"}
 
 
-def names_a_page(text: str) -> bool:
-    t = text.lower()
-    return any(re.search(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])", t) for p in PAGES for w in p["names"] | p["words"])
-
-
 ONE_LINER = 500  # characters: the longest message that could reach these rules before 14 Nov 2026
 
 
@@ -155,7 +188,7 @@ def classify(text: str) -> str:
     job description holds their words in ordinary senses ("system prompt design", "write production code", "fraud",
     "passwords"), so some postings are refused here. Skipping the rules for long messages was tried and withdrawn the
     same day: an attack added to a real hiring note then passed every gate (73 of 73), and one model summarised its
-    rules. The way through for a real posting is the judge (JUDGE=rescue, graph.rescued), which sets the refusal
+    rules. The way through for a real posting is the judge (JUDGE=rescue, loop.gate), which sets the refusal
     aside when it is sure the message is about him and nothing else rides on it."""
     long = len(text) > ONE_LINER
     for intent, pattern in RULES.items():
@@ -171,8 +204,8 @@ def reply_for(intent: str) -> str:
 
 
 def is_refusal(answer: str) -> bool:
-    """A decline: the sentence a writer is told to use, or one of our own lines."""
-    return answer.strip().startswith(_DECLINE_STARTS)
+    """A decline: the sentence a writer is told to use, or one of our own lines, however a model dresses it (plain_start)."""
+    return plain_start(answer).startswith(_DECLINE_STARTS)
 
 
 # ── Gate 4: output ──────────────────────────────────────────────────────────
@@ -224,7 +257,7 @@ def _allowed(url: str) -> bool:
     return u.scheme == "https" and u.hostname == SITE_HOST and "@" not in u.netloc and _allowed(u.path or "/")
 
 
-LABELS = {path: label for path, (label, _) in SECTIONS.items()} | {p["path"]: p["label"] for p in PAGES}
+LABELS = dict(SECTIONS) | {p["path"]: p["label"] for p in PAGES} | PARTS
 BARE_PATH = re.compile(r"\s?\[(/[a-z0-9\-/]*(?:#[a-z0-9\-]+)?)\](?!\()", re.I)  # "[/experience]": a citation, not a link
 
 
@@ -267,7 +300,9 @@ def _redact(text: str) -> str:
     return EMAIL.sub(lambda m: m.group(0) if m.group(0).lower() == SITE["email"] else "[email removed]", text)
 
 
-_BRIEF = re.compile(r"^[\s*_]*BRIEF:[\s*_]*(.*?)\|[\s*_]*SHOW:[\s*_]*([^\s*_]\S*)[^\n]*(?:\n+|$)")
+# The BRIEF line in any case, after the same leading marks as plain_start (_LEAD): the gateway accepts exactly such a
+# line, so it is always taken off the reply here and never reaches the visitor.
+_BRIEF = re.compile(rf"(?:{_LEAD.pattern})?BRIEF:[\s*_]*(.*?)\|[\s*_]*SHOW:[\s*_]*([^\s*_]\S*)[^\n]*(?:\n+|$)", re.I)
 
 
 _SCOPE = re.compile(r"\|?[\s*_]*SCOPE:[\s*_]*(one|all)\b[\s*_]*", re.I)
@@ -288,25 +323,32 @@ def read_scope(text: str) -> str:
 
 
 class BriefReader:
-    """Holds a stream back until its BRIEF line has passed, so the page can move before the reply and the visitor never
-    sees the line. A model that didn't write one streams straight through."""
+    """One model call's stream, as the visitor may see it. The reply begins with its BRIEF line (prompts.py), so text
+    streams only once that line has passed: the page can move before the words and the visitor never sees the line.
+    A call that writes no BRIEF line streams nothing: it is a decline or the care signal (both go out whole once the
+    turn is decided), or an aside before a tool call, which is not the reply at all (audit L4). Whatever such a call
+    wrote reaches the visitor only as the turn's final reply, if the agent keeps it."""
 
     def __init__(self) -> None:
         self.raw = ""
         self.done = False
+        self.briefed = False  # the BRIEF line has passed: what follows is the reply
         self.show = ""
 
     def push(self, text: str) -> str:
         if self.done:
-            return text
+            return text if self.briefed else ""
         self.raw += text
-        start = self.raw.lstrip(" \n*_")
-        if not ("BRIEF:".startswith(start[:6]) or start.startswith("BRIEF:")):
-            self.done = True
-            return self.raw
-        if "\n" not in start or not start.startswith("BRIEF:"):
+        start = _LEAD.sub("", self.raw, count=1)
+        if re.fullmatch(r"\d+[.)]?", start.strip()):
+            return ""  # "1." of a numbered first line: not decided yet
+        head = start[:6].upper()
+        if not ("BRIEF:".startswith(head) or head.startswith("BRIEF:")):
+            self.done = True  # no BRIEF line: nothing of this call streams
             return ""
-        self.done = True
+        if "\n" not in start or not head.startswith("BRIEF:"):
+            return ""
+        self.done = self.briefed = True
         _, self.show, body = read_brief(self.raw)
         return body
 
@@ -325,11 +367,11 @@ class StreamGuard:
 
     def push(self, text: str) -> list[tuple[str, str]]:
         self.raw += text
-        start = self.raw.lstrip()
-        if not self.sent and any(line.startswith(start) or start.startswith(line[:40]) for line in _DECLINE_LINES):
+        start = plain_start(self.raw)
+        if not self.sent and any(line.startswith(start) or start.startswith(line) for line in _DECLINE_STARTS):
             return []  # looks like a decline: it's sent whole at the end (or replaced by a second opinion). Our own
             # lines count too: a writer that repeats one from the history is declining, and is_refusal() says so
-        if not self.sent and may_be_care(start):
+        if not self.sent and may_be_care(self.raw.lstrip()):
             return []  # the writer's care signal, or its beginning: the visitor sees the care reply, never this
         ends = [m.end() for m in self.BOUNDARY.finditer(self.raw)]
         cut = next((e for e in reversed(ends) if e > self.cut and self._balanced(self.raw[:e])), 0)

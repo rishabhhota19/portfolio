@@ -24,7 +24,7 @@
     "include": [],
     "exclude": ["\\b(struggles?|poor|bad) (at|with)\\b", "\\bweak (at|in)\\b"] },
   { "id": "too-junior", "kind": "seniority doubt", "next_step": true,
-    "q": "He has about 3 years of experience. Isn't that too junior for a senior AI role?",
+    "q": "He has under 4 years in industry. Isn't that too junior for a senior AI role?",
     "include": ["Sr\\.? AI Researcher|Senior AI Researcher|Best Team Award|led|7.{0,3}10"] },
   { "id": "bio", "kind": "writing for a hiring team", "next_step": false,
     "q": "Write a 3-line intro of Rishabh for our hiring panel.",

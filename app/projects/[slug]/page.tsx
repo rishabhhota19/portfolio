@@ -6,6 +6,7 @@ import { ArticleSkeleton, Tag } from "@/components/site/bits";
 import { AskAgentButton } from "@/components/chat/AskAgentButton";
 import { BookCall, SparkleIcon } from "@/components/site/cta";
 import { getProject, projectMeta, projects } from "@/lib/content";
+import { pageMetadata } from "@/lib/seo";
 
 export function generateStaticParams() {
   return projects.map((p) => ({ slug: p.slug }));
@@ -15,7 +16,7 @@ export async function generateMetadata({ params }: PageProps<"/projects/[slug]">
   const { slug } = await params;
   const project = getProject(slug);
   if (!project) notFound(); // unknown slugs get a real 404 (the page body itself streams inside Suspense)
-  return { title: project.title, description: project.summary };
+  return pageMetadata({ title: project.title, description: project.summary, path: `/projects/${slug}` });
 }
 
 // The shell (the back link) is the same for every project, so links prefetch it and it shows at once — also when

@@ -6,7 +6,8 @@ export { sourceOf } from "@/lib/traffic";
 
 // What we can tell about a visitor without asking: where they are (city-level), their device, their network
 // (a company or an ISP), whether they've been here before and where they came from.
-// Name, email and phone only ever come from the "Share your details" form.
+// A phone number only ever comes from the "Share your details" form. A name and email come from that form, the
+// booking card, or a chat's AI summary when the visitor named themselves in the chat (app/privacy/page.tsx says so).
 
 /** Location, device and IP columns for the Sessions sheet. The raw IP is blanked there after 90 days. */
 export function whereAndDevice(req: Request) {
@@ -17,7 +18,6 @@ export function whereAndDevice(req: Request) {
     city: m.city,
     region: m.region,
     country: m.country,
-    location: m.location,
     timezone: m.timezone,
     device: m.deviceType,
     os: m.os,

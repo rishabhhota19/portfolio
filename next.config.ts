@@ -2,20 +2,35 @@ import type { NextConfig } from "next";
 import { withBotId } from "botid/next/config";
 import { withSentryConfig } from "@sentry/nextjs/config";
 
-// Security headers on every page. The CSP lists exactly what the site loads: its own code (pages are prerendered, so
-// Next's inline bootstrap needs 'unsafe-inline' — nonces would need every page rendered per request — and BotID's
-// challenge needs 'unsafe-eval'), Cloudflare + Umami analytics, Sentry, the media host (lib/media.ts) and the
-// dashboard's analytics Worker. Framing, plugins, <base> hijacking, foreign form targets and every other network
-// origin are blocked.
+// A production deploy without the two secrets every request needs (lib/server/request.ts) fails here, at build, so Vercel
+// keeps the deployment that is live instead of serving one whose chat, booking and analytics routes would all error.
+if (process.env.VERCEL_ENV === "production") {
+  const missing = ["CHAT_TOKEN_SECRET", "IP_HASH_SALT"].filter((name) => !process.env[name]);
+  if (missing.length) throw new Error(`${missing.join(" and ")} not set for Production in Vercel's env: build stopped`);
+}
+
+// Security headers on every page. The CSP lists exactly what the site loads: its own code, Cloudflare + Umami
+// analytics, Sentry and the dashboard's analytics Worker. Framing, plugins, <base> hijacking, foreign form targets and
+// every other network origin are blocked.
+//
+// One trade-off, kept on purpose: scripts may be inline ('unsafe-inline') and use eval ('unsafe-eval').
+//   - Why inline: the pages are prerendered once at build (Cache Components), and Next's inline bootstrap scripts are
+//     part of that static HTML. A nonce would have to be new on every request, so every page would be rendered per
+//     request instead of served from the CDN: slower pages and far more function time on a free plan.
+//   - Why eval: Vercel BotID's challenge script, which guards the chat, the lead form, booking and the admin login.
+//   - What keeps it safe: no visitor or model text is ever put into the page as HTML. Chat answers are drawn as React
+//     nodes with only this site's own links allowed (components/chat/Markdown.tsx); the markdown that is rendered as
+//     HTML comes from content/ in this repo; the only inline scripts are Next's and the theme script in app/layout.tsx.
+//     Scripts can come only from this site, Cloudflare Insights and Umami, and connections only to the origins below.
+//   - Revisit when BotID no longer needs eval, or when nonces work with prerendered pages.
 const origin = (url?: string) => (url ? ` ${new URL(url).origin}` : "");
-const media = origin(process.env.NEXT_PUBLIC_MEDIA_BASE);
 const analytics = origin(process.env.NEXT_PUBLIC_ANALYTICS_URL); // the dashboard's heartbeats (cloudflare/analytics/)
 const csp = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://cloud.umami.is",
-  `connect-src 'self' https://*.ingest.us.sentry.io https://cloudflareinsights.com https://*.umami.is https://*.umami.dev${media}${analytics}`,
-  `img-src 'self' data: blob:${media}`,
-  `media-src 'self'${media}`,
+  `connect-src 'self' https://*.ingest.us.sentry.io https://cloudflareinsights.com https://*.umami.is https://*.umami.dev${analytics}`,
+  "img-src 'self' data: blob:",
+  "media-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "worker-src 'self' blob:",
@@ -87,9 +102,14 @@ const nextConfig: NextConfig = {
     // Later rules win for the same header, so the 3D paths and the résumé end up with their own values.
     return [{ source: "/:path*", headers: securityHeaders }, ...Object.keys(landingPaths).map((source) => ({ source, headers: landingHeaders })), ...resumeRules];
   },
-  // Old project addresses keep working: the Collaterals Agent page became the Product Launch System.
   async redirects() {
-    return [{ source: "/projects/collaterals-agent", destination: "/projects/product-launch-system", permanent: true }];
+    return [
+      // Old project addresses keep working: the Collaterals Agent page became the Product Launch System.
+      { source: "/projects/collaterals-agent", destination: "/projects/product-launch-system", permanent: true },
+      // The addresses iOS and crawlers try for a home-screen icon: the icon is /apple-icon (app/apple-icon.tsx).
+      { source: "/apple-touch-icon.png", destination: "/apple-icon", permanent: true },
+      { source: "/apple-touch-icon-precomposed.png", destination: "/apple-icon", permanent: true },
+    ];
   },
   async rewrites() {
     return {
