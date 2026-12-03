@@ -5,9 +5,9 @@ keywords: [education, degree, college, university, bmsce, certification, certifi
 ---
 
 ## Education
-- **B.E., Electronics & Communication** — B.M.S. College of Engineering, Bangalore (Aug 2019 – Aug 2023). GPA 7.65/10.
-- **Intermediate (PCM)** — Shiv Jyoti Convent School, Kota (2017–2018). 80%.
-- **Matriculation** — Sri Chaitanya Techno School, Vizag (2015–2016). CGPA 10.
+- **B.E., Electronics & Communication** — B.M.S. College of Engineering, Bangalore (Aug 2019 – Aug 2023). GPA 7.65/10. <!-- id: be-ece -->
+- **Intermediate (PCM)** — Shiv Jyoti Convent School, Kota (2017–2018). 80%. <!-- id: intermediate -->
+- **Matriculation** — Sri Chaitanya Techno School, Vizag (2015–2016). CGPA 10. <!-- id: matriculation -->
 
 ## Certifications and training
 - LLM Fine-tuning — DeepLearning.AI
