@@ -124,6 +124,7 @@ PROVIDER_LIMITS = {
 }
 
 PACE = 3  # a model may use at most 3x its hourly share of a daily quota, so the best ones aren't used up by noon
+REASONING_HEADROOM = 250  # extra output tokens for a reasoning model's hidden thinking (gpt-oss), asked and booked
 
 
 @dataclass(frozen=True)
@@ -156,7 +157,7 @@ class FreeModel:
         options = dict(
             model=self.model,
             api_key=env(key_name),
-            max_tokens=max_tokens + (250 if self.reasoning else 0),  # headroom for hidden reasoning tokens
+            max_tokens=max_tokens + (REASONING_HEADROOM if self.reasoning else 0),
             temperature=0.3,
             max_retries=0,  # no retries: switching to the next model is faster
             stream_usage=True,  # real token counts arrive at the end of the stream
@@ -316,7 +317,19 @@ def tokens_used(reply) -> tuple[int, int, int]:
     return u.get("input_tokens", 0), u.get("output_tokens", 0), cached
 
 
+def window(m: FreeModel) -> int:
+    """The most tokens one request to this model can carry: its context, or its per-minute token cap if smaller."""
+    return min(m.context, m.tpm or m.context)
+
+
 def fits(m: FreeModel, prompt_tokens: int, max_tokens: int) -> bool:
     """Can one request this big go to this model at all (context window and per-minute token cap)?"""
-    limit = min(m.context, m.tpm or m.context)
-    return prompt_tokens + max_tokens + (250 if m.reasoning else 0) <= limit
+    return prompt_tokens + max_tokens + (REASONING_HEADROOM if m.reasoning else 0) <= window(m)
+
+
+def pool(role: str) -> list[str]:
+    """The models a gateway role walks, best first (cloudflare/gateway/routes.json is exported from this): a writer
+    level spills into its neighbours as the direct path does (SPILL); the planner, checker and summary have one pool."""
+    if role.startswith("writer-"):
+        return list(dict.fromkeys(name for level in SPILL[role.removeprefix("writer-")] for name in TIERS[level].pool))
+    return list({"planner": RESEARCH.pool, "checker": GROUNDING_POOL, "summary": SUMMARY_POOL}[role])

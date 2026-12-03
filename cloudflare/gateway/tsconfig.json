@@ -1,0 +1,16 @@
+{
+  // Typecheck: npx tsc -p cloudflare/gateway (part of npm run gateway:check). Workers' own types are in runtime.d.ts;
+  // the offline tests (worker.test.ts) run in Node, so its types are in too.
+  "compilerOptions": {
+    "target": "es2024",
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "types": ["node"],
+    "resolveJsonModule": true,
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "files": ["runtime.d.ts", "budget.ts", "worker.ts", "worker.test.ts"]
+}

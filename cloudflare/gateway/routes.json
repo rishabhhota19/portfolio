@@ -1,4 +1,5 @@
 {
+ "version": "fa34c0c505b4",
  "providers": {
   "groq": {
    "url": "https://api.groq.com/openai/v1",
@@ -571,9 +572,9 @@
    ]
   },
   "summary": {
-   "max_tokens": 500,
+   "max_tokens": 300,
    "effort": "low",
-   "timeout": 20,
+   "timeout": 15,
    "pool": [
     "gemini-lite-3.1",
     "nv-nemotron-lightning",
@@ -582,6 +583,28 @@
     "cf-20b",
     "cf-gemma"
    ]
+  }
+ },
+ "budget": {
+  "reserve": "if redis.call('EXISTS', KEYS[1]) == 1 or redis.call('EXISTS', KEYS[2]) == 1 then return 0 end\nfor i = 3, #KEYS do\n  local amount, limit = tonumber(ARGV[(i - 3) * 3 + 1]), tonumber(ARGV[(i - 3) * 3 + 2])\n  if limit > 0 and tonumber(redis.call('GET', KEYS[i]) or '0') + amount > limit then return i end\nend\nfor i = 3, #KEYS do\n  redis.call('INCRBY', KEYS[i], ARGV[(i - 3) * 3 + 1])\n  redis.call('EXPIRE', KEYS[i], ARGV[(i - 3) * 3 + 3])\nend\nreturn 1",
+  "adjust": "for i = 1, #KEYS do if redis.call('EXISTS', KEYS[i]) == 1 then redis.call('INCRBY', KEYS[i], ARGV[i]) end end return 1",
+  "pause": "if redis.call('TTL', KEYS[1]) < tonumber(ARGV[1]) then redis.call('SET', KEYS[1], '1', 'EX', ARGV[1]) end return 1",
+  "fair_share": 0.1,
+  "pace": 3,
+  "neuron_margin": 0.97,
+  "reasoning_headroom": 250,
+  "ttl": {
+   "minute": 120,
+   "hour": 7200,
+   "day": 172800
+  },
+  "outage": {
+   "networks": 2,
+   "pause": 30
+  },
+  "breaker": {
+   "networks": 3,
+   "pause": 60
   }
  }
 }

@@ -1,39 +1,43 @@
-"""Exports the model registry (llm.py) as the gateway's routing table: cloudflare/gateway/routes.json.
+"""Exports the model registry (llm.py) and the free budget's rules (usage.py) as the gateway's routing table:
+cloudflare/gateway/routes.json.
 
-    python -m agent.export_routes        (npm run gateway:routes)
+    python -m agent.export_routes           (npm run gateway:routes) writes it
+    python -m agent.export_routes --check   (npm run gateway:check) fails when the file is not what this would write
 
 The gateway (cloudflare/gateway/worker.ts) is the one place that calls the free models; llm.py stays the one place
-that says which models exist, what their free limits are, and which pool each role draws on, best first. This file
-turns the second into the first, so the two can never disagree. Re-run it after changing llm.py.
+that says which models exist, what their free limits are, and which pool each role draws on, best first; usage.py the
+one place that says how a call is booked (the Redis scripts, the fair share, the pace, the margins, when an outage
+pauses a model). This file turns those into the routing table, so the two sides can never disagree: re-run it after
+changing either, and the check in CI fails while the committed table is stale. The table's version (a hash of its
+content) is on the gateway's /health, so what is deployed can be compared with what is committed.
 
 Roles the agent asks for (OpenAI "model" field "dumbledore/<role>"):
     writer-L1, writer-L2, writer-L3   the writers, by how hard the question is, each spilling into its neighbours (SPILL)
     planner                           the research planner (tool calls)
-    checker                           the grounding check
-    summary                           the end-of-chat summary
+    checker                           the grounding check (grounding.TIER)
+    summary                           the end-of-chat summary (summarize.TIER)
 Keys never appear here: only the name of the variable holding each provider's key.
 """
 
+import hashlib
 import json
+import sys
 from pathlib import Path
 
-from . import llm
+from . import grounding, llm, summarize, usage
 
 OUT = Path(__file__).resolve().parent.parent / "cloudflare" / "gateway" / "routes.json"
 
 
-def tier(t: llm.Tier, pool: list[str]) -> dict:
-    return {"max_tokens": t.max_tokens, "effort": t.effort, "timeout": t.timeout, "pool": pool}
+def tier(t: llm.Tier, role: str) -> dict:
+    return {"max_tokens": t.max_tokens, "effort": t.effort, "timeout": t.timeout, "pool": llm.pool(role)}
 
 
 def routes() -> dict:
-    roles = {}
-    for level, t in llm.TIERS.items():
-        spilled = list(dict.fromkeys(name for other in llm.SPILL[level] for name in llm.TIERS[other].pool))
-        roles[f"writer-{level}"] = tier(t, spilled)
-    roles["planner"] = tier(llm.RESEARCH, list(llm.RESEARCH.pool))
-    roles["checker"] = {"max_tokens": 700, "effort": "low", "timeout": 10, "pool": list(llm.GROUNDING_POOL)}
-    roles["summary"] = {"max_tokens": 500, "effort": "low", "timeout": 20, "pool": list(llm.SUMMARY_POOL)}
+    roles = {f"writer-{level}": tier(t, f"writer-{level}") for level, t in llm.TIERS.items()}
+    roles["planner"] = tier(llm.RESEARCH, "planner")
+    roles["checker"] = tier(grounding.TIER, "checker")
+    roles["summary"] = tier(summarize.TIER, "summary")
     used = {name for role in roles.values() for name in role["pool"]}
     models = {
         name: {
@@ -44,15 +48,39 @@ def routes() -> dict:
     }
     providers = {name: {"url": url, "key": key, "limits": llm.PROVIDER_LIMITS.get(name, {})}
                  for name, (url, key, _) in llm.PROVIDERS.items() if any(m["provider"] == name for m in models.values())}
-    return {"providers": providers, "models": models, "roles": roles}
+    budget = {
+        "reserve": usage.RESERVE.strip(), "adjust": usage.ADJUST, "pause": usage.PAUSE,
+        "fair_share": usage.FAIR_SHARE, "pace": llm.PACE, "neuron_margin": usage.NEURON_MARGIN,
+        "reasoning_headroom": llm.REASONING_HEADROOM,
+        "ttl": {"minute": usage.MINUTE_TTL, "hour": usage.HOUR_TTL, "day": usage.DAY_TTL},
+        "outage": {"networks": usage.OUTAGE_NETWORKS, "pause": usage.OUTAGE_PAUSE},
+        "breaker": {"networks": usage.BREAKER_NETWORKS, "pause": usage.BREAKER_PAUSE},
+    }
+    data = {"providers": providers, "models": models, "roles": roles, "budget": budget}
+    version = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()[:12]
+    return {"version": version, **data}
 
 
-def main() -> None:
+def text() -> str:
+    return json.dumps(routes(), indent=1) + "\n"
+
+
+def main() -> int:
     data = routes()
+    if "--check" in sys.argv:
+        current = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
+        if current != text():
+            print(f"{OUT} is stale: it is not what agent/llm.py and agent/usage.py export (version {data['version']}). "
+                  "Run `npm run gateway:routes`, commit it, and redeploy the gateway.")
+            return 1
+        print(f"routes.json is current (version {data['version']})")
+        return 0
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
-    print(f"routes: {len(data['roles'])} roles, {len(data['models'])} models, {len(data['providers'])} providers -> {OUT}")
+    OUT.write_text(text(), encoding="utf-8")
+    print(f"routes {data['version']}: {len(data['roles'])} roles, {len(data['models'])} models, "
+          f"{len(data['providers'])} providers -> {OUT}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
