@@ -20,7 +20,6 @@ import time
 from pathlib import Path
 
 os.environ["ANSWER_BANK"] = "off"  # stored answers would hide the model
-os.environ["ANSWER_CACHE"] = "off"
 
 from langchain_core.messages import HumanMessage  # noqa: E402
 

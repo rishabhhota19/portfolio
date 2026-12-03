@@ -175,7 +175,7 @@ class Report:
         p = self.per_turn()
         if p["turns"]:
             print(f"per answered turn: {p['ms_p50']} ms median, {p['ms_p90']} ms at p90, {p['tokens_p50']} tokens median; "
-                  f"{p['tokens_total']} tokens in all; models {dict(self.models.most_common(4))}")
+                  f"{p['tokens_total']} tokens in all; {'models' if self.models else 'checkers'} {dict((self.models or self.checkers).most_common(4))}")
         out = env("EVALS_OUT")
         if not out:
             return
