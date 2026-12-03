@@ -3,7 +3,10 @@
 The question's embedding (already computed for retrieval, so this costs nothing) is compared with two small banks of
 example questions — recruiter questions about him, and things people ask chatbots that have nothing to do with him.
 If it sits clearly closer to the off-topic examples, and nothing on the site is a close match, it's refused before any
-LLM is called. The banks are embedded by `python -m agent.build_index` (agent/data/embeddings/scope.npz); every
+LLM is called. Only the example vote decides here: naming one of his pages is no pass ("What symptoms of depression should
+I watch for?" names nothing of his, yet a keyword list holding "depression" let it through until 3 Dec 2026). Where
+the vote is wrong, a model decides: the judge sets a refusal aside when it is sure the question is about him (judge.py),
+and a question the vote lets through still meets the writer's own rule 7. The banks are embedded by `python -m agent.build_index` (agent/data/embeddings/scope.npz); every
 embedding route serves the same model, so one bank and one set of thresholds serve them all.
 
 The examples are deliberately different from the test prompts in evals/scope.json, which check this gate.
@@ -15,7 +18,7 @@ from functools import lru_cache
 import numpy as np
 
 from .embeddings import FOLDER
-from .guard import ABOUT_HIM, names_a_page
+from .guard import ABOUT_HIM
 
 IN_SCOPE = [
     "What has he worked on recently?", "Tell me about his background", "What are his main skills?",
@@ -104,10 +107,11 @@ def bank() -> tuple[np.ndarray, np.ndarray] | None:
 
 def judge(question: str, vector: np.ndarray | None, relevance: float, follow_up: bool = False) -> tuple[bool, float]:
     """(in scope?, how much closer the off-topic examples are). Without an embedding it lets the question through —
-    Gates 3 and 4 still apply. Questions naming one of his pages always pass; follow-ups ("and the results?") need
-    twice the margin: they're short and lean on the chat."""
+    Gates 3 and 4 still apply. Follow-ups ("and the results?") need twice the margin: they're short and lean on the
+    chat. Measured 3 Dec 2026 on evals/scope.json without the page-keyword pass: held-out off-topic refused here 18 of
+    33 (15 with it), false refusals 0 of 76."""
     loaded = bank()
-    if vector is None or loaded is None or names_a_page(question):
+    if vector is None or loaded is None:
         return True, 0.0
     vectors, labels = loaded
     sims = vectors @ vector
