@@ -39,6 +39,7 @@ export type LeadRequest = EndRequest & { lead: Lead };
 /** What the browser reports about a visit (no personal data: the server adds location and network). */
 export type VisitRequest = {
   sessionId: string;
+  token: string; // from /api/visit/start: without it the beacon writes nothing
   startedAt: string;
   activeSeconds: number; // time the tab was actually visible
   pages: string[];

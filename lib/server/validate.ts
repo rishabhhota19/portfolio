@@ -70,8 +70,12 @@ export const bookRequest = z.object({
 
 const short = (max: number) => z.string().trim().max(max).default("");
 
+export const visitStart = z.object({ sessionId: z.uuid() });
+
+// Both carry the visit's token from /api/visit/start (lib/server/request.ts visitToken).
 export const visitRequest = z.object({
   sessionId: z.uuid(),
+  token: z.string().max(100),
   startedAt: z.iso.datetime(),
   activeSeconds: z.number().int().min(0).max(86_400),
   pages: z.array(z.string().max(200).regex(/^\//)).max(60),
@@ -85,6 +89,7 @@ export const visitRequest = z.object({
 
 export const liveRequest = z.object({
   sessionId: z.uuid(),
+  token: z.string().max(100),
   page: z.string().max(200).regex(/^\//),
   first: z.boolean().optional(),
   referrer: short(300),
