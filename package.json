@@ -24,8 +24,10 @@
     "analytics:deploy": "npx --yes wrangler@4 deploy --config cloudflare/analytics/wrangler.jsonc",
     "warm:deploy": "npx --yes wrangler@4 deploy --config cloudflare/warm/wrangler.jsonc",
     "gateway:routes": "python -m agent.export_routes",
+    "gateway:check": "python -m agent.export_routes --check && tsc -p cloudflare/gateway",
+    "gateway:test": "tsx --test cloudflare/gateway/worker.test.ts",
     "gateway:dev": "npx --yes wrangler@4 dev --config cloudflare/gateway/wrangler.jsonc --port 8787",
-    "gateway:deploy": "python -m agent.export_routes && npx --yes wrangler@4 deploy --config cloudflare/gateway/wrangler.jsonc",
+    "gateway:deploy": "python -m agent.export_routes && npm run gateway:check && npm run gateway:test && npx --yes wrangler@4 deploy --config cloudflare/gateway/wrangler.jsonc",
     "gateway:contracts": "python -m evals.gateway_contract_eval"
   },
   "dependencies": {

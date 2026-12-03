@@ -1,12 +1,18 @@
 // The model gateway: Dumbledore's one door to the free models (see worker.ts). Free plan: 100,000 requests a day,
 // 10 ms of CPU each (waiting on a model costs none). Local: npm run gateway:dev (secrets in .dev.vars, never committed).
-// Deploy: npm run gateway:deploy, then set each secret once with `npx wrangler secret put NAME --config cloudflare/gateway/wrangler.jsonc`.
+// Deploy: npm run gateway:deploy (exports routes.json, typechecks, runs the offline tests, then deploys). Set each secret
+// once with `npx wrangler secret put NAME --config cloudflare/gateway/wrangler.jsonc`:
+//   GATEWAY_KEY                 the site's key (the agent's GATEWAY_KEY on Vercel)
+//   GATEWAY_CI_KEY              CI's own key (GitHub's GATEWAY_KEY secret): its share of the daily limits is fixed here
+//   UPSTASH_REDIS_REST_URL/TOKEN  the agent's own Redis database, so both paths count in one budget (usage.py)
+//   CF_ACCOUNT_ID and each provider's key (routes.json names them)
 {
   "name": "rishabh-gateway",
   "main": "worker.ts",
   "compatibility_date": "2026-10-01",
   "workers_dev": true,
   "preview_urls": false,
-  // No prompt or answer is ever logged (the site's privacy page promises it): only the gateway's own one-line notes.
+  // No prompt or answer is ever logged (the site's privacy page promises it): only the gateway's own one-line notes,
+  // seen live with `wrangler tail`. Failures are counted in Redis instead (per model and status, on /health).
   "observability": { "enabled": false }
 }
