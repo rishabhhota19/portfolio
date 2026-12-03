@@ -265,17 +265,10 @@ Apple silicon (cosine down to 0.993 on the same chunk, measured 19 Nov 2026), an
 ```bash
 npm run evals         # retrieval, facts, guardrails; writes evals/results.jsonl
 npm run evals:ragas   # RAGAS scores on those results (Gemini as the judge)
-<<<<<<< HEAD
 npm run evals:rerank  # does the second vote beat the first stage alone? (no keys)
 npm run evals:difficulty  # the fallback L1/L2/L3 rules vs hand-labelled questions (no API calls)
-npm run evals:nav     # site map coverage (no API calls)
-npm run evals:scope   # refusal pipeline through the whole agent: must show 0 leaks, 0 false refusals
-=======
-npm run evals:rerank  # does the re-ranker beat RRF? (needs the Cloudflare keys)
-npm run evals:difficulty  # the L1/L2/L3 rules vs hand-labelled questions (no API calls)
 npm run evals:nav     # navigation: pages, the Experience page's parts, moves (no API calls)
 npm run evals:scope   # refusal pipeline through the whole agent: 0 leaks, 0 false refusals
->>>>>>> fix/evals
 npm run evals:load    # concurrency: old vs new router at 5–100 simultaneous chatters (fake providers, real limits)
 npm run gateway:test  # the gateway Worker's offline tests
 npm run gateway:check # routes.json matches llm.py and usage.py; the Worker typechecks
