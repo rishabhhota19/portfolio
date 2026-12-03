@@ -21,8 +21,9 @@ const settled = <T,>(r: PromiseSettledResult<T>, fallback: T): T => {
   return fallback;
 };
 
-/** "Share your details" form: details + chat summary into the visit's row in Google Sheets, and an email
- * to Rishabh (via Resend if configured, otherwise the Sheet's Apps Script sends it). */
+/** "Share your details" form: details + chat summary into the visit's row in Google Sheets, and an email to Rishabh
+ * on its own path (Resend if configured, otherwise his Gmail through the Sheet's script), so the alert never waits on
+ * the row being written; only if that email can't go does the row carry it (notify). */
 export async function POST(req: Request) {
   if (await isBot()) return json({ ok: false, error: "forbidden" }, 403);
 
@@ -68,6 +69,16 @@ export async function POST(req: Request) {
     });
     const usage = settled(usageR, {});
     const network = settled(networkR, "");
+    const mailed = await sendLeadEmail({
+      lead: data.lead,
+      summary: s.summary ?? "",
+      topics: s.topics ?? "",
+      followUp: s.followUp ?? "",
+      meta: { ...meta, page: data.page },
+    }).catch((err) => {
+      console.error("[lead] email failed:", err);
+      return false;
+    });
     const sent = await Promise.allSettled([
       events.record(
         { type: "lead", sid: sessionId, name: data.lead.name, email: data.lead.email, company: data.lead.company || s.company || "",
@@ -92,15 +103,8 @@ export async function POST(req: Request) {
           role: data.lead.role || s.role,
           recruiterNote: data.lead.note,
         },
-        { notify: !process.env.RESEND_API_KEY },
+        { notify: !mailed },
       ),
-      sendLeadEmail({
-        lead: data.lead,
-        summary: s.summary ?? "",
-        topics: s.topics ?? "",
-        followUp: s.followUp ?? "",
-        meta: { ...meta, page: data.page },
-      }),
     ]);
     for (const r of sent) if (r.status === "rejected") console.error("[lead] delivery step failed:", r.reason);
   });

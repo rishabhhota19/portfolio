@@ -40,10 +40,11 @@ export async function POST(req: Request) {
     await decline(id);
     await store.set("book:slots", "", 1); // the slot is open again
     // The note's words are fixed in the Sheet's script (integrations/google-sheets/Code.gs): the site sends only who,
-    // when and which booking, and a first name the script wouldn't take becomes "there".
+    // which booking and the slot's start time (the script writes it out in India time), and a first name the script
+    // wouldn't take becomes "there".
     const name = request.name.split(" ")[0] ?? "";
     const first = /^[^\s@<>/\\:.]{1,40}$/.test(name) ? name : "there";
-    const mailed = await sendDeclineNote({ booking: id, to: request.email, first, when });
+    const mailed = await sendDeclineNote({ booking: id, to: request.email, first, start: request.start });
     return json({ ok: true, done: "declined", request: view, mailed });
   } catch (err) {
     Sentry.captureException(err);

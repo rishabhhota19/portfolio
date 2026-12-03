@@ -97,8 +97,9 @@ async function send(items: Item[]) {
 
 /** An email to Rishabh: plain text, from his own Gmail via the Sheet's script. */
 export type Mail = { subject: string; body: string; replyTo?: string };
-/** The fixed note that declines a call request (its words live in Code.gs): to the address the booking was made with. */
-export type DeclineNote = { booking: string; to: string; first: string; when: string };
+/** The fixed note that declines a call request (its words live in Code.gs): to the address the booking was made with.
+ * `start` is the slot's start as an ISO time; the script writes it out in India time, so its format is set in one place. */
+export type DeclineNote = { booking: string; to: string; first: string; start: string };
 
 /** Emails go through the Sheet's script (integrations/google-sheets/Code.gs) with their own secret, which is never
  * sent: the message is signed with it, and carries the time, so the script refuses a copy that was altered or replayed. */
@@ -128,9 +129,9 @@ export const mailOwner = (mail: Mail) => postMail(mail);
 export const sendDeclineNote = (note: DeclineNote) => postMail({ decline: note });
 
 /**
- *Upserts a visit's row. If the Sheet is busy (Apps Script runs one write at a time and at most 30 at once),
+ * Upserts a visit's row. If the Sheet is busy (Apps Script runs one write at a time and at most 30 at once),
  * the row is queued and sent with the next successful write — so a burst of visitors loses nothing.
- * notify: also have the script email the row to you (lead alerts when Resend isn't set up).
+ * notify: also have the script email the row to you: the fallback when the alert's own email could not go.
  */
 export async function logSession(row: SessionRow, { notify = false } = {}) {
   if (!process.env.GOOGLE_SHEETS_WEBHOOK_URL || !process.env.GOOGLE_SHEETS_SECRET) {
@@ -139,9 +140,11 @@ export async function logSession(row: SessionRow, { notify = false } = {}) {
   }
   row = asText(row);
   if (!(await send([{ row, notify }]))) {
-    // Queued without the raw IP and the phone number, so those never sit in Upstash: the retried row has the hashed
-    // IP, and a lead's phone reached Rishabh in its email unless the Sheet's script was to send that email too.
-    const kept: SessionRow = { ...row, ip: undefined, phone: undefined }; // JSON leaves undefined fields out
+    // Queued without the raw IP, which never sits in Upstash: the retried row has the hashed IP. The phone number is
+    // left out too, because it already reached Rishabh in the lead's own email; only a row that is itself that email
+    // (notify) keeps it, or it would be lost. Each queued row lives two days at most (store.push), as the privacy
+    // page says.
+    const kept: SessionRow = { ...row, ip: undefined, phone: notify ? row.phone : undefined }; // JSON leaves undefined out
     await store.push(RETRY, JSON.stringify({ row: kept, notify }), 2 * 86_400);
     Sentry.captureMessage("Google Sheets write failed — queued for retry", "warning");
     return false;

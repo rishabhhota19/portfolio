@@ -76,7 +76,9 @@ export function ChatLauncher() {
   useEffect(() => {
     if (wasOpen.current && !open) {
       const back = opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("[data-agent-toggle]");
-      requestAnimationFrame(() => back?.focus()); // after the page behind is no longer inert (ChatPanel.tsx)
+      // After the page behind is no longer inert (ChatPanel.tsx). preventScroll: the agent puts itself away right after
+      // it moved the page (on a phone), and focusing an in-page opener would scroll back to it, undoing the move.
+      requestAnimationFrame(() => back?.focus({ preventScroll: true }));
     }
     wasOpen.current = open;
   }, [open]);
