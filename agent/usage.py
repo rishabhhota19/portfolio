@@ -10,6 +10,10 @@ No single visitor can switch a model off for everyone:
   - each network (a hash of its IP, sent by the gateway) may use at most FAIR_SHARE of any daily limit;
   - a model or provider is paused only when Groq/Gemini/… say the account is limited (429) or its key is wrong, or when
     failures come from several different networks within a minute (a real outage), never because of one request.
+
+The model gateway (cloudflare/gateway) books its calls in this same budget: the same keys, scripts (RESERVE, ADJUST,
+PAUSE), limits, margins and pause keys, exported to it in routes.json (agent/export_routes.py). One count covers both
+paths, so economy mode, the health report, the judge and the embeddings see every call. Change them together.
 """
 
 import contextvars
@@ -22,6 +26,11 @@ from .llm import PACE, PROVIDER_LIMITS, FreeModel
 
 DAY_TTL, HOUR_TTL, MINUTE_TTL, SESSION_TTL = 2 * 86400, 7200, 120, 2 * 86400
 FAIR_SHARE = 0.1  # of each daily limit, per network per day: one visitor can never use up a model for everyone
+NEURON_MARGIN = 0.97  # of Cloudflare's daily neurons: the rest is a safety margin
+# An outage, not one visitor: failures (5xx, timeouts, no connection) from this many different networks within a minute
+# pause the model for this long, and from BREAKER_NETWORKS pause its whole provider (the circuit breaker).
+OUTAGE_NETWORKS, OUTAGE_PAUSE = 2, 30
+BREAKER_NETWORKS, BREAKER_PAUSE = 3, 60
 CALLER: contextvars.ContextVar[str] = contextvars.ContextVar("caller", default="")  # set per request in api/index.py
 DEADLINE: contextvars.ContextVar[float] = contextvars.ContextVar("deadline", default=0.0)  # monotonic; 0 = none
 
@@ -48,6 +57,9 @@ return 1
 # Adjust: add ARGV[i] (may be negative) to KEYS[i] — corrects a reservation to the real usage, or refunds it.
 # Counters that already expired are left alone (so nothing is re-created without an expiry).
 ADJUST = "for i = 1, #KEYS do if redis.call('EXISTS', KEYS[i]) == 1 then redis.call('INCRBY', KEYS[i], ARGV[i]) end end return 1"
+# Pause: SET KEYS[1] for ARGV[1] seconds, unless it is already paused for longer (an hour-long "quota gone" pause is
+# never cut short by a 30-second outage pause).
+PAUSE = "if redis.call('TTL', KEYS[1]) < tonumber(ARGV[1]) then redis.call('SET', KEYS[1], '1', 'EX', ARGV[1]) end return 1"
 # Raise: KEYS[i] = max(KEYS[i], value) — syncs a counter to the provider's own count (never lowers it).
 # ARGV = value, ttl for each key.
 RAISE = """
@@ -146,7 +158,7 @@ def _counters(m: FreeModel, tokens: int, neurons: int, paced: bool = True) -> tu
         if who:
             c += [(f"use:{m.provider}:req:{day}:{who}", 1, share(pool["rpd"]), DAY_TTL, "share")]
     if "neurons_day" in pool:
-        daily = int(pool["neurons_day"] * 0.97)  # keep a small safety margin
+        daily = int(pool["neurons_day"] * NEURON_MARGIN)
         c += [(f"use:{m.provider}:neu:{day}", neurons, daily, DAY_TTL, "day"),
               (f"use:{m.provider}:neu:h{hour}", neurons, hourly(daily), HOUR_TTL, "hour")]
         if who:
@@ -231,14 +243,12 @@ async def sync_day(m: FreeModel, tokens: int = 0, requests: int = 0) -> None:
 # ── pauses and circuit breaker ──────────────────────────────────────────────
 
 async def pause(key: str, seconds: int) -> None:
-    redis = _client()
-    if redis:
-        try:
-            await redis.set(key, 1, ex=max(1, seconds))
-            return
-        except Exception as err:
-            print(f"[usage] redis write failed, using memory: {err}")
-    _memory[key] = (1, time.time() + seconds)
+    """Pauses a model or provider for everyone (`paused:<model>`, `paused:provider:<provider>`), never shortening a
+    longer pause already set."""
+    seconds = max(1, int(seconds))
+    if await _run(PAUSE, [key], [seconds]) is None:
+        _, expires = _memory.get(key, (0, 0))
+        _memory[key] = (1, max(expires, time.time() + seconds))
 
 
 _failed: dict[str, tuple[set[str], float]] = {}  # memory fallback for the failure sets
@@ -258,12 +268,20 @@ async def failed_networks(what: str) -> int:
 
 
 async def provider_failed(provider: str) -> bool:
-    """Circuit breaker: failures from 3 different networks within a minute (an outage, not one visitor's requests)
-    pause the whole provider for 60s. True if it just tripped."""
-    if await failed_networks(f"provider:{provider}") >= 3:
-        await pause(f"paused:provider:{provider}", 60)
+    """Circuit breaker: failures from BREAKER_NETWORKS different networks within a minute (an outage, not one visitor's
+    requests) pause the whole provider for BREAKER_PAUSE seconds. True if it just tripped."""
+    if await failed_networks(f"provider:{provider}") >= BREAKER_NETWORKS:
+        await pause(f"paused:provider:{provider}", BREAKER_PAUSE)
         return True
     return False
+
+
+def account_wide(provider: str, daily: bool) -> bool:
+    """Is a rate limit (429) from this provider its whole account's? True when the provider's free limit of that kind
+    is one pool shared by all its models (PROVIDER_LIMITS: OpenRouter's 50 requests a day, Cloudflare's neurons,
+    NVIDIA's requests a minute): then every model of it would fail too, and the provider is paused, not the model."""
+    limits = PROVIDER_LIMITS.get(provider, {})
+    return bool(limits.get("rpd") or limits.get("neurons_day")) if daily else bool(limits.get("rpm"))
 
 
 async def get(name: str) -> dict[str, int]:
