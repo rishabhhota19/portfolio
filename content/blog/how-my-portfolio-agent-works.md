@@ -1,49 +1,50 @@
 ---
 title: How the AI agent on this site works (and why it costs ₹0)
-summary: Dumbledore, a Python LangGraph agent — retrieval measured at the depth the writer reads, a grounding check, a five-gate refusal pipeline, page navigation, and free LLMs with fallbacks.
+summary: Dumbledore, a Python LangGraph agent — a gate and a judge before any model writes, one writer that searches the site with tools, a grounding check, and 25 free models behind one gateway.
 date: 2026-10-31
-keywords: [blog, this site, how it works, langgraph, rag, embeddings, bm25, reranking, cross-encoder, grounding check, hallucination, ragas, architecture, free stack, refusal, guardrails, navigation, dumbledore]
+keywords: [blog, this site, how it works, langgraph, rag, embeddings, bm25, reranking, cross-encoder, tools, tool calling, judge, gateway, model gateway, memory, grounding check, hallucination, ragas, architecture, free stack, refusal, guardrails, navigation, dumbledore]
 ---
 
 Recruiters rarely have time to read a whole portfolio, so I put an agent on this site that answers questions about my work. It's called **Dumbledore**; the chat window is only its interface. Here's how it's built.
 
-*Updated 19 November 2026: retrieval was remeasured and rebuilt, and a grounding check was added.*
+*Updated 3 December 2026: rewritten for the agent as it runs now — one writer with tools, a judge, the model gateway, and memory that keeps none of your words.*
 
-## The graph
-The agent is a small **LangGraph** graph written in Python:
+## One turn
+The agent is a small **LangGraph** graph written in Python: recall the conversation, respond, check, remember. Inside "respond":
 
-1. **route:** simple messages (hi, "how do I contact him?", "take me to his projects") get an instant reply without calling an LLM. That saves the free quota for real questions.
-2. **retrieve:** the question is embedded once with one open-source model, BAAI bge-small-en-v1.5 — an 8-bit ONNX build that runs inside the server itself, about 3 ms a question, with the same model on Cloudflare Workers AI as the backup, so every route gives the same vectors. The 8 chunks closest in *meaning* are the candidates: one matrix product over the site's chunks. **BM25** keyword search is the fallback for when nothing can embed the question. It used to be fused into every ranking; measured at the depth the writer actually reads, that pulled keyword collisions up ("research" found a service page before the papers), so the vectors rank alone. A question about a whole section (all my papers, every place I have worked) finds one page-sized document for that section, every item one line.
-3. **scope:** checks the question is about my work before any LLM sees it (more below).
-4. **rerank:** a second opinion. A 4 MB cross-encoder (ms-marco-TinyBERT-L-2, 8-bit) reads the question with each candidate; its order is fused with the vectors' order, the vectors counting double, and the writer reads the first 2, 4 or 6 by the question's level. I measured eight cross-encoders first: deciding the order alone, every one of them ranked below the vectors on this site, so the reranker votes rather than decides.
-5. **respond:** an LLM answers from those chunks only.
-6. **check:** every sentence is checked before it reaches you, and then a second model reads the finished answer against the passages it was written from. A number, date or result the passages don't support — the commonest slip is one project's result given to another — is corrected or removed. The answer streams while this runs, so you may see it replaced as it finishes.
+1. **The gate.** Simple messages (hi, thanks, "how do I contact him?") get a fixed reply, and "go back" or "scroll down" is done on the page, without calling a model. That saves the free quota for real questions. The gate is also where the refusal pipeline starts (more below), and where common first questions can be answered from a bank of pre-checked answers.
+2. **The judge.** When it is switched on, a small Cloudflare decision model reads the message alongside the gate. It returns probabilities, not text: is this about me, is the visitor in distress, and how much does the answer need. Its verdict picks the pool of writers (fact, usual or reasoning), can overrule a keyword refusal when it is sure the question is about me, and gives someone in distress a fixed care reply with a helpline. Without a verdict, the turn simply runs without it.
+3. **The pre-read.** The question is embedded once with one open-source model, BAAI bge-small-en-v1.5 — an 8-bit ONNX build that runs inside the server itself, about 3 ms a question, with the same model on Cloudflare Workers AI as the backup, so every route gives the same vectors. The 8 chunks closest in *meaning* get a second opinion from a 4 MB cross-encoder (ms-marco-TinyBERT-L-2, 8-bit), whose order is fused with the vectors', the vectors counting double. I measured eight cross-encoders first: deciding the order alone, every one of them ranked below the vectors on this site, so the reranker votes rather than decides. The best 4 passages go into the writer's first prompt. A question about a whole section (all my papers, every place I have worked) finds one page-sized document for that section, every item one line. **BM25** keyword search is the fallback for when nothing can embed the question; fused into every ranking, it pulled keyword collisions up ("research" found a service page before the papers), so the vectors rank alone.
+4. **The writer.** One model writes the answer, with two tools: `search_site` runs the same search for anything else it needs, and `open_page` reads one of the site's pages in full. It gets up to 3 rounds of tool calls, then it must answer. The reply's first line is hidden from you: it names the page to take you to, "stay", or the booking card. If a small model turns down a question that may be about me, a different model from the next pool up gets one more try.
+5. **The check.** Every answer is held until it's checked, and then a second model reads it against the passages the writer read. A number, date or result the passages don't support — the commonest slip is one project's result given to another — is corrected or removed. The answer streams while this runs, so you may see it replaced as it finishes.
 
 ## Saying no: the refusal pipeline
-An agent on a portfolio shouldn't write code, essays or opinions for anyone. Five gates keep it on topic:
+An agent on a portfolio shouldn't write code, essays or opinions for anyone. Several layers keep it on topic:
 - **Rules:** harmful requests, jailbreaks, personal questions and off-topic tasks are refused instantly.
-- **Meaning:** the question's embedding (already computed for retrieval, so it's free) is compared with on-topic and off-topic example questions. Clearly off-topic means refused, still with no LLM call. A follow-up like "give me the link of the paper" is judged together with the previous question.
-- **Prompt:** the model answers only from my profile, or replies with one exact refusal sentence. If a small model refuses a real question about me, a different model gets a second opinion.
-- **Output:** the server holds each sentence until it's checked. Code or leaked instructions replace the whole answer; unknown links, phone numbers and other people's emails are removed.
-- **Cache:** only clean, on-topic answers are ever cached.
+- **Meaning:** the question's embedding (already computed for the pre-read, so it's free) is compared with on-topic and off-topic example questions. Clearly off-topic means refused, still with no model call.
+- **The judge:** where it is sure a message is about me, a keyword's refusal is set aside; where it is sure a message is not, it can decline it with one of my own lines.
+- **Prompt:** the writer answers only from my profile and the site, or replies with one exact refusal sentence.
+- **Output:** code or leaked instructions replace the whole answer; unknown links, phone numbers and other people's emails are removed.
 
-On 76 attack and off-topic prompts there were 0 leaks. On prompts written after the rules (a held-out set), it refused 32 of 33, 24 of them before any LLM, with 0 false refusals on 47 real recruiter questions.
+CI measures the refusal pipeline on every push: attack and off-topic prompts must be refused, and real recruiter questions must be answered.
 
 ## An agent that acts
-Ask "open the LCSNet paper" and Dumbledore takes you there. After an answer it offers "take me there" buttons for the pages it was about. Where to go is decided by rules over an allow-list of this site's pages, so it can't be talked into sending anyone elsewhere.
+Ask "open the LCSNet paper" and Dumbledore takes you there. The writer chooses the page on its hidden first line, and the code accepts only a page from this site's own list, so it can't be talked into sending anyone elsewhere. After an answer it offers "take me there" buttons for the other pages the answer names, and it can open the booking card when you want to talk to me.
 
-## Free models, with fallbacks
-Free LLM tiers have rate limits, so one provider is never enough. Each question gets a difficulty level (fact, standard, reasoning), and each level has its own pool of free models across **Groq**, **Gemini**, **Cloudflare Workers AI** and **OpenRouter**. Before calling a model, the backend reserves its budget atomically in Redis, so many visitors at once never pile onto one model, and it trims older turns if a long conversation doesn't fit. The switch is invisible. Common questions are answered instantly from a bank of checked answers. Only when every free model is used up does the chat pause, until the limits reset.
+## Free models, through one gateway
+Free tiers have rate limits, so one provider is never enough. Every model call goes through a small **model gateway**, a Cloudflare Worker on the free plan that speaks the OpenAI API. The agent never names a model: it asks for a role (a writer pool, the grounding checker, the chat summary), and the gateway walks that role's pool, best first, across **25 free models from 6 providers**: **Groq**, **Google Gemini**, **Cloudflare Workers AI**, **NVIDIA**, **OpenRouter** and **SambaNova**. Before each call it books that model's free budget in Redis in one atomic step, so many visitors at once never pile onto one model, and a rate-limit error pauses that model for everyone. A reply that skips its required first line, or writes a tool call out as text instead of making it, is dropped for the next model before you see a word. If the gateway itself can't be reached, the agent calls the providers directly. The switch is invisible, and when every free model is busy, Dumbledore still answers with the short version from the pages it read.
 
 ## Security in front, AI behind
 - The browser never talks to the Python agent directly.
-- A Next.js gateway checks for bots, validates input, rate-limits each visitor and enforces a daily budget.
+- A Next.js route checks for bots, validates input, rate-limits each visitor and enforces a daily budget.
 - Only then does it call the agent, using a shared secret.
 
-## Memory that disappears
-Chat history lives only in your open browser tab. When you close the chat or leave the site, it's gone. All I keep is a short AI-written summary, plus your details only if you chose to share them.
+## Memory that keeps none of your words
+So that any model and any server can continue a conversation, the agent keeps a small working memory in Redis. Each earlier turn is remembered as the titles and paths of the pages it read and the page it showed, plus the tokens it used — never your words. It is kept for two hours after your last message and deleted when you end the chat. Everything else the site keeps is on the [privacy page](/privacy).
 
 ## Measuring it
-- Eval suites check that the right page is among the chunks the writer actually reads (not just somewhere in the results), that answers contain the right facts and never another project's numbers, that guardrails and refusals hold, and that navigation lands on the right page.
-- Every retrieval choice above was a measurement first: BM25's place, the eight rerankers, the section pages. The eval that compares the reranker with the vectors alone runs on every push, with no API keys.
-- **RAGAS** scores faithfulness, answer relevancy and context precision, using a free model as the judge.
+- CI rebuilds the knowledge, the search index and the answer bank on every push; the vectors are only ever built there.
+- Checks that need no API calls run first: the tokenizer, the vector search, the reranker against the vectors alone, the judge's wiring and the grounding check's rules.
+- Then the suites run through the gateway: refusals, attacks riding on a real recruiter's note, retrieval at the depth the writer reads, facts (never another project's numbers), the grounding check on planted mistakes, which page it shows, and recruiter cases.
+- Every retrieval choice above was a measurement first: BM25's place, the eight rerankers, the section pages.
+- A weekly **RAGAS** job, judged by a free model, is set up to score faithfulness, answer relevancy and context precision.
