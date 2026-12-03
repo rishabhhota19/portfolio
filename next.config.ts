@@ -2,6 +2,13 @@ import type { NextConfig } from "next";
 import { withBotId } from "botid/next/config";
 import { withSentryConfig } from "@sentry/nextjs/config";
 
+// A production deploy without the two secrets every request needs (lib/server/request.ts) fails here, at build, so Vercel
+// keeps the deployment that is live instead of serving one whose chat, booking and analytics routes would all error.
+if (process.env.VERCEL_ENV === "production") {
+  const missing = ["CHAT_TOKEN_SECRET", "IP_HASH_SALT"].filter((name) => !process.env[name]);
+  if (missing.length) throw new Error(`${missing.join(" and ")} not set for Production in Vercel's env: build stopped`);
+}
+
 // Security headers on every page. The CSP lists exactly what the site loads: its own code, Cloudflare + Umami
 // analytics, Sentry and the dashboard's analytics Worker. Framing, plugins, <base> hijacking, foreign form targets and
 // every other network origin are blocked.

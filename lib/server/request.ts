@@ -6,7 +6,8 @@ import { deviceType as deviceOf } from "@/lib/traffic";
 // Two random strings every deployment needs (Vercel's env): CHAT_TOKEN_SECRET signs the chat tokens and the booking
 // links, IP_HASH_SALT salts the hashed network addresses. In production a missing one stops every route that needs it
 // with an error, loudly: a value made up per server instance would make tokens fail at random between instances, and
-// hashes that can't be compared from one instance or day to the next. Local development and previews get a random one.
+// hashes that can't be compared from one instance or day to the next. next.config.ts stops a production build that
+// lacks either, so the live site never gets that far. Local development and previews get a random one.
 const localSecret = randomBytes(32).toString("hex");
 
 function secret(name: "CHAT_TOKEN_SECRET" | "IP_HASH_SALT") {
