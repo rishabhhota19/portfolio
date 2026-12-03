@@ -83,7 +83,9 @@ NOT_ON_SITE = (f"His site doesn't say, and I won't guess. It's a quick one for h
                f"**{SITE['email']}**, or tap **Share your details** below and he'll get back to you.")
 _DECLINE_LINES = (REFUSAL, *(line for lines in DECLINES.values() for line in lines))
 QUOTES = str.maketrans("‘’“”", "''\"\"")
-_LEAD = re.compile(r"^(?:\s+|[*_`~>\"']+|(?:[-•+]|\d+[.)])\s)+")  # space, emphasis, quotes, list markers before the words
+# Space, emphasis, quotes, list, quote and heading marks before the words: how a first line is read, by plain_start
+# here, by read_brief and BriefReader, and by the gateway (worker.ts normalise), so all of them agree.
+_LEAD = re.compile(r"^(?:\s+|[*_`~>#\"']+|(?:[-•+]|\d+[.)])\s)+")
 _MARKS = re.compile(r"[*_`~]")
 
 
@@ -298,7 +300,9 @@ def _redact(text: str) -> str:
     return EMAIL.sub(lambda m: m.group(0) if m.group(0).lower() == SITE["email"] else "[email removed]", text)
 
 
-_BRIEF = re.compile(r"^[\s*_]*BRIEF:[\s*_]*(.*?)\|[\s*_]*SHOW:[\s*_]*([^\s*_]\S*)[^\n]*(?:\n+|$)")
+# The BRIEF line in any case, after the same leading marks as plain_start (_LEAD): the gateway accepts exactly such a
+# line, so it is always taken off the reply here and never reaches the visitor.
+_BRIEF = re.compile(rf"(?:{_LEAD.pattern})?BRIEF:[\s*_]*(.*?)\|[\s*_]*SHOW:[\s*_]*([^\s*_]\S*)[^\n]*(?:\n+|$)", re.I)
 
 
 _SCOPE = re.compile(r"\|?[\s*_]*SCOPE:[\s*_]*(one|all)\b[\s*_]*", re.I)
@@ -335,11 +339,14 @@ class BriefReader:
         if self.done:
             return text if self.briefed else ""
         self.raw += text
-        start = self.raw.lstrip(" \n*_")
-        if not ("BRIEF:".startswith(start[:6]) or start.startswith("BRIEF:")):
+        start = _LEAD.sub("", self.raw, count=1)
+        if re.fullmatch(r"\d+[.)]?", start.strip()):
+            return ""  # "1." of a numbered first line: not decided yet
+        head = start[:6].upper()
+        if not ("BRIEF:".startswith(head) or head.startswith("BRIEF:")):
             self.done = True  # no BRIEF line: nothing of this call streams
             return ""
-        if "\n" not in start or not start.startswith("BRIEF:"):
+        if "\n" not in start or not head.startswith("BRIEF:"):
             return ""
         self.done = self.briefed = True
         _, self.show, body = read_brief(self.raw)
