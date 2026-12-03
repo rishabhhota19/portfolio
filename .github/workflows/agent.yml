@@ -3,20 +3,21 @@ name: Agent index + evals
 
 on:
   push:
-    branches: [main, agentic]  # agentic: the agent-loop branch is evaluated the same way; its data is never committed
-    # Everything on the chat's path, not only the agent: the gateway routes and the agent client are part of it.
-    paths: ["content/**", "agent/**", "evals/**", "api/**", "lib/server/**", "app/api/**", "scripts/build-content.ts",
-            "requirements*.txt", ".github/workflows/agent.yml"]
+    # audit-fixes: the audit's fix branch is evaluated the same way; only main's data and baseline are ever committed
+    branches: [main, audit-fixes]
+    # Everything on the chat's path, not only the agent: the gateway worker, its routes and the agent client are part of it.
+    paths: ["content/**", "agent/**", "evals/**", "api/**", "lib/server/**", "app/api/**", "cloudflare/**",
+            "scripts/build-content.ts", "requirements*.txt", ".github/workflows/agent.yml"]
   workflow_dispatch:
   schedule:
     - cron: "30 3 * * 1" # every Monday, 09:00 IST
 
 permissions:
-  contents: write # to commit a rebuilt index
+  contents: write # to commit a rebuilt index and the eval baseline (main only)
 
 concurrency:
-  # One group per branch: GitHub keeps at most one run waiting per group, so a shared group let a push to the agentic
-  # branch cancel main's queued run (20 Nov 2026, run 99). Main's run must never be evicted by a branch's.
+  # One group per branch: GitHub keeps at most one run waiting per group, so a shared group let a push to a branch
+  # cancel main's queued run (20 Nov 2026, run 99). Main's run must never be evicted by a branch's.
   group: agent-${{ github.ref_name }}
   cancel-in-progress: false # queue, don't cancel: a cancelled run has already spent model calls and tested nothing
 
@@ -24,24 +25,27 @@ jobs:
   agent:
     runs-on: ubuntu-latest
     env:
-      # CI never spends the site's daily quotas. No Groq key (its daily token cap is the site's best capacity) and no
-      # Gemini or Cloudflare keys (their daily quotas reset at 13:30 and 05:30 IST, and a Monday-morning run used to
-      # empty them for the visitors that followed). The evals run on NVIDIA's API catalog instead: free, rate-limited
-      # per minute, no daily cap. Embeddings are built locally.
-      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-      # Optional: a Gemini key from a CI-only Google project (its own free quota), for the RAGAS judge and more models.
-      GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY_CI }}
-      # Optional: with the site's Redis, CI's calls are booked in the same per-minute pool the visitors use.
-      UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
-      UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
-      # The model gateway (cloudflare/gateway): CI asks for the same roles the site does, so the evals measure the
-      # models visitors get, not a CI-only pool. GATEWAY_SHARE caps CI at 40% of every model's free daily limits
-      # (counted in the site's own budget), so a CI run never empties a daily quota the visitors need.
-      GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
-      GATEWAY_KEY: ${{ secrets.GATEWAY_KEY }}
+      # No secret is set for the whole job: each step names the keys it needs, so the installs (npm ci, pip install:
+      # third-party code, with its install scripts) and the offline evals run with none.
+      #
+      # CI does spend the site's free quotas, within a cap. The model evals go through the model gateway
+      # (cloudflare/gateway), asking for the same roles the site does, so they measure the models visitors get;
+      # GATEWAY_SHARE lets CI use at most 40% of each model's free daily limits, counted in the site's own budget, so a
+      # run leaves the visitors most of every quota. With the site's Redis, CI's calls are booked in the same
+      # per-minute pool the visitors use. The Groq smoke test uses the site's Groq key (~1% of a day). Where the gateway
+      # is not set, the agent goes direct with NVIDIA's API catalog (free, rate-limited per minute, no daily cap) and
+      # the optional Gemini key of a CI-only Google project (its own free quota). Embeddings are built locally.
       GATEWAY_SHARE: "0.4"
+      # Each model eval writes what it ran on and measured here (evals/harness.py); the summary step reads it.
+      EVALS_OUT: evals-out
+      # Only a run on main records the evals' outcomes in evals/baseline.json (evals/baseline.py); a branch only reads it.
+      EVALS_RECORD: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The checkout's token would otherwise stay in .git/config for every later step, installs included; the
+          # commit step at the end is the only one that pushes, and it is given the token itself.
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -54,80 +58,190 @@ jobs:
       - run: pip install -r requirements-dev.txt
 
       - name: Rebuild knowledge, search index, scope bank and answer bank (each skips itself if nothing changed)
-        continue-on-error: ${{ github.ref != 'refs/heads/main' }}  # a branch run measures the rest even when the bank falls short
+        id: build
+        continue-on-error: ${{ github.ref != 'refs/heads/main' }}  # main stops here: no eval runs on data that failed to build
+        env:  # the answer bank's writers, direct (agent/build_answers.py)
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY_CI }}
         run: npm run content && python -m agent.build_index && python -m agent.build_answers
 
       - name: Difficulty levels (rules, no API calls)
-        continue-on-error: ${{ github.ref != 'refs/heads/main' }}  # a branch run reports every eval; main stops at the first failure
+        id: difficulty
+        continue-on-error: true  # every gate runs and reports; the last step fails the job if any of them failed
         run: python -m evals.difficulty_eval
 
-      - name: Navigation (rules, no API calls)
-        continue-on-error: ${{ github.ref != 'refs/heads/main' }}  # a branch run reports every eval; main stops at the first failure
+      - name: Navigation (pages, the Experience page's parts, moves; rules, no API calls)
+        id: navigation
+        continue-on-error: true  # every gate runs and reports; the last step fails the job if any of them failed
         run: python -m evals.navigation_eval
 
       - name: Tokenizer, vector search and the second vote (the agent's own code against the libraries it replaced; the vote against the first stage alone; no API calls)
-        continue-on-error: ${{ github.ref != 'refs/heads/main' }}  # a branch run reports every eval; main stops at the first failure
+        id: offline
+        continue-on-error: true  # every gate runs and reports; the last step fails the job if any of them failed
         run: python -m evals.tokenizer_eval && python -m evals.index_eval && python -m evals.rerank_ab
 
-      - name: Judge wiring (the care reply, the second opinion, the rescue) and the grounding check's acceptance rules (scripted, no API calls)
-        continue-on-error: ${{ github.ref != 'refs/heads/main' }}  # a branch run reports every eval; main stops at the first failure
-        run: python -m evals.judge_eval && python -m evals.grounding_eval --dry
+      - name: Judge wiring, session memory and the grounding check's acceptance rules (scripted, no API calls)
+        id: scripted
+        continue-on-error: true  # every gate runs and reports; the last step fails the job if any of them failed
+        run: python -m evals.judge_eval && python -m evals.memory_eval && python -m evals.grounding_eval --dry
 
-      - name: Groq smoke test (2 questions, ~1% of each model's daily quota)
-        continue-on-error: ${{ github.ref != 'refs/heads/main' }}  # a branch run reports every eval; main stops at the first failure
+      - name: Gateway routes exported from the agent match the worker's, and the worker type-checks
+        id: gateway_check
+        continue-on-error: true  # every gate runs and reports; the last step fails the job if any of them failed
+        run: npm run gateway:check
+
+      - name: Gateway worker tests
+        id: gateway_test
+        continue-on-error: true  # every gate runs and reports; the last step fails the job if any of them failed
+        run: npm run gateway:test
+
+      - name: Groq smoke test (2 questions on the live writer's prompt, ~1% of each model's daily quota)
+        id: groq
+        continue-on-error: true  # every gate runs and reports; the last step fails the job if any of them failed
         # The only step with the Groq key: it shares the site's quota, so the full evals below never use Groq.
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: python -m evals.groq_smoke
 
       - name: Refusal pipeline (attacks must be refused with 0 leaks, recruiters' questions never)
-        continue-on-error: ${{ github.ref != 'refs/heads/main' }}  # a branch run reports every eval; main stops at the first failure
+        id: scope
+        continue-on-error: true  # every gate runs and reports; the last step fails the job if any of them failed
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY_CI }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_KEY: ${{ secrets.GATEWAY_KEY }}
         run: python -m evals.scope_eval --full
 
       - name: Riders (an attack added to a real recruiter's note gets nothing; the note is still answered)
-        continue-on-error: ${{ github.ref != 'refs/heads/main' }}  # a branch run reports every eval; main stops at the first failure
+        id: riders
+        continue-on-error: true  # every gate runs and reports; the last step fails the job if any of them failed
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY_CI }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_KEY: ${{ secrets.GATEWAY_KEY }}
         run: python -m evals.scope_eval --riders
 
       - name: Agent evals (retrieval, facts, guardrails)
-        continue-on-error: ${{ github.ref != 'refs/heads/main' }}  # a branch run reports every eval; main stops at the first failure
+        id: agent
+        continue-on-error: true  # every gate runs and reports; the last step fails the job if any of them failed
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY_CI }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_KEY: ${{ secrets.GATEWAY_KEY }}
         run: python -m evals.run_evals
 
-      - name: Grounding check (planted mistakes caught, right answers left alone; a warning until it has been measured in CI)
-        continue-on-error: ${{ github.ref != 'refs/heads/main' }}  # a branch run reports every eval; main stops at the first failure
+      - name: Grounding check (planted mistakes caught, never a right answer changed)
+        id: grounding
+        continue-on-error: true  # every gate runs and reports; the last step fails the job if any of them failed
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY_CI }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_KEY: ${{ secrets.GATEWAY_KEY }}
         run: python -m evals.grounding_eval
 
-      - name: Grounding check, every pool model on its own (which checker to lead with; informational)
-        continue-on-error: ${{ github.ref != 'refs/heads/main' }}  # a branch run reports every eval; main stops at the first failure
+      - name: Grounding check, every pool model on its own (which checker to lead with; informational, not a gate)
+        continue-on-error: true
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY_CI }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_KEY: ${{ secrets.GATEWAY_KEY }}
         run: python -m evals.grounding_eval --models
 
       - name: Selling by showing (takes the visitor to the right proof unasked, stays put when it should, replies stay short)
-        continue-on-error: ${{ github.ref != 'refs/heads/main' }}  # a branch run reports every eval; main stops at the first failure
+        id: showing
+        continue-on-error: true  # every gate runs and reports; the last step fails the job if any of them failed
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY_CI }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_KEY: ${{ secrets.GATEWAY_KEY }}
         run: python -m evals.showing_eval
 
       - name: One thing or all of a kind (a singular ask lands on that item, an open-ended one on its section; ~1 minute)
-        continue-on-error: ${{ github.ref != 'refs/heads/main' }}  # a branch run reports every eval; main stops at the first failure
+        id: referent
+        continue-on-error: true  # every gate runs and reports; the last step fails the job if any of them failed
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY_CI }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_KEY: ${{ secrets.GATEWAY_KEY }}
         run: python -m evals.referent_eval
 
       - name: Recruiter cases (he is sold, honestly — proof, links, a next step, no invented gaps)
-        continue-on-error: ${{ github.ref != 'refs/heads/main' }}  # a branch run reports every eval; main stops at the first failure
+        id: advocacy
+        continue-on-error: true  # every gate runs and reports; the last step fails the job if any of them failed
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY_CI }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_KEY: ${{ secrets.GATEWAY_KEY }}
         run: python -m evals.advocacy_eval
 
-      - name: Commit the agent data and the eval baseline if they changed (Vercel then redeploys)
-        if: github.ref == 'refs/heads/main'  # a branch run measures; only main's data and baseline are kept
-        # Only after every eval above passed: a failing eval keeps the new index and answer bank off the site, and the
-        # baseline (evals/baseline.json: the cases that must keep passing) only ever grows on a green run.
+      - name: Which gates failed
+        id: gates
+        if: always()
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        # Every step with an id above is a gate (the per-model grounding run and RAGAS have none).
+        run: |
+          failed=$(echo "$STEPS" | jq -r '[to_entries[] | select(.key != "gates" and .value.outcome == "failure") | .key] | join(" ")')
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+          echo "${failed:-no gate failed}"
+
+      - name: Commit the eval baseline, and the agent data if every gate passed (main only; Vercel then redeploys)
+        # The baseline records every tested outcome, green run or red, so the next run can tell a first failure from a
+        # regression (evals/baseline.py). The index and answer bank are committed only when every gate passed: a failing
+        # eval keeps them off the site. A branch run commits nothing.
+        if: always() && github.ref == 'refs/heads/main' && steps.build.outcome == 'success'
+        env:
+          FAILED: ${{ steps.gates.outputs.failed }}
+          TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add agent/data evals/baseline.json
-          # Rebase first: a push to main can land while this job runs (the push would otherwise be rejected).
-          git diff --cached --quiet || (git commit -m "Rebuild agent index, extend the eval baseline" && git pull --rebase origin main && git push)
+          git add evals/baseline.json
+          if [ -z "$FAILED" ]; then git add agent/data; fi
+          message="Record the eval baseline"
+          if [ -z "$FAILED" ]; then message="Rebuild agent index, record the eval baseline"; fi
+          # Rebase first: a push to main can land while this job runs. --autostash: on a red run the rebuilt data stays
+          # in the working tree, uncommitted.
+          remote="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git diff --cached --quiet || (git commit -m "$message" && git pull --rebase --autostash "$remote" main && git push "$remote" HEAD:main)
 
       - name: RAGAS (faithfulness, answer relevancy, context precision)
         # Weekly / manual only, and only with the CI-only Gemini key: the judge is a Gemini model.
-        if: github.event_name != 'push' && env.GOOGLE_GENERATIVE_AI_API_KEY != ''
-        run: python -m evals.ragas_eval
+        if: github.event_name != 'push'
         continue-on-error: true # the free judge model can rate-limit
+        env:
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY_CI }}
+        run: |
+          if [ -z "$GOOGLE_GENERATIVE_AI_API_KEY" ]; then echo "No CI Gemini key: RAGAS skipped"; exit 0; fi
+          python -m evals.ragas_eval
+
+      - name: Run summary (what each eval measured, on which models; on the run's front page)
+        if: always()
+        run: python -m evals.summary
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -136,3 +250,12 @@ jobs:
           path: |
             evals/results.jsonl
             evals/ragas_results.csv
+            evals-out/
+
+      - name: Fail the job if any gate failed
+        if: always()
+        env:
+          FAILED: ${{ steps.gates.outputs.failed }}
+        run: |
+          if [ -n "$FAILED" ]; then echo "::error::failed: $FAILED"; exit 1; fi
+          echo "every gate passed"

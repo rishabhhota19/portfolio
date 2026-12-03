@@ -2,8 +2,8 @@
 
     python -m evals.model_bench cf-qwen3-a3b cf-granite      # names from llm.M
 
-Asks every fact question in evals/questions.json through the real retrieval and Dumbledore's prompt, with only that
-model, and reports the share of answers with the right facts, the median latency and the tokens used. As a rule of
+Asks every fact question in evals/questions.json with only that model, on the live writer's prompt and the passages
+the agent loop reads first (evals/harness.writer_prompt; no tools, so it measures the writing, not the searching), and reports the share of answers with the right facts, the median latency and the tokens used. As a rule of
 thumb a pool model should score within ~10 points of the model before it.
 """
 
@@ -14,11 +14,8 @@ import sys
 import time
 from pathlib import Path
 
-from langchain_core.messages import HumanMessage, SystemMessage
-
 from agent import llm
-from agent.prompts import system_prompt
-from agent.rag import search
+from evals.harness import writer_prompt
 
 SMART_QUOTES = str.maketrans("‘’“”", "''\"\"")
 
@@ -26,11 +23,10 @@ SMART_QUOTES = str.maketrans("‘’“”", "''\"\"")
 async def bench(name: str, cases: list[dict]) -> None:
     m, passed, times, tokens = llm.M[name], 0, [], 0
     for case in cases:
-        docs, _ = await search(case["q"])
-        prompt = [SystemMessage(system_prompt(docs[:4])), HumanMessage(case["q"])]
+        prompt, max_tokens = await writer_prompt(case["q"])
         started = time.perf_counter()
         try:
-            reply = await m.client(350, timeout=30).ainvoke(prompt)
+            reply = await m.client(max_tokens, timeout=30).ainvoke(prompt)
         except Exception as err:
             print(f"  error on {case['id']}: {type(err).__name__}")
             continue

@@ -49,7 +49,7 @@ class Grounding:
 
 
 def sources(docs: list[dict]) -> str:
-    """What the writer had, in the writer's own layout (prompts.system_prompt): PROFILE, then the passages."""
+    """What the writer had: PROFILE, then the passages, each laid out as the writer reads them (loop.passages)."""
     passages = "\n\n".join(f"[{d['id']}] {d['title']} (page: {d['url']})\n{d['text']}" for d in docs)
     return f"PROFILE\n{KNOWLEDGE['core']}\n\nCONTEXT\n{passages}"
 

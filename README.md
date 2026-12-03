@@ -208,16 +208,19 @@ what is collected and where it goes is on `/privacy`.
 | `agent/export_routes.py` | Writes `cloudflare/gateway/routes.json` from `llm.py` and `usage.py`; `--check` finds drift |
 | `api/index.py` | FastAPI: `/api/agent/chat` (NDJSON events), `/warm`, `/summarize`, `/forget`, `/session/{id}`, `/health` |
 | `evals/run_evals.py` | Retrieval / fact / guardrail checks over `evals/questions.json` |
-| `evals/scope_eval.py` | Refusal pipeline: leaks and false refusals over `evals/scope.json`; `--riders` |
-| `evals/navigation_eval.py` | Every route is in the site map, and pages that share one have anchors (no API calls) |
+| `evals/scope_eval.py` | Refusal pipeline: leaks and false refusals over `evals/scope.json` |
+| `evals/navigation_eval.py` | Every page the agent can name exists and lands on itself, the Experience page's parts have their anchors, moves are moves (`evals/navigation.json`, no API calls) |
+| `evals/memory_eval.py` | Session memory with a scripted writer: what is kept (never the visitor's words), the next turn, forged replies dropped; no API calls |
 | `evals/judge_eval.py` | The judge's wiring, scripted: care reply, second opinion, rescue (no API calls) |
 | `evals/showing_eval.py`, `evals/referent_eval.py` | The page the agent shows: the right proof, one item or the whole section |
+| `evals/harness.py` | How the model evals ask the agent: as the chat endpoint does, with one rule for a turn no model answered |
+| `evals/summary.py` | CI: the evals' reports as one table on the run page |
 | `evals/ragas_eval.py` | RAGAS: faithfulness, answer relevancy, context precision |
-| `evals/rerank_ab.py` | The second vote vs the first stage alone, and the BM25 fallback; no keys |
-| `evals/grounding_eval.py` | The grounding check on answers with planted mistakes; `--dry` tests its acceptance rules with no keys |
-| `evals/writer_bench.py`, `evals/model_bench.py` | Is a free model good enough for a pool? |
+| `evals/rerank_ab.py` | The second vote vs the first stage alone at the writer's depth (hits, MRR@6), and the BM25 fallback; no keys |
+| `evals/grounding_eval.py` | The grounding check on answers with planted mistakes (caught / false alarms); `--dry` tests its acceptance rules with no keys |
+| `evals/model_bench.py` | Is a free model good enough for a pool? Fact accuracy, latency, tokens |
+| `evals/groq_smoke.py` | CI: one real question per Groq model, on the live writer's prompt (a broken key or path fails) |
 | `evals/gateway_contract_eval.py` | Which models keep the gateway's two contracts (`npm run gateway:contracts`) |
-| `evals/groq_smoke.py` | CI: one real question per Groq model (a broken key or path fails) |
 | `evals/advocacy_eval.py` | Recruiter cases (`evals/advocacy.json`): proof, links, a next step, no invented gaps |
 | `evals/baseline.py` | The ratchet: a case that passed before must keep passing (`evals/baseline.json`) |
 | `app/api/*` | Next.js server: security checks, then calls the Python agent; logging, lead email, booking |
@@ -262,10 +265,17 @@ Apple silicon (cosine down to 0.993 on the same chunk, measured 19 Nov 2026), an
 ```bash
 npm run evals         # retrieval, facts, guardrails; writes evals/results.jsonl
 npm run evals:ragas   # RAGAS scores on those results (Gemini as the judge)
+<<<<<<< HEAD
 npm run evals:rerank  # does the second vote beat the first stage alone? (no keys)
 npm run evals:difficulty  # the fallback L1/L2/L3 rules vs hand-labelled questions (no API calls)
 npm run evals:nav     # site map coverage (no API calls)
 npm run evals:scope   # refusal pipeline through the whole agent: must show 0 leaks, 0 false refusals
+=======
+npm run evals:rerank  # does the re-ranker beat RRF? (needs the Cloudflare keys)
+npm run evals:difficulty  # the L1/L2/L3 rules vs hand-labelled questions (no API calls)
+npm run evals:nav     # navigation: pages, the Experience page's parts, moves (no API calls)
+npm run evals:scope   # refusal pipeline through the whole agent: 0 leaks, 0 false refusals
+>>>>>>> fix/evals
 npm run evals:load    # concurrency: old vs new router at 5–100 simultaneous chatters (fake providers, real limits)
 npm run gateway:test  # the gateway Worker's offline tests
 npm run gateway:check # routes.json matches llm.py and usage.py; the Worker typechecks
@@ -273,9 +283,11 @@ python -m evals.advocacy_eval  # the 12 recruiter cases through the whole agent 
 ```
 The **recruiter cases** check that Dumbledore represents him the way a good agent would and stays honest doing it: job
 descriptions, why hire him, weaknesses, too junior, a bio, a comparison. Each needs proof, links and a next step, with no
-invented gaps. The **ratchet** (`evals/baseline.py`) sits under the evals: a case that passed on the last fully green run
-must keep passing, however good the percentages look. A case that has never passed is reported but doesn't fail the
-run. Green full runs add to `evals/baseline.json` and never remove from it.
+invented gaps. The **ratchet** (`evals/baseline.py`) sits under the evals: a case that has passed must keep passing,
+however good the percentages look, judged on evidence: a case that fails on two recorded runs in a row is a regression
+and fails the run; a first failure is a warning. A case no model had capacity for is untested, never passed, and an
+eval with more than a fifth of its cases untested fails as not measured. Only CI on `main` records outcomes in
+`evals/baseline.json`, green run or red; cases are taken out of the ratchet only by a reviewed quarantine.
 
 ## Deploy (Vercel + Cloudflare, free)
 Push to `main`; Vercel builds the site and the Python function (`requirements.txt`).
