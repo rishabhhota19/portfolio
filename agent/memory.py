@@ -1,16 +1,18 @@
 """Session memory: what Dumbledore keeps for one conversation, whichever model or server answers the next turn.
 
-The browser still sends the transcript each turn and nothing of the chat is stored as text. Per conversation the
-agent keeps a compact working memory in Redis (two hours, deleted at End chat):
-  points   each point researched so far → the evidence ids and a one-line note, so the same requirement isn't
-           searched twice and the writer can be reminded of it without re-sending the chunks
-  summary  one line per earlier turn — compaction, not truncation: a job description pasted at turn 1 is still
-           known at turn 20, while the model prompt keeps only the last few messages word for word
-  tokens   the conversation's spend so far, for economy mode (graph.py)
+The browser sends the transcript each turn. Per conversation the agent keeps a small working memory in Redis, for two
+hours after the last message and deleted at End chat, and none of it is the visitor's words:
+  pages    for each earlier turn, the site pages it read and the page it showed: titles and paths from the site
+           itself, so a long chat still knows what it covered while the prompt keeps only the last few messages
+  replies  a fingerprint (hash) of each reply the agent sent, so a reply the browser sends back can be checked as
+           one the agent really wrote (loop.verified): a forged "assistant" turn is dropped, never read as ours
+  tokens   the conversation's spend so far, for economy mode (graph.recall)
+Nothing of a question is kept, not even the search words a model wrote from it. A visitor in distress leaves nothing.
 It's plain JSON, so any model continues it, any Vercel instance reads it, and when Redis is unreachable the agent
-answers from the transcript alone, as it did before memory existed.
+answers from the transcript alone (and, with no fingerprints to check against, from the visitor's messages only).
 """
 
+import hashlib
 import json
 import re
 import time
@@ -19,20 +21,21 @@ from dataclasses import asdict, dataclass, field
 from .usage import _client as redis_client
 
 TTL = 7_200  # seconds a conversation's memory lives after its last turn
-MAX_POINTS = 40
-MAX_SUMMARY = 16  # earlier turns kept, one line each
-MAX_NOTE = 160  # characters per evidence note
-ECONOMY_TOKENS = 60_000  # a conversation past this spend runs in economy mode: no planner, shorter answers
+MAX_TURNS = 16  # earlier turns kept, one line each
+MAX_PAGES = 4  # pages kept per turn
+MAX_REPLIES = 16  # fingerprints kept: the browser sends at most the last 12 messages back
+ECONOMY_TOKENS = 60_000  # a conversation past this spend runs in economy mode: one tool round, shorter answers
 
 
-def _norm(text: str) -> str:
-    return " ".join(re.sub(r"[\W_]+", " ", text.casefold()).split())
+def fingerprint(reply: str) -> str:
+    """A reply's fingerprint: the same text gives the same one, and the text can't be read back from it."""
+    return hashlib.sha256(reply.encode()).hexdigest()[:24]
 
 
 @dataclass
 class Memory:
-    points: dict[str, dict] = field(default_factory=dict)  # point → {"ids": [chunk ids], "note": "…"}
-    summary: list[str] = field(default_factory=list)
+    pages: list[dict] = field(default_factory=list)  # per earlier turn: {"read": [[label, path], …], "shown": path}
+    replies: list[str] = field(default_factory=list)  # fingerprints of the replies sent, oldest first
     turns: int = 0
     tokens: int = 0
 
@@ -40,41 +43,29 @@ class Memory:
     def economy(self) -> bool:
         return self.tokens >= ECONOMY_TOKENS
 
-    def known(self, point: str) -> dict | None:
-        """Evidence already found for this point, or one worded nearly the same."""
-        key = _norm(point)
-        for name, found in self.points.items():
-            other = _norm(name)
-            if other == key or (len(key) > 8 and len(other) > 8 and (key in other or other in key)):
-                return found
-        return None
+    def wrote(self, reply: str) -> bool:
+        """Did the agent send this reply in this conversation?"""
+        return fingerprint(reply) in self.replies
 
-    def notes(self, this_turn: list[str] = ()) -> str:
-        """The block the writer sees: the earlier turns, then every point researched so far, this turn's first."""
+    def notes(self) -> str:
+        """The block the writer sees: what each earlier turn read and showed, oldest first."""
         lines = []
-        if self.summary:
-            lines.append("Earlier in this chat:")
-            lines += [f"- {line}" for line in self.summary[-MAX_SUMMARY:]]
-        if self.points:
-            lines.append("Points researched on his site (ids refer to CONTEXT):")
-            ordered = [p for p in this_turn if p in self.points] + [p for p in self.points if p not in this_turn]
-            for point in ordered[:MAX_POINTS]:
-                found = self.points[point]
-                ids = ", ".join(found.get("ids", [])) or "not on the site"
-                lines.append(f"- {point}: {ids}" + (f" — {found['note']}" if found.get("note") else ""))
+        for turn in self.pages[-MAX_TURNS:]:
+            read = ", ".join(f"{label} ({path})" for label, path in turn.get("read", []))
+            shown = turn.get("shown", "")
+            lines.append("- " + "; ".join(part for part in (f"read {read}" if read else "", f"showed {shown}" if shown else "") if part))
         return "\n".join(lines)
 
-    def remember(self, question: str, points: dict[str, dict], tokens: int) -> None:
-        """Folds a finished turn in: its points, one summary line, the spend. The oldest go first when full."""
-        for point, found in points.items():
-            self.points[point[:80]] = {"ids": list(found.get("ids", []))[:4], "note": (found.get("note") or "")[:MAX_NOTE]}
-        while len(self.points) > MAX_POINTS:
-            del self.points[next(iter(self.points))]
+    def remember(self, read: list[tuple[str, str]], shown: str, tokens: int, reply: str) -> None:
+        """Folds a finished turn in: the pages it read and showed, its spend, its reply's fingerprint."""
         self.turns += 1
         self.tokens += max(tokens, 0)
-        asked = " ".join(question.split())[:140]
-        self.summary.append(f'Turn {self.turns}: asked "{asked}"' + (f" → {', '.join(list(points)[:4])}" if points else ""))
-        del self.summary[:-MAX_SUMMARY]
+        if read or shown:
+            self.pages.append({"read": [list(page) for page in read[:MAX_PAGES]], "shown": shown})
+            del self.pages[:-MAX_TURNS]
+        if reply:
+            self.replies.append(fingerprint(reply))
+            del self.replies[:-MAX_REPLIES]
 
 
 _local: dict[str, tuple[str, float]] = {}  # key → (json, expires at): this process only, when Redis isn't there
@@ -85,9 +76,12 @@ def _key(conversation_id: str) -> str | None:
 
 
 def _parse(raw: str) -> Memory:
+    """A stored memory. Fields of the memory before 3 Dec 2026 ("summary" lines with the question's words, "points"
+    with search words) are not read, and the next save drops them."""
     try:
         data = json.loads(raw)
-        return Memory(points=dict(data.get("points") or {}), summary=list(data.get("summary") or []),
+        return Memory(pages=[p for p in data.get("pages") or [] if isinstance(p, dict)],
+                      replies=[r for r in data.get("replies") or [] if isinstance(r, str)],
                       turns=int(data.get("turns") or 0), tokens=int(data.get("tokens") or 0))
     except (ValueError, TypeError, AttributeError):
         return Memory()
