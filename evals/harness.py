@@ -196,7 +196,7 @@ class Report:
         (Path(out) / f"{self.name}.json").write_text(json.dumps({
             "suite": self.name, "ok": ok, "line": line, **facts, **p,
             "models": dict(self.models.most_common()), "checkers": dict(self.checkers.most_common()),
-            "paths": dict(self.paths), "judge": dict(self.judge),
+            "paths": dict(self.paths), "judge": dict(self.judge), "setting": setting(),
         }, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
