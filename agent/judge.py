@@ -398,6 +398,7 @@ async def verdict(wait: float = WAIT) -> Verdict | None:
 # The care check's call: one word from the grounding check's pool (cheap models with big free quotas, never Groq, so it
 # never takes a writer's budget), through the gateway's "checker" role when the gateway is on.
 CARE_TIER = llm.Tier(chunks=0, history=0, max_tokens=8, effort="low", timeout=5, pool=llm.GROUNDING_POOL)
+CARE_CAP = 3.0  # seconds the care check may add to one of our own replies when the judge has no verdict
 
 
 async def distress(message: str, wait: float = REFUSAL_WAIT) -> str:
@@ -414,8 +415,11 @@ async def distress(message: str, wait: float = REFUSAL_WAIT) -> str:
         return ""
     prompt = [SystemMessage(CARE_CHECK), HumanMessage(json.dumps({"visitors_message": message[:2500]}, ensure_ascii=False))]
     fit = lambda m: (prompt, False) if llm.fits(m, llm.estimate_tokens(prompt), CARE_TIER.max_tokens) else None  # noqa: E731
-    try:
-        reply = await router.run(models, CARE_TIER, fit, role="checker")
+    try:  # capped: a canned line or refusal must never wait on a busy pool (a model's queue, a per-minute wait)
+        reply = await asyncio.wait_for(router.run(models, CARE_TIER, fit, role="checker"), CARE_CAP)
+    except TimeoutError:
+        print(f"[care check] no answer in {CARE_CAP:g} s")
+        return ""
     except Exception as err:  # the router handles model errors itself; this is for anything else
         print(f"[care check] failed ({type(err).__name__})")
         return ""

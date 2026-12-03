@@ -27,9 +27,25 @@ MAX_REPLIES = 16  # fingerprints kept: the browser sends at most the last 12 mes
 ECONOMY_TOKENS = 60_000  # a conversation past this spend runs in economy mode: one tool round, shorter answers
 
 
+ANSWER_CHARS = 3000  # the browser sends an answer back clipped to this many UTF-16 units (lib/chat-types.ts LIMITS)
+
+
+def as_sent_back(reply: str) -> str:
+    """A reply as the browser sends it back as history: clip() in lib/chat-types.ts, which cuts at ANSWER_CHARS UTF-16
+    units and never leaves half an emoji."""
+    units = reply.encode("utf-16-le")
+    if len(units) <= ANSWER_CHARS * 2:
+        return reply
+    cut = units[: ANSWER_CHARS * 2]
+    if 0xD800 <= int.from_bytes(cut[-2:], "little") <= 0xDBFF:
+        cut = cut[:-2]
+    return cut.decode("utf-16-le")
+
+
 def fingerprint(reply: str) -> str:
-    """A reply's fingerprint: the same text gives the same one, and the text can't be read back from it."""
-    return hashlib.sha256(reply.encode()).hexdigest()[:24]
+    """A reply's fingerprint: the same text gives the same one, and the text can't be read back from it. Taken of the
+    reply as the browser will send it back, so a long answer is still recognised as the agent's own next turn."""
+    return hashlib.sha256(as_sent_back(reply).encode()).hexdigest()[:24]
 
 
 @dataclass

@@ -51,6 +51,22 @@ def pinned(role: str) -> str:
     return env(variable) if variable else ""
 
 
+def ascii_regex(pattern: str) -> str:
+    """A regex as an HTTP header can carry it: headers are ASCII, so every other character is written \\uXXXX (a pair of
+    them past U+FFFF), which the Worker's RegExp reads as the same character. The decline lines carry curly quotes."""
+    out = []
+    for ch in pattern:
+        cp = ord(ch)
+        if cp < 128:
+            out.append(ch)
+        elif cp <= 0xFFFF:
+            out.append(f"\\u{cp:04x}")
+        else:
+            cp -= 0x10000
+            out.append(f"\\u{0xD800 + (cp >> 10):04x}\\u{0xDC00 + (cp & 0x3FF):04x}")
+    return "".join(out)
+
+
 def client(role: str, max_tokens: int, timeout: float, contract: str | None = None, exclude: list[str] | None = None,
            caller: str = "") -> ChatOpenAI:
     """timeout: how long this call may take; the gateway is told (x-deadline-ms) and answers "busy" before it runs out.
@@ -58,7 +74,7 @@ def client(role: str, max_tokens: int, timeout: float, contract: str | None = No
     caller: the visitor's network (hashed): the gateway books that network's fair share of each daily limit."""
     headers = {"x-deadline-ms": str(int(timeout * 1000))}
     if contract:
-        headers["x-contract-first-line"] = contract
+        headers["x-contract-first-line"] = ascii_regex(contract)
     if exclude:
         headers["x-exclude-model"] = ",".join(exclude)
     if caller:
