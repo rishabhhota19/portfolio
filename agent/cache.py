@@ -2,12 +2,14 @@
 (later ones depend on the chat so far):
 
   - exact cache (Redis, a day): the same question again, word for word. Only answers that passed every gate are put
-    here (graph.py, Gate 5), so a bad answer can't be repeated to the next visitor.
+    here (graph.check, Gate 5), so a bad answer can't be repeated to the next visitor. It belongs to the deployed site:
+    evals and local runs neither read it (they test the live pipeline) nor write it (no visitor is served their answers).
   - answer bank (agent/data/answers.*, built by `python -m agent.build_answers`): common questions asked any way at
     all. Each canonical question has paraphrases; a new question whose embedding is clearly nearest one intent gets
     its answer — written by the agent and checked against the evals before it went in.
 
-Both are keyed to a hash of the site's content and the prompt, so editing either retires old answers automatically.
+Both are keyed to a hash of the site's content and of everything fixed the live writer reads (its prompt and its tools),
+so editing any of them retires old answers automatically.
 """
 
 import hashlib
@@ -18,10 +20,12 @@ import unicodedata
 from functools import lru_cache
 
 import numpy as np
+from langchain_core.utils.function_calling import convert_to_openai_tool
 
 from . import prompts
 from .config import DATA_DIR, KNOWLEDGE, env
 from .embeddings import TAG
+from .research import TOOLS
 from .usage import _client as redis_client
 
 TTL = 86_400
@@ -29,15 +33,18 @@ TTL = 86_400
 
 def answer_content(knowledge: dict) -> dict:
     """The site data an answer can depend on. Which pages are private, which show in the header nav and the words that
-    name a section only steer navigation and the page chrome (pages.py, content/site.json): changing them can't make a
-    stored answer wrong, so it shouldn't retire the bank."""
+    name a section only steer the page chrome (content/site.json): changing them can't make a stored answer wrong, so it
+    shouldn't retire the bank."""
     site = {k: v for k, v in knowledge["site"].items() if k != "private"}
     site["sections"] = [{k: v for k, v in s.items() if k not in ("nav", "words")} for s in site["sections"]]
     return {**knowledge, "site": site}
 
 
-# Content and prompt together: answers written before either changed are never served again.
-VERSION = hashlib.sha1((json.dumps(answer_content(KNOWLEDGE), sort_keys=True) + prompts.VERSION).encode()).hexdigest()[:10]
+# Content, the writer's fixed prompt text and its tools as the model is shown them: answers written before any of them
+# changed are never served again. (Until 3 Dec 2026 this hashed the retired planner's prompt and not the live writer's
+# tools or closing lines, so an edit to those left stale answers in the bank: audit M13.)
+WRITER_TOOLS = json.dumps([convert_to_openai_tool(t) for t in TOOLS], sort_keys=True)
+VERSION = hashlib.sha1((json.dumps(answer_content(KNOWLEDGE), sort_keys=True) + prompts.VERSION + WRITER_TOOLS).encode()).hexdigest()[:10]
 _memory: dict[str, tuple[str, float]] = {}
 
 # ── exact cache ─────────────────────────────────────────────────────────────
@@ -57,9 +64,16 @@ def cacheable(question: str) -> bool:
     return len(question.strip()) <= MAX_CACHED
 
 
+def on() -> bool:
+    """The exact cache serves the deployed site's visitors (VERCEL is set there) unless ANSWER_CACHE=off. Anywhere else
+    (CI's evals, the bank build, a laptop) it is off, even with the site's Redis in reach: an eval must test the live
+    pipeline, and nothing an eval writes may be served to a visitor."""
+    return bool(env("VERCEL")) and env("ANSWER_CACHE") != "off"
+
+
 async def get(question: str) -> dict | None:
-    """{"text": answer, "links": [...]} or None. ANSWER_CACHE=off skips it (evals that compare two versions)."""
-    if env("ANSWER_CACHE") == "off":
+    """{"text": answer, "links": [...]} or None."""
+    if not on():
         return None
     key, redis, raw = _key(question), redis_client(), None
     if redis:
@@ -73,7 +87,7 @@ async def get(question: str) -> dict | None:
 
 
 async def put(question: str, text: str, links: list[dict]) -> None:
-    if not cacheable(question) or env("ANSWER_CACHE") == "off":
+    if not cacheable(question) or not on():
         return
     key, redis, raw = _key(question), redis_client(), json.dumps({"text": text, "links": links})
     if redis:
@@ -89,6 +103,31 @@ async def put(question: str, text: str, links: list[dict]) -> None:
 
 MIN_SCORE = 0.90  # nearest paraphrase must be this similar (cosine) …
 MIN_LEAD = 0.05  # … and this much closer than any other intent (bge-small: 56% of unseen paraphrases served, 0 wrong)
+
+
+def bank_stale() -> bool | None:
+    """Was the committed answer bank built for other content, another writer prompt or tools, or another embedding
+    model, so that it is switched off? None when there is no bank or it is switched off on purpose (ANSWER_BANK=off)."""
+    meta = DATA_DIR / "answers.json"
+    if env("ANSWER_BANK") == "off" or not meta.exists():
+        return None
+    try:
+        info = json.loads(meta.read_text(encoding="utf-8"))
+    except ValueError:
+        return True
+    return info.get("version") != VERSION or info.get("model") != TAG
+
+
+@lru_cache
+def starter_answers() -> frozenset[str]:
+    """The starter quick answers (content/starters.json, which the bank build copies into answers.json). The browser
+    shows them itself, so they come back as history the agent never sent: they are checked against this instead."""
+    meta = DATA_DIR / "answers.json"
+    try:
+        intents = json.loads(meta.read_text(encoding="utf-8")).get("intents", []) if meta.exists() else []
+    except ValueError:
+        return frozenset()
+    return frozenset(i["text"] for i in intents if i.get("source") == "starter" and i.get("text"))
 
 
 @lru_cache

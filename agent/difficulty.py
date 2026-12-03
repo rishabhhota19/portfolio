@@ -1,9 +1,11 @@
-"""How hard is a question? Plain rules, no LLM call (0 tokens), checked against evals/difficulty.json.
+"""How hard is a question? Plain rules, no LLM call (0 tokens), checked against evals/difficulty.json. The agent loop
+uses them when the judge has no verdict (loop.level_for): with one, the judge's reading of what the answer needs picks
+the level.
 
     L1  one fact            "Where did he study?"  "Has he used MCP?"
     L2  the usual question  "What did he build at Simplilearn, and what was the impact?"
     L3  needs reasoning     "Would he fit a Forward Deployed Engineer role?"  "Compare his two jobs."
-(L0 — greetings, contact questions, repeats — never reaches here: the router or the answer cache handles it.)
+(L0 — greetings, contact questions, repeats — never reaches here: the gate's own lines or the answer cache handle it.)
 
 A wrong guess is cheap: if a level's models are busy the router spills to the next level anyway.
 """

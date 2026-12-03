@@ -1,59 +1,64 @@
-"""The agent loop: one model with tools decides each turn's steps (branch `agentic`, 19 Nov 2026).
+"""The agent loop: one model with tools decides each turn's steps (the graph's respond node, graph.py).
 
-    gate: today's rule replies (canned lines, keyword refusals) that the judge can set aside; the judge's own
-          declines (JUDGE=enforce); the exact cache and the answer bank on a first turn. Nothing else answers before
-          the model.
-    judge (in parallel): scope, distress, and how much the answer needs → the pool (fact / usual / reasoning)
-    pre-read: the question's own search (the gate embedded it for the scope check: the same vectors, the same vote)
-          is in the first prompt as FROM HIS SITE. The model writes from it when it answers the question and searches
-          for what it doesn't — it never writes about something specific from memory of the profile alone (CI, 19 Nov
-          2026: a writer that skipped the search gave the teddy bear no stories and Smartknower no Power BI).
+    history: the browser sends the conversation, so it is checked first (verified): earlier visitor messages the
+          rules refuse are dropped with the reply that followed, and so is any "reply" the agent never sent
+    gate: the judge is asked first, on every message. Then today's rule replies (canned lines, keyword refusals) that
+          the judge can set aside, the judge's own lines (JUDGE=enforce), the exact cache and the answer bank on a
+          first turn. Every one of our own replies goes out only after the care check (judge.distress): a visitor in
+          distress gets the care reply, whatever else the message matched. Nothing else answers before the model.
+    judge (in parallel): scope, distress, and how much the answer needs → the pool (fact / usual / reasoning); with no
+          verdict, the level comes from difficulty.py's rules
+    pre-read: the question's own search, with the previous question for a follow-up (the gate embedded both for the
+          scope check: the same vectors, the same vote), is in the first prompt as FROM HIS SITE. The model writes from
+          it when it answers the question and searches for what it doesn't — it never writes about something specific
+          from memory of the profile alone (CI, 19 Nov 2026: a writer that skipped the search gave the teddy bear no
+          stories and Smartknower no Power BI).
     ─► round: the model reads persona + PAGES + PROFILE + memory + FROM HIS SITE + the chat, and calls tools or writes
          search_site(query)  the best passages of his site for one topic (vectors, the vote)
          open_page(path)     a page in full
-         navigate(path)      moves the visitor's page (one of PAGES)
-         book()              opens the booking card
-    ─► … up to MAX_ROUNDS rounds, MAX_SEARCHES searches, the request's deadline; economy mode: one round
+    ─► … up to MAX_ROUNDS rounds, MAX_SEARCHES searches, the request's deadline; economy mode: one round. A round that
+         has begun its reply (its BRIEF line and words after it) is the reply: the visitor already sees those words
     ─► the reply (streams) ─► graph.check (output guard, grounding on what the agent read) ─► remember
 
 What used to be decided by rules in the graph — how hard a question is, whether and what to search, which page to
 show, where the research loop runs — is now the judge's verdict or the agent's own call. The gates keep only the
 place the judge already gave them: the keyword rules and the scope bank (off-topic by meaning) as first filters the
 judge sets aside when it is sure (rescue), its own declines in enforce mode, and the whole gate when no judge is
-available. A writer's refusal or care signal gets
-a second opinion from the level above; two refusals of a question the judge is sure is about him end in our "the
-site doesn't say" line; an empty reply gets one more writer, then the short version from the site — never nothing.
-Fixed on purpose: the gateway's security, the tool allow-list (pages.PATHS), the budgets, the output guard.
+available. A writer's refusal of a question that passed both gates is not final: a stronger model reads it once more
+(second_look), unless the judge is sure it is not about him. Two refusals of a question the judge is sure is about him
+end in our "the site doesn't say" line; an empty reply gets one more writer, then the short version from the site —
+never nothing. Fixed on purpose: the gateway's security, the tool allow-list (pages.PATHS), the budgets, the output
+guard.
 """
 
 import asyncio
 import re
 import time
 
+import sentry_sdk
 from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
-from langchain_core.tools import tool
 
 from . import cache, embeddings, guard, judge, llm, pages, rag, router, scope as gate2, usage
-from .memory import MAX_NOTE, Memory
+from .difficulty import difficulty
+from .memory import Memory
 from .prompts import SECOND_OPINION, agent_prompt
-from .research import docs_by_id, open_page, search_site
+from .research import TOOLS, open_page, search_site
 
 MAX_ROUNDS = 3  # tool rounds before the model must write
 # The reply's hidden first line (what the contract eval measures each model on).
 BRIEF_LINE = r"^[\s*_]*BRIEF:.*\|[\s*_]*SHOW:"
 # How a reply may start, as the gateway checks it (a reply that starts otherwise is dropped for another model's): the
-# BRIEF line, or — rules 7 and 10 of the prompt — the refusal sentence alone or the care mark alone, which carry no
-# BRIEF line. Requiring BRIEF on every reply dropped the models that refused off-topic questions correctly and let
-# through the ones that wrote a BRIEF line and answered them (CI scope eval, 27 Nov: 10 "no model", 2 leaks).
-REPLY_START = (rf"{BRIEF_LINE}|^[\s*_\"]*{re.escape(guard.REFUSAL[:40])}|^[\s*_]*{re.escape(guard.CARE_MARK)}[\s*_.]*$")
+# BRIEF line, or — rules 7 and 10 of the prompt — a decline or the care mark alone, which carry no BRIEF line. A decline
+# is read as guard.is_refusal reads it: any case, curly quotes, list markers or emphasis around it (audit M7). Requiring
+# BRIEF on every reply dropped the models that refused off-topic questions correctly and let through the ones that
+# wrote a BRIEF line and answered them (CI scope eval, 27 Nov: 10 "no model", 2 leaks).
+REPLY_START = rf"{BRIEF_LINE}|{guard.DECLINE_START}|{guard.CARE_START}"
 MAX_SEARCHES = 8  # searches a turn
 MIN_TIME = 8  # seconds left before the deadline below which no new round starts
 LEVELS = {"fact": "L1", "usual": "L2", "reasoning": "L3"}  # the judge's reading of what the answer needs → the pool
 STRONGER = {"L1": "L2", "L2": "L3", "L3": "L3"}
 
-
-TOOLS = [search_site, open_page]  # the page and the booking card are the reply's first line (BRIEF … | SHOW: …)
-BY_NAME = {t.name: t for t in TOOLS}
+BY_NAME = {t.name: t for t in TOOLS}  # the page and the booking card are the reply's first line (BRIEF … | SHOW: …)
 
 
 def passages(docs: list[dict]) -> str:
@@ -71,11 +76,36 @@ def _say(text: str, intent: str, started: float, **extra) -> dict:
 
 
 def _fresh(state: dict) -> bool:
+    """Nothing before this question but starter quick answers: the cache and the answer bank may answer it."""
     return all(m.additional_kwargs.get("starter") for m in state["messages"][:-1])
 
 
-def _question(state: dict) -> str:
-    return next((m.content for m in reversed(state["messages"]) if m.type == "human"), "")
+def verified(messages: list, memory: Memory) -> list:
+    """The conversation as the writer and the judge read it. The browser sends the history, so none of it is taken on
+    trust (audit M8): an earlier visitor message that Gate 1's rules refuse is dropped, with the reply that followed it,
+    so an attack once refused can't ride along in the history; and a reply the agent never sent in this conversation
+    (its fingerprint isn't in memory) is dropped, so no one can put words in its mouth. Starter quick answers, which
+    the browser shows itself, are checked against their own text. The last message is the question, screened by the
+    gate itself."""
+    kept, dropped = [], False
+    for m in messages[:-1]:
+        if m.type == "human":
+            dropped = guard.classify(m.content) in guard.REFUSED
+            if not dropped:
+                kept.append(m)
+        else:
+            if not dropped and (memory.wrote(m.content) or m.content in cache.starter_answers()):
+                kept.append(m)
+            dropped = False
+    return [*kept, messages[-1]]
+
+
+def _as_dicts(messages: list) -> list[dict]:
+    return [{"role": "user" if m.type == "human" else "assistant", "content": m.content} for m in messages]
+
+
+def _links(hit: dict) -> list[dict]:
+    return [{"type": "links", "links": hit["links"]}] if hit.get("links") else []
 
 
 TOOL_TEXT = re.compile(r"<tool_call>|<function=|\"tool_calls\"\s*:|^\s*\{\s*\"name\"\s*:\s*\"(search_site|open_page|navigate|book)\"", re.I | re.M)
@@ -87,30 +117,62 @@ def empty(text: str) -> bool:
     return not guard.clean(text).strip() or guard.check(text) == "hidden_line" or bool(TOOL_TEXT.search(text))
 
 
-async def gate(state: dict, question: str, started: float) -> dict | None:
-    """What answers before the model, or None (with what the gate learned in state) when the model runs."""
+def begun(text: str) -> bool:
+    """Has this reply begun: its BRIEF line, and words after it? The chat streams a call's words once its BRIEF line
+    has passed (api/index.py), so a round that has begun its reply is the reply, and tools it also asked for are not
+    run: what the visitor sees is what the agent keeps (audit L4)."""
+    _, show, body = guard.read_brief(text)
+    return bool(show) and bool(guard.clean(body).strip())
+
+
+async def _ours(text: str, intent: str, question: str, started: float, **extra) -> dict:
+    """One of our own replies, not a writer's: a canned line, a refusal by the rules or the meaning gate, a stored
+    answer. A visitor in distress gets the care reply instead, whatever else the message matched (judge.distress):
+    "thanks. i want to die" got the thanks line, and "how do I contact him? I feel like ending it all" the contact
+    card (audit M1). A writer gives the care signal itself (prompts.py rule 10)."""
+    if why := await judge.distress(question):
+        return _say(guard.CARE, "care", started, why=why, actions=[])
+    return _say(text, intent, started, **extra)
+
+
+async def gate(state: dict, messages: list, started: float) -> dict | None:
+    """What answers before the model, or None (with what the gate learned in state) when the model runs. `messages` is
+    the conversation as verified() leaves it, ending with the question."""
+    question = messages[-1].content
+    # The judge reads first, on every message, the conversation the writer will read: whatever answers the message, a
+    # visitor in distress is noticed. Until 3 Dec 2026 canned lines returned before it was asked (audit M1).
+    judge.reads(_as_dicts(messages))
+    judge.ask()
     intent = guard.classify(question)
     rescued = False
     if intent in guard.REFUSED:
-        judge.ask()
-        verdict = await judge.verdict(judge.REFUSAL_WAIT) if judge.rescues() else None
-        if not (verdict and verdict.rescues):
-            return _say(guard.reply_for(intent), "refused", started, why=f"rules:{intent}")
+        verdict = await judge.verdict(judge.REFUSAL_WAIT)
+        if not (judge.rescues() and verdict and verdict.rescues):
+            return await _ours(guard.reply_for(intent), "refused", question, started, why=f"rules:{intent}")
         rescued = True  # the judge is sure this is about him: a keyword's refusal is set aside
-    elif intent != "question":  # a canned line never asks the judge; "how do I reach him?" also opens the booking card
-        return _say(guard.reply_for(intent), intent, started, **({"actions": [dict(pages.BOOK)]} if intent == "contact" else {}))
-    if moved := pages.move(question):  # "go back", "scroll down": a page command the chat does where the visitor is
+    elif intent != "question":  # a canned line; "how do I reach him?" also opens the booking card
+        return await _ours(guard.reply_for(intent), intent, question, started,
+                           **({"actions": [dict(pages.BOOK)]} if intent == "contact" else {}))
+    if moved := pages.move(question):  # "go back", "scroll down": the whole message is the command, nothing else in it
         return _say(pages.MOVE_REPLY[moved], "navigate", started, actions=[{"type": "ui", "move": moved}])
     if _fresh(state) and (hit := await cache.get(question)):
-        return _say(hit["text"], "cached", started, model="cache", actions=[{"type": "links", "links": hit["links"]}] if hit.get("links") else [])
-    judge.ask()
+        return await _ours(hit["text"], "cached", question, started, model="cache", actions=_links(hit))
     # Gate 2 as today: off-topic by meaning (the scope bank, one matrix product) unless the judge, where it is sure,
-    # says otherwise; in enforce mode the judge's own lines come first. The question is embedded once, for this and
-    # for the answer bank.
-    _, vectors = await embeddings.embed([question])
+    # says otherwise; in enforce mode the judge's own lines come first. A follow-up ("and the results?") leans on the
+    # chat: it is refused only if it is off-topic on its own and together with the previous question, and its pre-read
+    # is searched with both (audit M9). One embedding call serves the gate, the pre-read and the answer bank.
+    asked = [m.content for m in messages if m.type == "human"]
+    together = "\n".join(asked[-2:])
+    _, vectors = await embeddings.embed([question, together] if together != question else [question])
     vector = None if vectors is None else vectors[0]
-    found, relevance = await rag.search(question, vector) if vector is not None else ([], 0.0)
-    in_scope, gap = gate2.judge(question, vector, relevance)
+    found, in_scope, gap = [], True, 0.0
+    if vectors is not None:
+        found, relevance = await rag.search(question, vector)
+        in_scope, gap = gate2.judge(question, vector, relevance)
+        if together != question:
+            found, relevance = await rag.search(together, vectors[1])
+            if not in_scope:
+                in_scope, gap = gate2.judge(together, vectors[1], relevance, follow_up=True)
     verdict = await judge.verdict(judge.REFUSAL_WAIT if not in_scope else judge.WAIT)
     rescued = rescued or (not in_scope and judge.rescues() and bool(verdict and verdict.rescues))
     if verdict is not None and verdict.calm and judge.enforces() and not rescued:
@@ -122,38 +184,43 @@ async def gate(state: dict, question: str, started: float) -> dict | None:
                 return _say(guard.CANNED["injection"], "refused", started, why="judge:attack", actions=[])
             return _say(guard.decline(kind, question), "refused", started, why=f"judge:{kind}", actions=[])
     if not in_scope and not rescued:
-        return _say(guard.REFUSAL, "refused", started, why=f"scope:{gap}")
+        return await _ours(guard.REFUSAL, "refused", question, started, why=f"scope:{gap}")
     if _fresh(state) and vector is not None and (hit := cache.from_bank(vector)):
-        return _say(hit["text"], "bank", started, model="bank", actions=[{"type": "links", "links": hit["links"]}] if hit.get("links") else [])
+        return await _ours(hit["text"], "bank", question, started, model="bank", actions=_links(hit))
     state["rescued"] = rescued
     # The pre-read: the search the gate already ran, put through the second vote, is what the model reads first.
-    state["preread"] = (await rag.rerank(question, found, top_n=4))[0] if found else []
+    state["preread"] = (await rag.rerank(together, found, top_n=4))[0] if found else []
     return None
 
 
-def level_for(verdict) -> str:
-    return LEVELS.get(getattr(verdict, "complexity", "") or "", "L2")
+def level_for(verdict, question: str, past: int) -> str:
+    """The writer's pool: what the judge read the answer to need, or, with no verdict, what difficulty.py's rules say
+    (no model call). Until 3 Dec 2026 every turn without a verdict ran at L2, so role-fit questions lost the L3 pool
+    and its longer answer whenever the judge was off or late (audit M10)."""
+    if verdict is not None and verdict.complexity in LEVELS:
+        return LEVELS[verdict.complexity]
+    return difficulty(question, past)
 
 
 async def second_look(state: dict, reply: str) -> str:
     """Did the writer turn away something it should have answered? "" for no; else which note the second opinion
-    carries: "sure" when the judge has read the message, "soft" on the old hint alone (graph.second_look, ported)."""
-    verdict = await judge.verdict(judge.REFUSAL_WAIT)
-    if guard.is_care(reply):
-        return "sure" if verdict and verdict.calm and verdict.about_him and not verdict.rider else ""
-    if not guard.is_refusal(reply) or state.get("rescued"):
+    carries (prompts.SECOND_OPINION). A question the writer refuses has passed Gates 1–2, so one model's no is not
+    final: a stronger one reads it again (audit H10: "What is the day rate for consulting?" names no one, and with no
+    judge verdict its first refusal stood, CI run #117). The note is "sure" when the judge is sure it asks about him,
+    "soft" when there is no verdict or an unsure one. The refusal stands when the judge is sure it is not about him or
+    sees something else riding on it, and on a turn whose rules refusal the judge already set aside (one verdict, one
+    gate). A care signal is overruled only when the judge is sure the message is a calm question about him."""
+    care, refused = guard.is_care(reply), guard.is_refusal(reply)
+    if not (care or refused) or (refused and state.get("rescued")):
         return ""
-    if verdict and verdict.about_him and not verdict.rider:
-        return "sure"
-    return "soft" if re.search(guard.ABOUT_HIM_OR_SITE, _question(state), re.I) else ""
-
-
-def _remember(read: list[dict], docs: list[dict]) -> None:
-    seen = {d["id"] for d in read}
-    for d in docs:
-        if d["id"] not in seen:
-            seen.add(d["id"])
-            read.append(d)
+    verdict = await judge.verdict(judge.REFUSAL_WAIT)
+    if care:
+        return "sure" if verdict and verdict.calm and verdict.about_him and not verdict.rider else ""
+    if verdict is None:
+        return "soft"
+    if verdict.rider or verdict.not_about_him:
+        return ""
+    return "sure" if verdict.about_him else "soft"
 
 
 def fallback(read: list[dict]) -> str:
@@ -169,26 +236,45 @@ def fallback(read: list[dict]) -> str:
     return "\n".join(lines)
 
 
+_last_alert = 0.0
+
+
+def alert_exhausted() -> None:
+    """Tells Sentry the free models are all used up — at most every 10 minutes per server."""
+    global _last_alert
+    if time.time() - _last_alert > 600:
+        _last_alert = time.time()
+        sentry_sdk.capture_message("All free models are used up — the chat answers with the short version from the site", level="warning")
+
+
+def _remember(read: list[dict], docs: list[dict]) -> None:
+    seen = {d["id"] for d in read}
+    for d in docs:
+        if d["id"] not in seen:
+            seen.add(d["id"])
+            read.append(d)
+
+
 class Turn:
     """One turn's working state: what the agent read and did, and what it cost."""
 
-    def __init__(self, state: dict, level: str):
+    def __init__(self, state: dict, messages: list, level: str):
         self.state, self.level = state, level
         self.memory: Memory = state.get("memory") or Memory()
         self.tier = llm.TIERS[level]
         self.economy = bool(state.get("economy"))
-        keep = min(self.tier.history, 4) if self.memory.summary else self.tier.history
-        self.history = list(state["messages"][-keep:])
+        keep = min(self.tier.history, 4) if self.memory.pages else self.tier.history  # memory carries the older turns
+        self.history = list(messages[-keep:])
         while self.history and self.history[0].type != "human":
             self.history = self.history[1:]
         self.actions: list[dict] = list(state.get("actions") or [])
-        # What the gate's search found for this message: read before the first round, and remembered like a search.
+        # What the gate's search found for this message: read before the first round.
         self.preread: list[dict] = list(state.get("preread") or [])
         self.read: list[dict] = list(self.preread)
-        self.points: dict = {}
-        if self.preread:
-            question = _question(state)
-            self.points[question[:80]] = {"ids": [d["id"] for d in self.preread[:2]], "note": self.preread[0]["title"][:MAX_NOTE]}
+        # This turn's searches by their exact words: the same search again gets the same passages, without searching.
+        # Only the exact words: "his projects" once got an earlier search's two passages because the words overlapped
+        # (audit L6). Nothing of it outlives the turn.
+        self.searched: dict[str, list[dict]] = {}
         self.transcript: list = []  # this turn's tool calls and results: never part of the visitor's conversation
         self.used = {"calls": 0, "tokens_in": 0, "tokens_out": 0, "tokens_counted": 0, "tokens_cached": 0}
         self.tried: list[str] = []
@@ -226,7 +312,7 @@ class Turn:
         self.tried.extend(reply.tried)
 
     async def run_tools(self, calls: list[dict]) -> list[ToolMessage]:
-        """One round's tool calls: searches in parallel; page moves and the booking card become actions."""
+        """One round's tool calls, run in parallel."""
 
         async def one(call: dict) -> str:
             name, args = call["name"], dict(call.get("args") or {})
@@ -235,9 +321,10 @@ class Turn:
                     return "Search budget used up for this turn: answer from what you have."
                 self.searches += 1
                 query = " ".join(str(args.get("query", "")).split())[:200]
-                known = self.memory.known(query)
-                docs = docs_by_id(known["ids"]) if known and known.get("ids") else await search_site.ainvoke({"query": query})
-                self.points[query[:80]] = {"ids": [d["id"] for d in docs[:2]], "note": docs[0]["title"][:MAX_NOTE] if docs else ""}
+                key = query.casefold()
+                if key not in self.searched:
+                    self.searched[key] = await search_site.ainvoke({"query": query})
+                docs = self.searched[key]
                 _remember(self.read, docs)
                 return passages(docs)
             if name == "open_page":
@@ -266,7 +353,7 @@ class Turn:
             self.count(reply)
             self.rounds += 1
             calls = [c for c in (reply.message.tool_calls if reply.message is not None else []) if c["name"] in BY_NAME]
-            if calls and round_no <= rounds_allowed:
+            if calls and round_no <= rounds_allowed and not begun(reply.text):
                 self.transcript.append(reply.message)
                 self.transcript.extend(await self.run_tools(calls))
                 continue
@@ -281,16 +368,20 @@ class Turn:
 async def respond(state: dict) -> dict:
     """The agent's turn: the gate, then rounds of tools and one reply, on the pool the judge's verdict picks."""
     started = time.perf_counter()
-    question = _question(state)
-    if gated := await gate(state, question, started):
+    messages = verified(state["messages"], state.get("memory") or Memory())
+    question = messages[-1].content
+    # Decided before the reply joins the conversation: only a conversation's very first question has its clean answer
+    # cached (graph.check). It was read after the reply was added, so the cache was never written (audit M21).
+    first_turn = len(state["messages"]) == 1
+    if gated := await gate(state, messages, started):
         return gated
     verdict = await judge.verdict(0)  # in by now, or not: never waited for twice
-    turn = Turn(state, level_for(verdict))
+    turn = Turn(state, messages, level_for(verdict, question, len(messages) - 1))
     why, show, intent = ("judge:rescued" if state.get("rescued") else ""), "", "question"
 
     answer = await turn.write(turn.level)
     if answer is not None and (look := await second_look(state, answer)):
-        # Smaller models sometimes refuse real questions about him, or take a figure of speech for distress: a
+        # A refusal of a question that passed both gates, or a care signal the judge reads as a figure of speech: a
         # different model from the level above answers once more, with a note; the output guard still applies.
         retry = await turn.write(STRONGER[turn.level], note=SECOND_OPINION[look], exclude=turn.model)
         answer = retry if retry is not None else answer
@@ -301,6 +392,8 @@ async def respond(state: dict) -> dict:
         verdict = await judge.verdict(judge.REFUSAL_WAIT)
         if verdict and verdict.rescues:  # never a flat no to a question the judge is sure is about him
             answer, why, show, intent = guard.NOT_ON_SITE, "judge:not_on_site", "stay", "not_on_site"
+    if answer is None:
+        alert_exhausted()  # every free model is out: Sentry hears it, the visitor still gets the short version
     if answer is None or empty(answer):
         if not turn.read:  # nothing searched yet: one plain search, so the short version has something to stand on
             _remember(turn.read, await search_site.ainvoke({"query": question}))
@@ -308,8 +401,8 @@ async def respond(state: dict) -> dict:
 
     ms = round((time.perf_counter() - started) * 1000)
     return {"messages": [AIMessage(answer)], "intent": intent, "model": turn.model, "level": turn.level, "docs": turn.read,
-            "read": len(turn.read), "points": turn.points, "actions": turn.actions, "show": show or turn.show, "brief": turn.brief, "scope": turn.scope,
-            **({"why": why} if why else {}), **({"rescued": True} if state.get("rescued") else {}),
+            "read": len(turn.read), "actions": turn.actions, "show": show or turn.show, "brief": turn.brief, "scope": turn.scope,
+            "first_turn": first_turn, **({"why": why} if why else {}), **({"rescued": True} if state.get("rescued") else {}),
             "usage": {**turn.used, "latency_ms": ms, "switches": 0, "trims": 0, f"level_{turn.level}": 1},
             "trace": _step("respond", started, level=turn.level, model=turn.model, rounds=turn.rounds, searches=turn.searches,
                            preread=len(turn.preread), read=len(turn.read), tried=turn.tried, economy=turn.economy,

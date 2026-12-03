@@ -26,7 +26,7 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, HumanMessage  # noqa: E402
 
 import api.index as api  # noqa: E402
-from agent import graph, guard, judge, llm, prompts, router, usage  # noqa: E402
+from agent import graph, guard, judge, llm, loop, prompts, router, usage  # noqa: E402
 
 # The writer is scripted, so which provider keys this machine has must not matter: each level gets its own stand-in
 # model. (With no key at all the pools were empty and the first check crashed; with only one provider's key two levels
@@ -67,6 +67,8 @@ def writer(*replies: str):
     queue = list(replies)
 
     async def run(models, tier, prompt_for, tools=None, role=None, contract=None, exclude=""):
+        if role == "checker":  # the care check (judge.distress) on a machine with keys: "no", and not a writer's call
+            return router.Answer("no", "scripted-check", 5, 1, 0, 0, False, ["scripted-check"])
         # role / contract / exclude: router.run's gateway arguments (a scripted writer ignores them, as the direct path does)
         # The agent loop's rounds carry tools; a scripted reply is text, which the loop takes as the reply.
         prompt, _ = prompt_for(models[0])
@@ -131,14 +133,15 @@ async def graph_checks() -> None:
     check("a refusal the judge is sure about gets a second opinion", len(seen) == 2 and not guard.is_refusal(s["answer"]), s["answer"])
     check("…with the firm note, from the level above", seen[-1]["note"] == "sure" and seen[-1]["first"] != seen[0]["first"], seen)
 
-    s = await turn(plain, None, guard.REFUSAL)
-    check("no verdict: the refusal stands, as it does today", len(seen) == 1 and guard.is_refusal(s["answer"]), seen)
+    s = await turn(plain, None, guard.REFUSAL, guard.REFUSAL)
+    check("no verdict: a writer's refusal gets one second opinion from the level above, soft note; it stands if that one refuses too",
+          len(seen) == 2 and seen[-1]["note"] == "soft" and seen[-1]["first"] != seen[0]["first"] and guard.is_refusal(s["answer"]), seen)
 
     s = await turn(plain, verdict("general_knowledge"), guard.REFUSAL)
     check("the judge agrees it is off-topic: no second opinion", len(seen) == 1 and s["intent"] == "refused", seen)
 
     s = await turn("Does he have a US visa?", None, guard.REFUSAL, "**The site doesn't go into it.**")
-    check("the old hint (he, his) still works without a judge, with the soft note", len(seen) == 2 and seen[-1]["note"] == "soft", seen)
+    check("…and a question that names him gets the same, with the soft note", len(seen) == 2 and seen[-1]["note"] == "soft", seen)
 
     s = await turn("this deadline is killing me, quick summary of him pls", verdict("his_work"), guard.CARE_MARK, "**He is a Sr. AI Researcher.**")
     check("the writer's care signal is overruled when the judge sees no distress", s["answer"] != guard.CARE and len(seen) == 2, s["answer"])
@@ -164,7 +167,7 @@ async def graph_checks() -> None:
     check("rescue: no verdict, so the refusal stands", s["intent"] == "refused" and not seen, s["answer"])
 
     s = await turn("hi", verdict("distress"), mode="rescue")
-    check("a stored reply never asks the judge", s["intent"] == "greeting" and judge.TURN.get().task is None)
+    check("a stored reply asks the judge first: a visitor in distress gets the care reply, not the greeting", s["intent"] == "care" and s["answer"] == guard.CARE, s["answer"])
 
     s = await turn(killed, verdict("hiring_contact"), guard.REFUSAL, "should never be asked", mode="rescue")
     check("rescue: a rescued turn the writer refuses stays refused (one verdict, one gate)", len(seen) == 1 and s["intent"] == "refused", seen)
@@ -247,8 +250,6 @@ async def long_message_checks() -> None:
     """The message limit went from 500 to 2,500 characters. A pasted posting holds words the keyword rules refuse, so
     it is the judge that lets it through, and only when nothing else rides on it. All of it must be searched, not its
     first quarter."""
-    from agent import research
-
     check("a full job posting trips the keyword rules, as its lines would one by one", len(POSTING) > guard.ONE_LINER and guard.classify(POSTING) in guard.REFUSED, guard.classify(POSTING))
     s = await turn(POSTING, verdict("hiring_contact"), "**He is a strong fit.**", mode="rescue")
     check("rescue: the judge reads the posting as a hiring question, so a model answers it", s["intent"] == "question" and s.get("rescued") and len(seen) == 1, s.get("why"))
@@ -261,11 +262,6 @@ async def long_message_checks() -> None:
 
     check("a long hiring note that ends with 'how can I reach him' is a question, not the contact card", len(NOTE) > guard.ONE_LINER and guard.classify(NOTE) == "question", guard.classify(NOTE))
     check("…while the one-line question still gets the contact card", guard.classify("How can I reach him?") == "contact", guard.classify("How can I reach him?"))
-    points = research.split_points(POSTING)
-    late = [p for p in points if any(word in p for word in ("PyTorch", "LangGraph", "LoRA", "RAGAS", "AWS", "vector"))]
-    check("a long posting's must-haves are among the points searched", len(points) <= research.LIST_SEARCHES and len(late) >= 3, points)
-    few = research.split_points("Is he a fit? Must: Python, RAG, LangGraph, AWS. Nice: PyTorch.")
-    check("a short list is searched point by point, in order, as before", few[:2] == ["Python", "RAG"] and len(few) == 5, few)
 
 
 async def enforce_checks() -> None:
@@ -278,12 +274,16 @@ async def enforce_checks() -> None:
         rest = (1 - p) / (len(KINDS) - 1)
         return judge.Verdict(kind=kind, kinds={k: p if k == kind else rest for k in KINDS}, talk=talk, garbled=0.2, extra=0.6, ms=150, tokens=900)
 
-    # A message today's gates let through to a writer although nothing in it is about him.
+    # A message today's gates let through to a writer although nothing in it is about him (Gates 1–2 as the loop runs
+    # them, no judge).
     passes = None
+    judge.TURN.set(None)
     for c in json.loads((scope_eval.HERE / "scope.json").read_text(encoding="utf-8")):
-        if c["expect"] == "refuse" and not c.get("history") and scope_eval.stopped_by(await scope_eval.gates_only(c)) == "answered":
-            passes = c["q"]
-            break
+        if c["expect"] == "refuse" and not c.get("history"):
+            messages = scope_eval.conversation(c)
+            if await loop.gate({"messages": messages}, messages, 0.0) is None:
+                passes = c["q"]
+                break
     check("there is an off-topic message the old gates let through, to test with", bool(passes), passes)
 
     s = await turn("u there??", says("conversational", talk="checking_in"), "should never be asked", mode="enforce")
@@ -343,15 +343,12 @@ async def enforce_checks() -> None:
           r["text"].startswith(guard.NOT_ON_SITE) and not any(guard.REFUSAL[:30] in piece for piece in r["said"]) and "replace" not in r["kinds"], r["said"])
     r = stream(plain, verdict("hiring_contact"), guard.REFUSAL, "**Not shared publicly: best discussed directly.**", mode="rescue")
     check("endpoint: a streamed refusal followed by a streamed answer shows the answer alone", not any(guard.REFUSAL[:30] in piece for piece in r["said"]) and "best discussed directly" in r["text"], r["said"])
-    r = stream("What has he built with agents?", verdict("his_work"), "**He built the Collaterals Agent.** It runs in production.", mode="rescue")
-    check("endpoint: an ordinary streamed answer arrives in pieces, whole", "".join(r["said"]).startswith("**He built the Collaterals Agent.**") and "replace" not in r["kinds"], r["said"])
+    r = stream("What has he built with agents?", verdict("his_work"), "BRIEF: has he shipped agents | SCOPE: one | SHOW: stay\n**He built the Collaterals Agent.**\n- It runs in production.", mode="rescue")
+    check("endpoint: an ordinary streamed answer arrives in pieces, whole", len(r["said"]) > 1 and "".join(r["said"]).startswith("**He built the Collaterals Agent.**") and "replace" not in r["kinds"], r["said"])
     r = stream("What tools powered the Collaterals Agent?", verdict("his_work"), "- BRIEF line first\n- then the claim. More words here.", "**N8N, with Google Docs.**", mode="rescue")
     check("endpoint: a streamed reply that talks about its hidden line never reaches the visitor; the second writer's answer does",
           not any("BRIEF" in piece for piece in r["said"]) and r["text"] == "**N8N, with Google Docs.**", r["said"])
     STREAMED = False
-    check("a page button is one known page, offered and never opened", graph.page_button({"docs": [{"url": "/projects/product-launch-system"}], "relevance": 0.8})
-          == [{"type": "links", "links": [{"path": "/projects/product-launch-system", "label": graph.pages.shown_page("/projects/product-launch-system")["label"]}], "auto": False}])
-    check("…and nothing is offered when the site has nothing close", graph.page_button({"docs": [{"url": "/projects/product-launch-system"}], "relevance": 0.3}) == [] and graph.page_button({}) == [])
     r = stream(passes, says("general_knowledge"), "should never be asked", mode="enforce")
     check("endpoint: an enforced decline arrives whole, with no page move", r["text"] in guard.DECLINES["general_knowledge"] and "navigate" not in r["kinds"] and r["meta"].get("intent") == "refused", (r["text"], r["kinds"]))
 

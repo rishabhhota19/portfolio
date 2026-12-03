@@ -44,7 +44,7 @@ def sentry_safe(event: dict, _hint: dict | None = None) -> dict:
     warm-up key, and Sentry's own list of sensitive headers has neither.
 
     An error from a model library is reported as its type and where it happened, without its message: that message
-    is the provider's or the validator's own text, and it can quote what the planner wrote from the question."""
+    is the provider's or the validator's own text, and it can quote what a model wrote from the question."""
     request = event.get("request")
     if isinstance(request, dict):
         event["request"] = {part: request[part] for part in ("method", "url") if part in request}
@@ -140,8 +140,8 @@ def load() -> None:
 
 def index_stale() -> bool | None:
     """Was the search index built from the content this instance serves? A content push deploys at once and the index
-    follows only when CI commits it (or never, if an eval fails): until then retrieval runs on the old chunks and the
-    answer bank is off. None = the index predates the stamp and can't say."""
+    follows only when CI commits it (or never, if an eval fails): until then retrieval runs on the old chunks. None =
+    the index predates the stamp and can't say."""
     import hashlib
 
     from agent.config import DATA_DIR
@@ -156,6 +156,15 @@ def index_stale() -> bool | None:
         return None
 
 
+def stale_data() -> list[str]:
+    """The agent's built data that no longer matches what this instance serves: the search index (built from other
+    content), the answer bank (built for other content, another writer prompt or tools, so cache.bank() is off and every
+    first question costs model calls). Both follow a push only when CI's rebuild commit lands (audit M13)."""
+    from agent import cache
+
+    return [part for part, old in (("search index", index_stale()), ("answer bank", cache.bank_stale())) if old]
+
+
 def preload() -> None:
     """Loads what a first answer needs as this instance starts, whatever request started it. Vercel runs several
     instances: one started by a summary or a session lookup used to stay half-loaded, and the visitor whose question
@@ -163,9 +172,9 @@ def preload() -> None:
     from agent import embeddings
 
     started = time.perf_counter()
-    if index_stale():
-        print(json.dumps({"event": "index_stale", "note": "content changed since the index was built: CI's rebuild commit hasn't landed"}))
-        sentry_sdk.capture_message("Search index is stale: the content changed and CI's rebuild commit hasn't landed", level="warning")
+    if stale := stale_data():
+        print(json.dumps({"event": "data_stale", "stale": stale, "note": "CI's rebuild commit hasn't landed"}))
+        sentry_sdk.capture_message(f"Agent data is stale ({', '.join(stale)}): CI's rebuild commit hasn't landed", level="warning")
     try:
         load()
         if embeddings.ENGINES[0].ready:
@@ -227,13 +236,16 @@ async def chat(req: ChatRequest, x_agent_secret: str | None = Header(None), x_ca
         {"type": "links", "links": [{"path", "label"}], "auto": false}  "take me there" buttons under the answer
         {"type": "usage", "tokens": 123}                   tokens this turn counted against free limits (chat shows a total)
         {"type": "meta", "model": …, "level": …, …}        for the admin dashboard; the gateway strips it
-    Every sentence passes the output guard (Gate 4) before it leaves the server. Returns 503 if every model is busy."""
+    Every sentence passes the output guard (Gate 4) before it leaves the server. A model's words stream only once its
+    reply has begun (its BRIEF line has passed); a decline, the care signal or a tool round's aside never streams, and
+    the turn's final reply is sent whole instead. When every model is busy, the agent answers with the short version
+    from the site (loop.fallback), so there is always a reply."""
     check_secret(x_agent_secret)
     usage.CALLER.set((x_caller or "")[:64])  # the visitor's network (hashed): fair shares and failure counting
     usage.DEADLINE.set(time.monotonic() + 45)  # the function is stopped at 60 s; leave time to finish the stream
     turn = judge.begin([m.model_dump() for m in req.messages])  # None unless JUDGE=shadow; nothing is sent yet
     # Starter quick answers (shown by the browser, not written by the agent) are marked, so a question typed after
-    # them still counts as the start of the conversation (graph.fresh).
+    # them still counts as the start of the conversation (loop._fresh).
     history = [(HumanMessage if m.role == "user" else AIMessage)(m.content, additional_kwargs={"starter": True} if m.starter else {})
                for m in req.messages]
     started = time.perf_counter()
@@ -267,7 +279,7 @@ async def chat(req: ChatRequest, x_agent_secret: str | None = Header(None), x_ca
             if mode == "messages":  # LLM tokens, as they are generated
                 chunk, meta = data
                 if meta.get("langgraph_node") == "respond" and isinstance(chunk, AIMessageChunk) and chunk.text:
-                    if chunk.id != call:  # another call: a second opinion (nothing shown yet) or a replacement model
+                    if chunk.id != call:  # another call: a tool round's next round, a second opinion, or a replacement model
                         call = chunk.id
                         brief, opening = BriefReader(), ""
                         if output.sent:
@@ -305,13 +317,9 @@ async def chat(req: ChatRequest, x_agent_secret: str | None = Header(None), x_ca
         if result.get("intent") == "care":  # the judge's verdict or the writer's own signal (graph.check)
             live = False  # whatever the stream guard holds is not for the visitor
         if result.get("why") == "judge:not_on_site":
-            live = False  # the guard holds the writers' refusal, which our own line has replaced (graph.respond)
+            live = False  # the guard holds the writers' refusal, which our own line has replaced (loop.respond)
         # One structured log line per turn (visible in Vercel logs). No message text is logged.
         print(json.dumps({"event": "agent_turn", "conversation": req.conversation_id, "ms": round((time.perf_counter() - started) * 1000), **result}, default=str))
-        if result.get("model") == "none":
-            if output.sent or moved:  # a model broke off mid-answer and no other could finish it: don't leave half an answer
-                yield line({"type": "replace", "text": "That answer broke off part-way. Please ask again in a moment."})
-            return  # every model is out of budget → nothing streamed → 503 below
         for kind, text in output.finish() if live else []:
             yield line({"type": kind, "text": text})
         if final is not None and final != output.sent:  # canned replies, or the graph's guard changed the answer
@@ -339,9 +347,7 @@ async def chat(req: ChatRequest, x_agent_secret: str | None = Header(None), x_ca
             print(json.dumps({"event": "judge", "conversation": req.conversation_id, "gates": judge.gates_said(result), **judged}))
 
     stream = events()
-    first = await anext(stream, None)  # wait for the first event so "all models down" becomes a clean 503
-    if first is None:
-        return JSONResponse({"error": "offline"}, status_code=503)
+    first = await anext(stream)  # the turn runs up to its first event here: a failure before it is an HTTP error, not a cut stream
 
     async def body():
         yield first
@@ -424,7 +430,7 @@ async def health(x_agent_secret: str | None = Header(None)):
 
     meta = cache.DATA_DIR / "answers.json"
     info = json.loads(meta.read_text(encoding="utf-8")) if meta.exists() else {}
-    bank = {"status": "on" if cache.bank() is not None else "off", "built_for": info.get("version"), "site_content": cache.VERSION,
+    bank = {"status": "on" if cache.bank() is not None else "off", "stale": cache.bank_stale(), "built_for": info.get("version"), "site_content": cache.VERSION,
             "model": info.get("model"), "intents": len(info.get("intents", [])), "disabled_by_env": env("ANSWER_BANK") == "off"}
     if (loaded := cache.bank()) is not None:  # probe: embed the first intent's own question; it must come back as a hit
         try:
