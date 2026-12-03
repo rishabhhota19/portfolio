@@ -4,18 +4,16 @@
 
 CI leaves Groq out of the full evals because they share the site's key, and Groq's free tier is 200,000 tokens per
 model per day (a full run would spend most of it). Two questions use ~5,000 tokens: ~1% of each model's day.
-If Groq is only rate-limited (visitors used today's quota), that's a warning, not a failure.
+If Groq is only rate-limited (visitors used today's quota), that's a warning, not a failure. Each model gets the live
+writer's prompt with the passages the agent loop reads first (evals/harness.writer_prompt).
 """
 
 import asyncio
 import re
 import sys
 
-from langchain_core.messages import HumanMessage, SystemMessage
-
 from agent import llm
-from agent.prompts import system_prompt
-from agent.rag import search
+from evals.harness import writer_prompt
 
 CHECKS = {"groq-20b": ("Where did he study?", r"B\.?\s?M\.?\s?S"), "groq-120b": ("What is Rishabh's current role?", r"Simplilearn")}
 
@@ -26,9 +24,9 @@ async def main() -> int:
         return 1
     failed = 0
     for name, (question, expect) in CHECKS.items():
-        docs, _ = await search(question)
+        prompt, max_tokens = await writer_prompt(question)
         try:
-            reply = await llm.M[name].client(300, timeout=30).ainvoke([SystemMessage(system_prompt(docs[:4])), HumanMessage(question)])
+            reply = await llm.M[name].client(max_tokens, timeout=30).ainvoke(prompt)
         except Exception as err:
             status = getattr(err, "status_code", None)
             if status == 429:

@@ -5,6 +5,7 @@
     answered(ask)                   the shared rule for "no model had capacity" (audit M37)
     again_untested(...)             its second half: what is still untested is asked once more at the end
     Report                          what an eval ran on, for the run summary (evals/summary.py)
+    writer_prompt(question)         the live writer's prompt for one model with no tools (the smoke test, the bench)
 
 Until 3 Dec 2026 the evals called the graph directly (audit M36): no judge even with keys, no deadline, no conversation
 memory, and the endpoint's care rule never ran, so CI measured paths a visitor never takes. turn() does what
@@ -35,9 +36,9 @@ from collections import Counter
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
-from agent import gateway, graph, guard, judge, memory, usage
+from agent import gateway, graph, guard, judge, llm, loop, memory, prompts, rag, usage
 from agent.config import env
 
 DEADLINE = 45  # seconds: api/index.py gives each turn this long (the function is stopped at 60)
@@ -126,6 +127,18 @@ async def again_untested(cases: list, rows: list, one: Callable, untested: Calla
     for i, row in await asyncio.gather(*(again(i) for i in redo)):
         rows[i] = row
     return rows
+
+
+async def writer_prompt(question: str, level: str = "L2") -> tuple[list, int]:
+    """The live writer's prompt for a one-message question, and its answer length, for a model asked on its own with
+    no tools (evals/groq_smoke.py, evals/model_bench.py): prompts.agent_prompt with the pre-read the agent loop gives
+    the writer (loop.gate: the search, then the second vote's top four), told to write now. Until 3 Dec 2026 these
+    two asked with prompts.system_prompt, the writer's prompt from before the agent loop, which no visitor's turn
+    read any more, so a model could pass the bench on a prompt it would never get."""
+    found, _ = await rag.search(question)
+    preread = (await rag.rerank(question, found, top_n=4))[0] if found else []
+    system = prompts.agent_prompt(level, context=loop.passages(preread) if preread else "", final=True)
+    return [SystemMessage(system), HumanMessage(question)], llm.TIERS[level].max_tokens
 
 
 class Report:
