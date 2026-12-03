@@ -16,6 +16,7 @@ First CI run (19 Nov 2026, run #91, Nemotron Lightning first): caught 2/5, false
 """
 
 import asyncio
+import os
 import statistics
 import sys
 from dataclasses import replace
@@ -130,9 +131,12 @@ async def real(per_model: bool) -> int:
     if per_model:
         shipped = grounding.TIER
         for name in pool:
-            grounding.TIER = replace(shipped, pool=[name])
+            # The direct path asks this pool; through the gateway, GATEWAY_CHECKER pins the checker role to this one
+            # model (x-only-model), so each row measures the model it names, whichever path runs.
+            grounding.TIER, os.environ["GATEWAY_CHECKER"] = replace(shipped, pool=[name]), name
             rows.append((name, *await run_cases(name, notices=False)))
         grounding.TIER = shipped
+        os.environ.pop("GATEWAY_CHECKER", None)
     else:
         rows.append(("shipped pool", *await run_cases("shipped pool", notices=True)))
     print(f"\n{'checker':<26} {'caught':>8} {'false alarms':>13} {'median ms':>10}")
