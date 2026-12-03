@@ -178,10 +178,11 @@ export function envNumber(name: string, fallback: number) {
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
-type Budget = "budget" | "budget-summary"; // chat answers and chat summaries are counted separately
+// Chat answers and chat summaries are counted separately; "budget-net:<network>" is one network's share of answers.
+type Budget = "budget" | "budget-summary" | `budget-net:${string}`;
 const budgetKey = (name: Budget) => `${name}:${new Date().toISOString().slice(0, 10)}`; // per UTC day
 
-/** Counts one LLM call against today's global budget. */
+/** Counts one LLM call against today's budget of that name (the whole site's, unless named). */
 export async function spendDailyBudget(max: number, name: Budget = "budget") {
   return (await store.incr(budgetKey(name), 60 * 60 * 26)) <= max;
 }

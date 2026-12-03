@@ -18,7 +18,7 @@ function top(days: Counts[], prefix: string, n = 8): [string, number][] {
  * (`?models=1`) is ~70, so the dashboard asks for it only while that panel is open.
  */
 export async function GET(req: Request) {
-  if (!validSession((await cookies()).get(COOKIE)?.value)) return json({ ok: false, error: "signed_out" }, 401);
+  if (!(await validSession((await cookies()).get(COOKIE)?.value))) return json({ ok: false, error: "signed_out" }, 401);
   const wantModels = new URL(req.url).searchParams.get("models") === "1";
   const [snap, health] = await Promise.all([snapshot(), wantModels ? agentHealth(req) : null]).catch((err: unknown) => {
     console.error("[admin] data read failed:", err); // Upstash down or over its free cap: the dashboard shows "Reconnecting"

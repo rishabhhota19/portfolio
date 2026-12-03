@@ -25,6 +25,6 @@ async function Gate() {
   if (!adminConfigured()) {
     return <p className="text-muted">The dashboard isn&apos;t set up yet: add ADMIN_PASSWORD and ADMIN_SESSION_SECRET.</p>;
   }
-  const signedIn = validSession((await cookies()).get(COOKIE)?.value);
+  const signedIn = await validSession((await cookies()).get(COOKIE)?.value);
   return signedIn ? <Dashboard /> : <AdminLogin />;
 }

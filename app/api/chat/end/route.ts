@@ -34,7 +34,7 @@ export async function POST(req: Request) {
   const ip = ipHash(req);
   // A valid token proves the conversation went through /api/chat (bot-protected); without one
   // (quick-answer chips only) we log a plain summary and limit it harder.
-  const verified = verifyChatToken(data.conversationId, data.token);
+  const verified = verifyChatToken(data.sessionId ?? data.conversationId, data.conversationId, data.token);
   const limitOk = verified ? await allow(`end:ip:${ip}`, 20, 600) : await allow(`end:anon:${ip}`, 3, 3600);
   if (!limitOk) return json({ ok: false, error: "rate_limited" }, 429);
 

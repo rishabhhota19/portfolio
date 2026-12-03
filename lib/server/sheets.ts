@@ -1,4 +1,5 @@
 import "server-only";
+import { createHmac } from "node:crypto";
 import * as Sentry from "@sentry/nextjs";
 import { store } from "@/lib/server/store";
 
@@ -26,7 +27,6 @@ export type SessionRow = {
   city?: string;
   region?: string;
   country?: string;
-  location?: string;
   timezone?: string;
   network?: string;
   // device
@@ -51,7 +51,8 @@ export type SessionRow = {
   summary?: string;
   followUp?: string;
   chatEndReason?: string;
-  // the lead (only what the visitor typed into "Share your details")
+  // the lead: what the visitor typed into "Share your details" or the booking card; on a chat's end with neither,
+  // what the chat's AI summary picked out if they named themselves in it (the privacy page says so)
   leadShared?: "Yes";
   visitorName?: string;
   email?: string;
@@ -94,16 +95,23 @@ async function send(items: Item[]) {
   return false;
 }
 
-export type Mail = { to?: string; subject: string; body: string; html?: string; replyTo?: string; name?: string };
+/** An email to Rishabh: plain text, from his own Gmail via the Sheet's script. */
+export type Mail = { subject: string; body: string; replyTo?: string };
+/** The fixed note that declines a call request (its words live in Code.gs): to the address the booking was made with. */
+export type DeclineNote = { booking: string; to: string; first: string; when: string };
 
-/** An email sent by the Sheet's script from Rishabh's own Gmail (integrations/google-sheets/Code.gs). No `to` = him. */
-export async function sendMail(mail: Mail) {
-  if (!process.env.GOOGLE_SHEETS_WEBHOOK_URL || !process.env.GOOGLE_SHEETS_SECRET) return false;
+/** Emails go through the Sheet's script (integrations/google-sheets/Code.gs) with their own secret, which is never
+ * sent: the message is signed with it, and carries the time, so the script refuses a copy that was altered or replayed. */
+async function postMail(message: Mail | { decline: DeclineNote }) {
+  const url = process.env.GOOGLE_SHEETS_WEBHOOK_URL;
+  const secret = process.env.GOOGLE_SHEETS_MAIL_SECRET;
+  if (!url || !secret) return false;
+  const mail = JSON.stringify({ at: Date.now(), ...message });
   try {
-    const res = await fetch(process.env.GOOGLE_SHEETS_WEBHOOK_URL, {
+    const res = await fetch(url, {
       method: "POST",
       headers: { "content-type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ secret: process.env.GOOGLE_SHEETS_SECRET, mail }),
+      body: JSON.stringify({ mail, sig: createHmac("sha256", secret).update(mail).digest("hex") }),
       redirect: "follow",
       signal: AbortSignal.timeout(20_000),
     });
@@ -115,6 +123,9 @@ export async function sendMail(mail: Mail) {
   }
   return false;
 }
+
+export const mailOwner = (mail: Mail) => postMail(mail);
+export const sendDeclineNote = (note: DeclineNote) => postMail({ decline: note });
 
 /**
  *Upserts a visit's row. If the Sheet is busy (Apps Script runs one write at a time and at most 30 at once),
@@ -128,7 +139,10 @@ export async function logSession(row: SessionRow, { notify = false } = {}) {
   }
   row = asText(row);
   if (!(await send([{ row, notify }]))) {
-    await store.push(RETRY, JSON.stringify({ row, notify }), 2 * 86_400);
+    // Queued without the raw IP and the phone number, so those never sit in Upstash: the retried row has the hashed
+    // IP, and a lead's phone reached Rishabh in its email unless the Sheet's script was to send that email too.
+    const kept: SessionRow = { ...row, ip: undefined, phone: undefined }; // JSON leaves undefined fields out
+    await store.push(RETRY, JSON.stringify({ row: kept, notify }), 2 * 86_400);
     Sentry.captureMessage("Google Sheets write failed — queued for retry", "warning");
     return false;
   }

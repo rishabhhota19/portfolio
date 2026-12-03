@@ -17,6 +17,7 @@ export type Lead = {
 export type ChatRequest = {
   sessionId: string; // the visit (one browser tab on the site) — token totals add up per visit
   conversationId: string;
+  token?: string; // the chat token the first answer's header carried (CHAT_TOKEN_HEADER); none on the first message
   messages: ChatMessage[];
   page: string;
 };

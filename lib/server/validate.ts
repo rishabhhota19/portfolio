@@ -12,6 +12,7 @@ const totalChars = (list: { content: string }[]) => list.reduce((n, m) => n + m.
 export const chatRequest = z.object({
   sessionId: z.uuid().optional(),
   conversationId: z.uuid(),
+  token: z.string().max(200).optional(), // issued with the conversation's first answer (lib/server/request.ts)
   page: z.string().max(200).default("/"),
   messages: z
     .array(message)

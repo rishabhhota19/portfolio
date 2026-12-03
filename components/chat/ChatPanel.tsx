@@ -12,6 +12,7 @@ import {
   clip,
   newestWithin,
   type ChatMessage,
+  type ChatRequest,
   type EndReason,
   type EndRequest,
   type Lead,
@@ -301,7 +302,14 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         const res = await fetch("/api/chat", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ sessionId: sessionId(), conversationId: currentConversation().id, messages: history, page: currentPage() }),
+          // The token from this conversation's first answer: with it the server counts this as the same chat.
+          body: JSON.stringify({
+            sessionId: sessionId(),
+            conversationId: currentConversation().id,
+            token: token.current ?? undefined,
+            messages: history,
+            page: currentPage(),
+          } satisfies ChatRequest),
           signal: controller.signal,
         });
         const issued = res.headers.get(CHAT_TOKEN_HEADER);

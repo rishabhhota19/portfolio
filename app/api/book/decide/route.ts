@@ -1,8 +1,8 @@
 import * as Sentry from "@sentry/nextjs";
 import { z } from "zod";
-import { approve, decline, istLabel, pending } from "@/lib/server/calendar";
+import { approve, decline, istLabel, pending, RULES } from "@/lib/server/calendar";
 import { ipHash, verifyDecision } from "@/lib/server/request";
-import { sendMail } from "@/lib/server/sheets";
+import { sendDeclineNote } from "@/lib/server/sheets";
 import { allow, store } from "@/lib/server/store";
 import { json } from "@/lib/server/validate";
 
@@ -24,7 +24,10 @@ export async function POST(req: Request) {
   if (!allowed) return json({ ok: false, error: "forbidden", message: "This link isn't valid." }, 403);
 
   const request = await pending(id);
-  if (!request) return json({ ok: false, error: "gone", message: "This request was already decided, or it was removed from your calendar." }, 410);
+  if (!request) {
+    const message = `This request was already decided, lapsed after ${RULES.holdHours} hours without an answer, or was removed from your calendar.`;
+    return json({ ok: false, error: "gone", message }, 410);
+  }
   const when = istLabel(request.start);
   const view = { name: request.name, company: request.company, email: request.email, topic: request.topic, when };
   if (a === "look") return json({ ok: true, request: view });
@@ -36,20 +39,11 @@ export async function POST(req: Request) {
     }
     await decline(id);
     await store.set("book:slots", "", 1); // the slot is open again
-    const first = request.name.split(" ")[0] || "there";
-    const mailed = await sendMail({
-      to: request.email,
-      name: "Rishabh Hota",
-      subject: `Your call request for ${when}`,
-      body: [
-        `Hi ${first},`,
-        ``,
-        `Thanks for asking for a call through my portfolio. I can't make ${when}, I'm afraid.`,
-        `Reply to this email and we'll find another time, or pick a new slot on https://rishabh-hota.vercel.app.`,
-        ``,
-        `Rishabh`,
-      ].join("\n"),
-    });
+    // The note's words are fixed in the Sheet's script (integrations/google-sheets/Code.gs): the site sends only who,
+    // when and which booking, and a first name the script wouldn't take becomes "there".
+    const name = request.name.split(" ")[0] ?? "";
+    const first = /^[^\s@<>/\\:.]{1,40}$/.test(name) ? name : "there";
+    const mailed = await sendDeclineNote({ booking: id, to: request.email, first, when });
     return json({ ok: true, done: "declined", request: view, mailed });
   } catch (err) {
     Sentry.captureException(err);

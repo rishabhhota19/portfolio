@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type View = { name: string; company: string; email: string; topic: string; when: string };
 type State =
@@ -12,15 +12,29 @@ type State =
   | { s: "declined"; request: View; mailed: boolean }
   | { s: "error"; message: string };
 
+/** The link's token: in the fragment (#t=…), which no browser sends to a server, so it never reaches Vercel's logs or
+ * the analytics; links sent before 3 Dec 2026 carry it as ?t=. Read once, then taken off the address bar, so an
+ * error report or a copied address doesn't carry it either. */
+function takeToken() {
+  const url = new URL(window.location.href);
+  const t = new URLSearchParams(url.hash.slice(1)).get("t") ?? url.searchParams.get("t") ?? "";
+  url.hash = "";
+  url.searchParams.delete("t");
+  window.history.replaceState(window.history.state, "", url.pathname + url.search);
+  return t;
+}
+
 export function Decide() {
   const params = useSearchParams();
   const id = params.get("id") ?? "";
-  const t = params.get("t") ?? "";
   const linked = params.get("a") === "decline" ? "decline" : "approve"; // the link he clicked: that button leads
+  const token = useRef<string | null>(null);
   const [state, setState] = useState<State>({ s: "loading" });
 
   const call = async (a: "look" | "approve" | "decline") => {
-    const res = await fetch("/api/book/decide", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, a, t }) });
+    token.current ??= takeToken();
+    const body = JSON.stringify({ id, a, t: token.current });
+    const res = await fetch("/api/book/decide", { method: "POST", headers: { "content-type": "application/json" }, body });
     return (await res.json().catch(() => ({ ok: false }))) as { ok: boolean; request?: View; meet?: string; mailed?: boolean; message?: string };
   };
 
