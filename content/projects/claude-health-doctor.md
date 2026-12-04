@@ -1,18 +1,20 @@
 ---
 title: Claude Personal Health Doctor
-summary: A Claude "Doctor Skill" plus a knowledge-graph second brain built from personal medical records.
+summary: A Doctor Skill for Claude, with my own medical records as its second brain.
 org: Personal
 period: ""
-tags: [Claude Skills, Knowledge graph, Healthcare, Agents]
+tags: [Claude Skills, Obsidian, Healthcare, Agents]
 featured: false
-order: 7
-keywords: [health, doctor, medical, claude, skill, claude skills, graphify, knowledge graph, second brain]
-skills: ["Claude Code", "Claude Science and Claude Skills", "healthcare automation", "retrieval-augmented generation (RAG and Graph RAG)", "Generative AI", "GenAI applications"]
+order: 5
+keywords: [health, doctor, medical, claude, skill, claude skills, obsidian, knowledge graph, second brain]
+skills: ["Claude Code", "Claude Skills", "Claude Science", "Agent Skill Creation", "Healthcare Automation", "Generative AI", "GenAI Applications"]
+posts:
+  - label: "The post about Claude's second brain"
+    url: "https://www.linkedin.com/feed/update/urn:li:activity:7448760610164539392/"
 ---
 
-- Built a Doctor Skill for Claude. It contains:
-  - medical resources and links the agent can visit for any query;
+- Made a Doctor Skill for Claude. It contains:
+  - medical resources, and links for the agent to visit later for any query;
   - guidance on how a doctor should behave and reason;
-  - a strict workflow for investigating evidence against current information.
-- Organized personal medical documents into dated folders, then used Graphify to turn them into a knowledge-graph "second brain" for Claude, with documents processed into nodes and communities.
-- Result: a private, queryable health assistant grounded in his own records.
+  - a strict workflow to investigate any evidence with current information.
+- Kept all my medical documents in folders by date, and used Obsidian to make a second brain for Claude.

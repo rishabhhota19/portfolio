@@ -4,29 +4,47 @@ summary: Full technical skill list grouped by area.
 keywords: [skills, stack, tools, languages, frameworks, tech stack, python, pytorch, langchain, aws]
 ---
 
-## Key skills
-Forward Deployed Engineering, system design, open source, Azure AI Foundry, AWS Bedrock, agent and LLM evaluation, agent and LLM guardrailing and deployment, token optimization, agentic AI and harness engineering, loop engineering, automation engineering, chatbot design, AI and agentic AI orchestration, LLM architecture and fine-tuning, RAG in production, Model Context Protocol (MCP), healthcare automation, research publication, Claude Code, Claude Science and Claude Skills, speech generation, classification, GenAI applications.
+## AI Agents
+Agentic AI and Harness, Harness Engineering, Loop Engineering, Multi-Agent Systems, AI & Agentic AI Orchestration, Model Context Protocol (MCP), FastMCP, Agent Skill Creation, Human-in-the-Loop, LangGraph, Google ADK, CrewAI, AutoGen, Genkit, Google Agentspace.
 
-## AI and ML
-Generative AI, agentic AI and agentic RAG, multi-agent systems, retrieval-augmented generation (RAG and Graph RAG), MCP, chatbots, vector databases (Redis, FAISS and others), machine learning, deep learning, computer vision, CNNs, NLP, transformers, segmentation models, X-ray annotation.
+## Automation
+Automation Engineering, Self-Learning Skill Pipelines, Claude Automation, n8n Workflow Automation, LangGraph Automation, Cross-Team Automation, Healthcare Automation, Make, RPA, Claude Code, Claude Skills, Claude Science, Agentic Coding.
 
-## Languages and frameworks
-Python, scikit-learn, TensorFlow, PyTorch, PyTorch Lightning, LangChain, LangGraph, Google ADK, Google Gemini APIs, OpenAI SDK, CrewAI, Pandas, NumPy, asyncio, FastAPI, Flask, FastMCP, gRPC, Pydantic, PyDICOM.
+## Fine-Tuning
+Weight-Space Programming, LLM Architecture and Fine-tuning, LoRA & QLoRA (PEFT), SFT, Unsloth, Hugging Face Transformers & TRL, 4/8-bit fine-tuning, SLMs (Gemma, Llama, Phi).
 
-## LLM fine-tuning and small models
-Unsloth, LoRA and QLoRA (PEFT), supervised fine-tuning (SFT), Hugging Face Transformers and TRL, 4-bit and 8-bit quantized fine-tuning, fine-tuning small models (Gemma, Llama, Phi).
+## GenAI & RAG
+Generative AI, GenAI Applications, RAG at Production, Retrieval-Augmented Generation (RAG & Graph RAG), Agentic AI and Agentic RAG, LangChain, VectorDB (Redis, FAISS), Hybrid Search, Re-ranking, Chatbots, Chatbot Design, Token Optimization, Google Gemini APIs, OpenAI SDK.
 
-## LLM inference and serving
-vLLM, Ollama, llama.cpp, model quantization (GGUF, AWQ), KV-cache optimization, batching and streaming inference, OpenAI-compatible API serving.
+## Voice AI
+Speech Generation, Voice Cloning, Hindi Text-to-Speech (Qwen3-TTS), Emotion Control.
 
-## Cloud and DevOps
-AWS (S3, Lambda, SageMaker, EC2, Bedrock), Docker, Azure AI.
+## Evaluation
+Agent & LLM Evaluation, Agent & LLM Guardrailing and Deployment, RAGAS.
 
-## Data and analytics
-Data science, predictive modeling, EDA, ETL, DICOM processing, Power BI.
+## LLM Serving
+vLLM, Ollama, llama.cpp, Quantization (GGUF, AWQ), KV-cache optimization, Batching & streaming, OpenAI-compatible serving, On-Device AI.
 
-## Computer science foundations
-Algorithms, data structures, OOP, DBMS, computer networks, system design for AI.
+## ML & Vision
+Machine Learning, Deep Learning, Computer Vision, CNNs, NLP, Transformers, Segmentation Models, Classification, Abnormality Detection, Predictive Modeling, BERT, Random Forest, Logistic Regression, PyTorch, TensorFlow, Keras, Lightning, scikit-learn, TensorCircuit.
+
+## Healthcare AI
+Medical Imaging, Research Publication, X-ray Annotation, Data Annotation, DICOM Processing, PyDICOM, Clinical validation against expert readers, Doctor-validated ground truth, Protected health data.
+
+## Data
+Data Science, EDA, ETL, SQL, MongoDB, DBMS, Power BI, Preprocessing, Feature engineering, Data Cleaning, Data Visualization, Statistical Data Analysis, pandas, NumPy, Matplotlib, Seaborn, spaCy, NLTK.
+
+## Development
+Python, FastAPI, Flask, Django, RESTful APIs, gRPC, Pydantic, asyncio, Streamlit, Next.js, React.js, React Native, Node.js, JavaScript, HTML/CSS, three.js.
+
+## Cloud & MLOps
+AWS Bedrock, AWS (S3, Lambda, SageMaker, EC2), Azure AI Foundry, GCP, Firebase, Cloudflare, Docker, CI/CD, MLOps, Monitoring, Model lifecycle management.
+
+## Engineering
+Forward Deployed Engineering, System Design, System Architecture, Software Design, Scalability, Open Source, Algorithms, Data Structures (DSA), Object-Oriented Programming (OOP), Computer Networks (CN), Operating Systems.
+
+## Product
+Product Development, Product Management, Project Management, Agile.
 
 ## Soft skills
-Team management and leadership, teamwork, problem solving, communication, curiosity.
+Team management and leadership, teamwork, problem-solving, communication, curiosity, critical thinking, stakeholder management, adaptability, creativity.

@@ -1,11 +1,11 @@
 ---
-title: "OA Classification and Reporting using Agentic AI and Deep Neural Networks"
-venue: With OsteosConnect
-status: In progress
+title: "OA Classification & Reporting using Agentic AI & Deep Neural Networks"
+venue: "With OsteosConnect"
+status: Ongoing
 link: ""
-order: 8
+order: 10
 keywords: [osteoarthritis, oa, agentic ai, reporting, deep neural networks, osteosconnect, knee x-ray]
-skills: ["agentic AI and harness engineering", "deep learning", "computer vision", "healthcare automation", "research publication"]
+skills: ["Agentic AI and Harness", "Deep Learning", "Computer Vision", "Healthcare Automation", "Research Publication"]
 ---
 
-- Ongoing research with OsteosConnect. It extends his osteoarthritis X-ray classification work with agentic AI that generates clinical reports.
+- Ongoing research with OsteosConnect. It extends my osteoarthritis X-ray classification work with agentic AI that writes clinical reports.

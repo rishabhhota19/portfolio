@@ -1,12 +1,13 @@
 ---
-title: "Multi-Modal Decision Support for COVID-19 Prediction"
-venue: Inderscience
-status: Under review
+title: "Multi-Modal Based Decision Support System for Real-Time COVID-19 Prediction using IoT and Machine Learning"
+venue: "Springer, chapter for Artificial Intelligence and Smart Healthcare Systems"
+status: Abstract accepted
+date: 2026-11-01
 link: ""
-order: 7
+order: 5
 keywords: [covid, covid-19, multi-modal, multimodal, decision support, prediction, inderscience, iot]
-skills: ["machine learning", "deep learning", "research publication"]
+skills: ["Machine Learning", "Deep Learning", "Research Publication"]
 ---
 
-- A multi-modal decision support approach that combines vitals, symptoms and imaging to predict COVID-19, building on his COVID-19 Decision Support System project.
-- Under review at Inderscience.
+- A chapter for the book *Artificial Intelligence and Smart Healthcare Systems* (Springer). The abstract was accepted in November 2026.
+- Combines IoT and machine learning to predict COVID-19 in real time.

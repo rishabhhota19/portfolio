@@ -1,45 +1,47 @@
 import Link from "next/link";
 import { SectionHead, StatusChip, Tag } from "@/components/site/bits";
 import { AskAgentButton } from "@/components/chat/AskAgentButton";
-import { BookCall, CubeIcon } from "@/components/site/cta";
+import { BookCall, CubeIcon, DocsLink } from "@/components/site/cta";
 import { experience, featuredProjects, projectMeta, publications, site } from "@/lib/content";
 
 // The paper counts come from content/publications, so the recruiter card can't drift from the Research page.
 const count = (...statuses: string[]) => publications.filter((p) => statuses.includes(p.status)).length;
 const inWords = (n: number) => ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"][n] ?? String(n);
 const published = count("Published");
-const inReview = count("Submitted", "Under review");
-const papers = `${inWords(published)} paper${published === 1 ? "" : "s"} published, ${inWords(inReview).toLowerCase()} more submitted or under review.`;
+const presented = count("Presented");
+const onTheWay = publications.length - published - presented;
+const papers = `${inWords(published)} papers published, ${inWords(presented).toLowerCase()} presented and ${inWords(onTheWay).toLowerCase()} more on the way.`;
 
 const paths = [
   {
     kicker: "For recruiters",
     title: "Hiring for an AI role?",
-    body: `Sr. AI Researcher and former founding AI engineer: nearly 4 years in industry and 6 years of AI research, from paper to production. ${papers}`,
+    body: `I'm a Sr. AI Researcher with 3.5+ years in AI research and engineering, in healthcare and ed-tech. ${papers}`,
     from: "recruiters",
     second: { href: site.resume, label: "Download résumé", event: "resume_download" },
   },
   {
     kicker: "For teams and founders",
     title: "Need something built?",
-    body: "Agents, RAG over your documents, small models tuned and served on your own hardware, and research turned into a working prototype.",
+    body: "I build agents, RAG over your documents, small models tuned and served on your own hardware, and research turned into a working prototype.",
     from: "clients",
     second: { href: "/services", label: "See services", event: "services_click" },
   },
 ];
 
 const stats = [
-  { value: "98%", label: "KL grading accuracy, knee X-ray pipeline in production at Fortis Hospital" },
-  { value: "1 day", label: "Launch collateral via multi-agent system, down from 7–10" },
-  { value: "IF 2.3", label: "LCSNet, published in Intelligence-Based Medicine (Elsevier)" },
-  { value: "Nearly 4 yrs", label: "In industry, and 6 years of AI research" },
+  { value: "96%", label: "Accuracy grading knee X-rays, in production at Fortis Hospital" },
+  { value: "1 day", label: "Of launch work with Steve, down from 7–15 days" },
+  { value: String(publications.length), label: `Papers: ${published} published, in Elsevier, IEEE and Springer` },
+  { value: "3.5+ yrs", label: "In AI research and engineering" },
 ];
 
+// What the button says, and the question Dumbledore gets (it speaks about him, the page speaks as him).
 const prompts = [
-  "What's his strongest project?",
-  "Has he built agentic AI in production?",
-  "Tell me about his quantum attention research",
-  "Would he fit a Forward Deployed Engineer role?",
+  { label: "What's the strongest project?", question: "What's his strongest project?" },
+  { label: "Any agentic AI in production?", question: "Has he built agentic AI in production?" },
+  { label: "What is the quantum attention research?", question: "Tell me about his quantum attention research" },
+  { label: "A fit for a Forward Deployed Engineer role?", question: "Would he fit a Forward Deployed Engineer role?" },
 ];
 
 export default function Home() {
@@ -55,13 +57,13 @@ export default function Home() {
           className="reveal mt-6 max-w-5xl font-serif text-[3.1rem] leading-[0.98] [text-wrap:balance] sm:text-[5.2rem] lg:text-[6.4rem]"
           style={{ ["--i" as string]: 1 }}
         >
-          I turn new AI research into <em className="text-accent">systems that ship.</em>
+          I turn new AI research into <em className="text-accent">products that ship.</em>
         </h1>
         <div className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_27rem] lg:items-end lg:gap-16">
           <div className="reveal" style={{ ["--i" as string]: 2 }}>
             <p className="max-w-xl text-lg leading-relaxed text-muted sm:text-xl">
-              Agents and multi-agent orchestration, LLM fine-tuning and serving, medical-imaging models, and research on
-              when quantum-inspired attention actually helps. Nearly 4 years in industry and 6 years of AI research, from OsteosConnect&apos;s founding team to Simplilearn, taking ideas from paper to production.
+              I&apos;m an AI engineer and researcher with 3.5+ years in healthcare and ed-tech. I build multi-agent systems, LLM
+              applications and computer vision models, and turn them into production-ready prototypes and scalable AWS pipelines.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
               <BookCall from="hero" className="btn-lg">
@@ -80,14 +82,14 @@ export default function Home() {
           <div className="reveal" style={{ ["--i" as string]: 3 }}>
             <p className="label mb-3 flex items-center gap-2.5">
               <span className="pulse-dot inline-block size-2 rounded-full bg-accent" aria-hidden />
-              Or ask my live AI agent
+              Or ask my AI concierge
             </p>
             <AskAgentButton
-              aria-label="Ask Dumbledore, my AI agent"
+              aria-label="Ask Dumbledore, my AI concierge"
               className="group flex w-full items-center gap-3 rounded-full border border-accent/45 bg-surface/70 py-2 pl-6 pr-2 text-left shadow-[var(--lift)] transition-colors duration-500 hover:border-accent"
             >
               <span className="flex-1 truncate text-muted transition-colors duration-500 group-hover:text-ink">
-                Ask Dumbledore about Rishabh…
+                Ask Dumbledore about my work…
               </span>
               <span className="grid size-11 shrink-0 place-items-center rounded-full bg-accent text-accent-ink transition-transform duration-500 group-hover:translate-x-0.5" aria-hidden>
                 →
@@ -95,12 +97,12 @@ export default function Home() {
             </AskAgentButton>
             <ul className="mt-3 flex flex-wrap gap-2">
               {prompts.slice(0, 3).map((q) => (
-                <li key={q}>
+                <li key={q.label}>
                   <AskAgentButton
-                    question={q}
+                    question={q.question}
                     className="rounded-full border border-rule px-3.5 py-2 text-left text-sm text-muted transition-colors duration-500 hover:border-accent hover:text-accent"
                   >
-                    {q}
+                    {q.label}
                   </AskAgentButton>
                 </li>
               ))}
@@ -182,7 +184,7 @@ export default function Home() {
         <ol className="grid gap-4 lg:grid-cols-2">
           {featuredProjects.map((p, i) => (
             <li key={p.slug} className={i === 0 ? "lg:col-span-2" : ""}>
-              <Link href={`/projects/${p.slug}`} className="panel group flex h-full flex-col p-7 sm:p-9">
+              <div className="panel panel-hover group relative flex h-full flex-col p-7 sm:p-9">
                 <div className="flex items-center justify-between gap-4">
                   <span className="label !text-accent">{String(i + 1).padStart(2, "0")}</span>
                   <span className="label text-right">{projectMeta(p)}</span>
@@ -192,7 +194,9 @@ export default function Home() {
                     i === 0 ? "max-w-3xl text-4xl sm:text-6xl" : "text-3xl sm:text-[2.6rem]"
                   }`}
                 >
-                  {p.title}
+                  <Link href={`/projects/${p.slug}`} className="after:absolute after:inset-0 after:rounded-[1.5rem]">
+                    {p.title}
+                  </Link>
                 </h3>
                 <p className={`mt-4 text-muted ${i === 0 ? "max-w-2xl text-lg sm:text-xl" : "max-w-xl text-base sm:text-lg"}`}>{p.summary}</p>
                 <div className="mt-auto flex flex-wrap items-center gap-2 pt-8">
@@ -203,7 +207,8 @@ export default function Home() {
                     →
                   </span>
                 </div>
-              </Link>
+                <DocsLink href={p.docs} project={p.title} className="relative z-10 mt-5 w-fit" />
+              </div>
             </li>
           ))}
         </ol>
@@ -257,23 +262,23 @@ export default function Home() {
             style={{ background: "radial-gradient(closest-side, color-mix(in oklab, var(--band-accent) 22%, transparent), transparent)" }}
             aria-hidden
           />
-          <p className="label relative !text-band-accent">04 · Dumbledore, the agent</p>
+          <p className="label relative !text-band-accent">04 · Dumbledore, my concierge</p>
           <h2 className="relative mt-5 max-w-3xl font-serif text-5xl leading-[1.02] sm:text-7xl">
             Skip the scroll. <em className="text-band-accent">Just ask.</em>
           </h2>
           <p className="relative mt-6 max-w-xl text-lg leading-relaxed text-band-ink/70">
-            Dumbledore, my AI agent, answers from my real projects, papers and experience using retrieval over this
+            Dumbledore, my AI concierge, answers from my real projects, papers and experience using retrieval over this
             site&apos;s content, takes you to any page you ask for, and politely declines anything off-topic.
-            It remembers which pages it read, never your words, and forgets even that when you end the chat.
+            He remembers which pages he read, never your words, and forgets even that when you end the chat.
           </p>
           <ul className="relative mt-10 flex flex-wrap gap-2.5">
             {prompts.map((q) => (
-              <li key={q}>
+              <li key={q.label}>
                 <AskAgentButton
-                  question={q}
+                  question={q.question}
                   className="group flex items-center gap-3 rounded-full border border-band-ink/20 px-5 py-3 text-left transition-colors duration-500 hover:border-band-accent hover:text-band-accent"
                 >
-                  {q}
+                  {q.label}
                   <span className="text-band-accent transition-transform duration-500 group-hover:translate-x-0.5" aria-hidden>
                     →
                   </span>

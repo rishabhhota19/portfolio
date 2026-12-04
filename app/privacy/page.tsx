@@ -21,7 +21,7 @@ export default function PrivacyPage() {
       <div className="prose-journal mx-auto max-w-3xl px-5 sm:px-8">
         <h2>Every visit</h2>
         <p>
-          To understand who reads this portfolio, each visit is logged once in Rishabh&apos;s private Google Sheet: the
+          To understand who reads this portfolio, each visit is logged once in my private Google Sheet: the
           pages you open and for how long, which links you click (résumé, LinkedIn, GitHub, email), where you came from
           (for example LinkedIn or Google — the site only, never the full link), your approximate location (city,
           region and country, from your IP address), the network you are on (your company or internet provider, looked
@@ -30,7 +30,7 @@ export default function PrivacyPage() {
         </p>
         <p>
           Your IP address is deleted from the sheet after 90 days; a one-way hash of it is kept to recognise repeat
-          visits and stop abuse. The rest of a row stays until Rishabh deletes it or you ask him to (below). No cookies
+          visits and stop abuse. The rest of a row stays until I delete it or you ask me to (below). No cookies
           are used for this — the visit is tied to your browser tab and forgotten when you close it.
         </p>
 
@@ -40,7 +40,7 @@ export default function PrivacyPage() {
           can follow it. To answer, the agent turns your question into numbers on its own server (Cloudflare Workers AI
           is the backup) to find the relevant parts of this site, a small Cloudflare model may read the message to tell
           what kind of question it is, and one free AI model writes the answer — on Groq, NVIDIA&apos;s API catalog,
-          Google Gemini, Cloudflare Workers AI, OpenRouter or SambaNova, chosen by a small service of Rishabh&apos;s on
+          Google Gemini, Cloudflare Workers AI, OpenRouter or SambaNova, chosen by a small service of mine on
           Cloudflare. Another of these models may check the answer against the site&apos;s pages. This site doesn&apos;t
           store your messages; what each provider keeps is governed by its own terms.
         </p>
@@ -56,32 +56,32 @@ export default function PrivacyPage() {
         <p>
           When the chat ends, the conversation goes once more to one of those models, which writes a short summary of
           what you asked. Only that summary is kept, with how many tokens the chat used: in the visit&apos;s row, on
-          Rishabh&apos;s dashboard, and for a day in Upstash Redis (so several chats in one visit share a row). If you
+          my dashboard, and for a day in Upstash Redis (so several chats in one visit share a row). If you
           mention your name, email, company or role in the chat, the summary picks them out and they go into the
-          row&apos;s contact columns, so Rishabh can reply. When no summary is written (you only switched tabs, or the
+          row&apos;s contact columns, so I can reply. When no summary is written (you only switched tabs, or the
           day&apos;s summaries are used up), the row says how many messages you sent, never what they said.
         </p>
 
         <h2>If you share your details</h2>
         <p>
           The name, email, company, role, phone number (optional) and note you type into “Share your details” go into
-          the same row and onto Rishabh&apos;s dashboard, and he gets an email so he can reply (sent by Resend, or by his
+          the same row and onto my dashboard, and I get an email so I can reply (sent by Resend, or by my
           own Gmail through the Sheet). Your details are not sent to the AI models: the chat summary is only told that
           you filled in the form. Nothing else about you is ever looked up.
         </p>
 
         <h2>If you book a call</h2>
         <p>
-          Your name, email, company and topic — and, if you booked from inside a chat, the AI summary of that chat — go
-          to Rishabh: as a “pending” hold on his Google Calendar that only he can see, in an email to him from his own
-          Gmail, in the visit&apos;s row and on his dashboard. If he approves, Google Calendar sends you the invite with a
-          Meet link; the invite shows your topic, not the summary. If he declines, you get a short note from his Gmail.
-          A request he hasn&apos;t answered in two days lapses, and its hold is deleted.
+          Your name, email, company and topic — and, if you booked from inside a chat, the AI summary of that chat — come
+          to me: as a “pending” hold on my Google Calendar that only I can see, in an email to me from my own
+          Gmail, in the visit&apos;s row and on my dashboard. If I approve, Google Calendar sends you the invite with a
+          Meet link; the invite shows your topic, not the summary. If I decline, you get a short note from my Gmail.
+          A request I haven&apos;t answered in two days lapses, and its hold is deleted.
         </p>
 
         <h2>Analytics and errors</h2>
         <p>
-          Rishabh&apos;s private dashboard on this site (signed in, not public) keeps the visit details, chat summaries
+          My private dashboard on this site (signed in, not public) keeps the visit details, chat summaries
           and shared details on Cloudflare: daily counts for 40 days, the activity feed until newer events replace it,
           and shared details for up to 90 days. While a tab is open the site sends a small &ldquo;still here&rdquo;
           signal every 30 seconds to that Cloudflare service so the dashboard can show who is on the site right now;
@@ -94,7 +94,7 @@ export default function PrivacyPage() {
           Upstash Redis keeps the short-lived parts: rate limits, token counts, the chat memory and summaries above,
           the hashed IP for spotting repeat visits (90 days), and any Sheet write that failed, each for up to two days
           until it is sent again. A failed write is kept without your IP address, and without your phone number, which
-          already reached Rishabh in the email about your details; only when that email could not be sent, so the
+          already reached me in the email about your details; only when that email could not be sent, so the
           Sheet&apos;s row has to carry it instead, does the kept write include the phone number.
         </p>
 

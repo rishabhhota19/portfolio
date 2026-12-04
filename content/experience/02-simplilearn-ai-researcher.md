@@ -6,11 +6,14 @@ start: Mar 2025
 end: Mar 2026
 order: 2
 keywords: [simplilearn, ai researcher, mcp, prototypes, learning hub, genai applications]
-skills: ["Model Context Protocol (MCP)", "Generative AI", "GenAI applications", "Google Gemini APIs", "research publication", "chatbot design"]
+skills: ["Model Context Protocol (MCP)", "Generative AI", "GenAI Applications", "Google Gemini APIs", "Research Publication", "Chatbot Design"]
 ---
 
-- Tracked and dissected emerging AI breakthroughs (MCP, agentic AI, LLMs, Gemini) and turned them into hands-on prototypes.
-- Built, validated and documented research demos; curated a code-backed learning hub.
-- Designed bite-sized, code-driven learning modules and influenced the roadmap for next-generation AI features.
-- Built scalable GenAI applications around the research.
-- Projects in this role include the Collaterals Agent (Best Team Award), TurboTrade (Zerodha MCP copilot), a scalable sales-training chatbot, and Gemma 3n on-device research.
+I worked with professors from partner universities to research what each course should teach: the key topics, the flow, the code and the demos. I also built the capstones and internal tools, including a sales trainer bot that teaches any new product within minutes.
+
+- Researched courses with partner universities' professors. Many courses on Simplilearn's website today grew out of that research.
+- Created capstones, projects and demos, plus scalable GenAI applications.
+- Built a **sales trainer bot** that teaches any new product within minutes.
+- Turned AI breakthroughs (MCP, agentic AI, LLMs) into hands-on prototypes.
+- Built a code-backed learning hub and modules that influenced the roadmap.
+- Won the **Best Team Award** with the Collaterals Agent, and built TurboTrade.

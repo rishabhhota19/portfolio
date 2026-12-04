@@ -46,7 +46,7 @@ export function LeadForm({ onSubmit, onCancel }: Props) {
       <p id="lead-title" className="font-serif text-xl leading-tight">
         Share your details
       </p>
-      <p className="text-xs text-muted">Rishabh gets an email with your note and a short summary of this chat.</p>
+      <p className="text-xs text-muted">Mr. Hota gets an email with your note and a short summary of this chat.</p>
       <div className="grid grid-cols-2 gap-3">
         {/* Focus lands here when the form opens: the button that opened it is gone. */}
         <Field label="Your name" name="name" required maxLength={80} autoComplete="name" autoFocus />
@@ -90,7 +90,7 @@ export function LeadForm({ onSubmit, onCancel }: Props) {
           disabled={state === "sending"}
           className="rounded-full bg-accent px-4 py-2 text-sm text-accent-ink disabled:opacity-60"
         >
-          {state === "sending" ? "Sending…" : "Send to Rishabh"}
+          {state === "sending" ? "Sending…" : "Send to Mr. Hota"}
         </button>
       </div>
     </form>

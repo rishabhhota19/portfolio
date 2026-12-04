@@ -1,7 +1,7 @@
 [
   {
     "q": "What does Rishabh do right now?",
-    "a": "He's a **Sr. AI Researcher at Simplilearn** in Bengaluru (since Mar 2026). He researches new AI tech hands-on and turns it into agentic automation for complex business workflows. Before that he was an AI Researcher at Simplilearn, and a founding AI engineer at OsteosConnect, where he led an osteoarthritis X-ray pipeline from the MVP to production: Kellgren–Lawrence grading at 98% accuracy and AUC, tested in a randomised controlled trial at SRM Medical College, Trichy, and deployed in production at Fortis Hospital.",
+    "a": "He's a **Sr. AI Researcher at Simplilearn** in Bengaluru (since Mar 2026). He built **[Steve](/projects/product-launch-system)**, the AI Product Launch System, and automates complex workflows end to end. Before that he was an AI Researcher at Simplilearn, and an AI Engineer on OsteosConnect's founding team, where he took an osteoarthritis X-ray pipeline to production at Fortis Hospital with 96% accuracy.",
     "show": {
       "path": "/experience#01-simplilearn-sr-ai-researcher",
       "label": "Sr. AI Researcher"
@@ -9,15 +9,15 @@
   },
   {
     "q": "What's his strongest project?",
-    "a": "Two stand out:\n- **[Product Launch System](/projects/product-launch-system):** AI automation with a human in the loop, one unified system that connects three teams (product, content review and design) from programme sheet to editable Illustrator artwork; **88 tested versions in eleven weeks**, in use as an internal tool.\n- **Osteoarthritis X-ray grading (OsteosConnect, as a founding AI engineer):** **98% accuracy and AUC** on Kellgren–Lawrence grading, report to the doctor in under 2 minutes; tested in a randomised controlled trial at SRM Medical College, Trichy, and in production at Fortis Hospital.",
+    "a": "Two stand out:\n- **[Steve](/projects/product-launch-system), the Product Launch System:** a self-learning agentic system that automates three teams (product management, content and design), cuts launch work from **7–15 days to 1 day** and delivers ready Illustrator files.\n- **[Osteoarthritis X-ray grading](/projects/oa-classification) (OsteosConnect):** **96% accuracy**, with a report to the doctor in under 2 minutes; tested in a randomized controlled trial at SRM Medical College, Trichy, and in production at Fortis Hospital.",
     "show": {
       "path": "/projects/product-launch-system",
-      "label": "Product Launch System"
+      "label": "Steve"
     }
   },
   {
     "q": "Tell me about his research",
-    "a": "- **LCSNet** (published, Elsevier *Intelligence-Based Medicine*, Oct 2025): a lightweight network that segments dental caries from smartphone photos (F1 71.7%, IoU 56.8%).\n- **Quantum attention:** QFPViT, a quantum self-attention operator for Vision Transformers (under review at *Quantum*), and a matched-budget study of quantum-inspired attention (under review at Springer QMI).\n- **Also published:** a Springer chapter on depression identification (DIDSS), and COVIS-Health, a deep-learning and explainable-AI decision support system for identifying COVID-19 (IEEE ICAIHC 2025). Further COVID-19 work is submitted to Inderscience.",
+    "a": "He has 10 papers: 3 published, 1 presented and 6 more on the way.\n- **LCSNet** (Elsevier *Intelligence-Based Medicine*, Oct 2025): a lightweight network that segments dental caries from smartphone photos (F1 71.7%, IoU 56.8%).\n- **Quantum attention:** QFPViT, a quantum self-attention operator for Vision Transformers (in revision for *EPJ Quantum Technology*), and a matched-budget study of quantum-inspired feature maps (submitted to Springer Nature).\n- **Also published:** a Springer chapter on depression identification (DIDSS), and COVIS-Health, an explainable-AI system for identifying COVID-19 (IEEE).",
     "show": {
       "path": "/publications#lcsnet",
       "label": "LCSNet"
@@ -25,15 +25,15 @@
   },
   {
     "q": "Has he built agentic AI in production?",
-    "a": "Yes. His **[Product Launch System](/projects/product-launch-system)** runs programme launches end to end as an internal tool: director, drafter, learner and builder agents, a person approving every step that needs judgement, and three teams on one set of files. He also built **TurboTrade**, a LangChain + Groq copilot over Zerodha's Kite **MCP** server with OAuth scopes and reversible, logged actions. Agentic orchestration is a core part of his current role.",
+    "a": "Yes. **[Steve](/projects/product-launch-system)**, his Product Launch System, automates the launch work of three teams as an internal tool at Simplilearn, with a person approving every step. It learns from every edit, and wrote, tested and shipped 24 of its own 150 versions. He also built **[TurboTrade](/projects/turbotrade)**, a LangChain and Groq trading copilot over Zerodha's Kite **MCP** server. Agentic orchestration is a core part of his current role.",
     "show": {
       "path": "/projects/product-launch-system",
-      "label": "Product Launch System"
+      "label": "Steve"
     }
   },
   {
     "q": "What's his tech stack?",
-    "a": "**Agents and LLMs:** LangChain, LangGraph, Google ADK, CrewAI, MCP/FastMCP, RAG and Graph RAG.\n**Fine-tuning and serving:** Unsloth, LoRA/QLoRA, TRL, vLLM, Ollama, llama.cpp, GGUF/AWQ.\n**ML:** PyTorch, TensorFlow, computer vision, medical imaging.\n**Cloud:** AWS (S3, Lambda, SageMaker, EC2, Bedrock), Azure AI Foundry, Docker.\n**Backend:** Python, FastAPI.",
+    "a": "**Agents and LLMs:** LangChain, LangGraph, Google ADK, CrewAI, MCP/FastMCP, RAG and Graph RAG.\n**Fine-tuning and serving:** weight-space programming, Unsloth, LoRA/QLoRA, vLLM, Ollama, llama.cpp.\n**ML:** PyTorch, TensorFlow, computer vision, medical imaging, voice AI.\n**Cloud:** AWS (S3, Lambda, SageMaker, EC2, Bedrock), Azure AI Foundry, Docker.\n**Apps:** Python, FastAPI, Next.js, React Native.",
     "show": {
       "path": "/experience#skills",
       "label": "Skills"

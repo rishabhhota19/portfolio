@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Osteoarthritis grading: system design · Rishabh Hota</title><meta name="description" content="From a knee X-ray to a doctor's report in under two minutes, and how each step checks the one before it."><link rel="icon" href="/icon.svg">
+<script>try{var t=localStorage.getItem('theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){}</script>
+<style>
+:root{--paper:#f6f2ea;--surface:#fffdf8;--ink:#17150f;--muted:#5f594d;--rule:rgba(23,21,15,.13);--accent:#8a672c;color-scheme:light}
+:root[data-theme=dark]{--paper:#0c0c0e;--surface:#151518;--ink:#f3efe6;--muted:#a8a295;--rule:rgba(243,239,230,.11);--accent:#cdae72;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 "Comic Sans MS","Comic Sans","Comic Neue","Chalkboard SE",cursive;padding:32px 20px 80px}
+main{max-width:1080px;margin:auto}
+a{color:var(--accent);text-underline-offset:3px}
+a:focus-visible,audio:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:8px}
+h1{font-size:clamp(32px,6vw,56px);line-height:1.08;margin:28px 0 14px;text-wrap:balance}
+h2{font-size:clamp(25px,4vw,34px);line-height:1.15;margin:60px 0 12px}h3{font-size:21px;margin:36px 0 8px}
+p,ul,ol{max-width:72ch}.intro{font-size:20px;color:var(--muted);margin:0 0 40px}.small,.clips span{color:var(--muted);font-size:14px}
+li{margin:8px 0}code{font:.88em ui-monospace,Consolas,monospace;color:var(--accent);overflow-wrap:anywhere}
+pre,.scroll{overflow-x:auto;border:1px solid var(--rule);border-radius:20px;background:var(--surface)}
+pre{padding:20px}pre code{color:inherit;font-size:13px;line-height:1.6;overflow-wrap:normal}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:15px;line-height:1.5}
+th,td{text-align:left;vertical-align:top;padding:12px 18px;border-top:1px solid var(--rule)}thead th{border:0;color:var(--accent)}
+.deck{display:grid;gap:20px}.deck a{display:block}.deck img{display:block;width:100%;height:auto;border-radius:16px;border:1px solid var(--rule)}
+.clips,.flow{list-style:none;padding:0;max-width:none;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.clips li,.flow li{margin:0;border:1px solid var(--rule);border-radius:20px;background:var(--surface);padding:18px}
+.clips p{display:flex;justify-content:space-between;gap:12px;margin:0 0 10px}audio{width:100%;display:block}
+.flow{counter-reset:s}.flow li{counter-increment:s}.flow b{display:block;font-size:20px}.flow b::before{content:counter(s) ". ";color:var(--accent)}.flow span{color:var(--muted)}
+figure{margin:40px 0 0}figure img{display:block;max-width:min(100%,420px);height:auto;border-radius:20px}figcaption{margin-top:10px}
+footer{margin-top:64px;border-top:1px solid var(--rule);padding-top:24px}</style></head><body><main>
+<a href="/projects/oa-classification">← Back to the project</a><h1>Osteoarthritis grading: system design</h1><p class="intro">From a knee X-ray to a doctor's report in under two minutes, and how each step checks the one before it.</p>
+<h2>The path of an X-ray</h2><ol class="flow"><li><b>Capture</b><span>A knee X-ray is captured in a React or Android app and uploaded, encrypted.</span></li><li><b>Grade</b><span>A classification model grades it on the Kellgren–Lawrence scale.</span></li><li><b>Find</b><span>Segmentation models locate osteophytes, subchondral sclerosis and the joint gap.</span></li><li><b>Double-check</b><span>The findings are matched against the grade.</span></li><li><b>Measure</b><span>The length and area of each finding are calculated.</span></li><li><b>Report</b><span>The report is written and reaches the doctor.</span></li></ol><figure><img src="oa-classification/xray.jpg" alt="X-ray of a left knee with osteoarthritis" loading="lazy"><figcaption class="small">A knee with osteoarthritis. X-ray: &quot;Osteoarthritis left knee&quot; by James Heilman, MD, Wikimedia Commons, CC BY-SA 3.0</figcaption></figure><h2>Why two kinds of model</h2>
+<p>A grade on its own asks a doctor to trust a number. So the grade and the evidence come from <strong>separate models</strong>, and they
+have to agree: a grade the findings don&#39;t support is caught before it reaches a doctor.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>What it answers</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Classification</td>
+<td>How severe is it, on the Kellgren–Lawrence scale?</td>
+</tr>
+<tr>
+<td>Segmentation</td>
+<td>Where are the osteophytes, the sclerosis and the narrowed joint space, and how large are they?</td>
+</tr>
+</tbody></table></div>
+<p>Every model was custom-built in TensorFlow, with patent filings and FDA approval in mind.</p>
+<h2>In production</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>What runs there</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>React and Android</td>
+<td>Capture the X-ray; the radiologist types only the patient&#39;s mobile number</td>
+</tr>
+<tr>
+<td>API Gateway</td>
+<td>Receives the request</td>
+</tr>
+<tr>
+<td>AWS Lambda</td>
+<td>Serves the result</td>
+</tr>
+<tr>
+<td>SageMaker and EC2 (H100)</td>
+<td>Run the models that grade, segment and measure each X-ray</td>
+</tr>
+</tbody></table></div>
+<p>I set up a feedback loop that retrains the models on ground truth that doctors have validated.</p>
+<h2>What was measured</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Result</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>96%</strong> accuracy</td>
+<td>Kellgren–Lawrence grading</td>
+</tr>
+<tr>
+<td><strong>Over 90%</strong> concordance with radiologists</td>
+<td>SRM Trichy trials; it surpassed the competitor RBKnee</td>
+</tr>
+<tr>
+<td><strong>Under two minutes</strong></td>
+<td>From upload to the doctor&#39;s report</td>
+</tr>
+</tbody></table></div>
+<p>It was tested at SRM Medical College, Trichy, in a randomized controlled trial of osteoarthritis patients supervised by
+Dr. Mahesh Magadum, then deployed at Fortis Hospital, Nagarbhavi, Bengaluru, and used across three clinics.</p>
+
+<footer><a href="/projects/oa-classification">← Back to the project</a></footer>
+</main></body></html>

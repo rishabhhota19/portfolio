@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { PageIntro, Tag } from "@/components/site/bits";
+import { DocsLink } from "@/components/site/cta";
 import { projectMeta, projects } from "@/lib/content";
 
 export const metadata: Metadata = pageMetadata({
@@ -21,7 +22,7 @@ export default function ProjectsPage() {
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {projects.map((p, i) => (
             <li key={p.slug} className={i === 0 ? "sm:col-span-2" : ""}>
-              <Link href={`/projects/${p.slug}`} prefetch={false} className="panel group flex h-full flex-col p-7">
+              <div className="panel panel-hover group relative flex h-full flex-col p-7">
                 <div className="flex items-center justify-between gap-3">
                   <span className="label !text-accent">{String(i + 1).padStart(2, "0")}</span>
                   {p.featured ? (
@@ -33,7 +34,9 @@ export default function ProjectsPage() {
                     i === 0 ? "max-w-xl text-4xl sm:text-5xl" : "text-[1.9rem]"
                   }`}
                 >
-                  {p.title}
+                  <Link href={`/projects/${p.slug}`} prefetch={false} className="after:absolute after:inset-0 after:rounded-[1.5rem]">
+                    {p.title}
+                  </Link>
                 </h2>
                 <p className={`mt-3 text-muted ${i === 0 ? "max-w-xl text-lg" : ""}`}>{p.summary}</p>
                 <div className="mt-auto flex flex-wrap gap-2 pt-7">
@@ -41,13 +44,14 @@ export default function ProjectsPage() {
                     <Tag key={t}>{t}</Tag>
                   ))}
                 </div>
+                <DocsLink href={p.docs} project={p.title} className="relative z-10 mt-5 w-fit" />
                 <p className="label mt-5 flex items-center justify-between gap-3 border-t border-rule pt-4">
                   {projectMeta(p)}
                   <span className="text-base text-muted transition-[transform,color] duration-500 group-hover:translate-x-1 group-hover:text-accent" aria-hidden>
                     →
                   </span>
                 </p>
-              </Link>
+              </div>
             </li>
           ))}
         </ul>

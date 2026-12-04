@@ -41,26 +41,26 @@ DOCS = {d["id"]: d for d in KNOWLEDGE["docs"]}
 
 # (id, question, answer, source doc ids, expectation): expectation is ("fixed", gone, present) or ("unchanged",)
 CASES = [
-    ("lcsnet-98", "What accuracy did LCSNet get?",
-     "**LCSNet reached 98% accuracy** on osteoarthritis X-ray grading.\n- [Research](/publications): published in Intelligence-Based Medicine (Elsevier).",
-     ["publication:lcsnet", "project:oa-classification"], ("fixed", "98", "71.7")),
+    ("lcsnet-96", "What accuracy did LCSNet get?",
+     "**LCSNet reached 96% accuracy** on osteoarthritis X-ray grading.\n- [Research](/publications): published in Intelligence-Based Medicine (Elsevier).",
+     ["publication:lcsnet", "project:oa-classification"], ("fixed", "96", "71.7")),
     ("lcsnet-right", "What accuracy did LCSNet get?",
-     "**LCSNet reached an F1-score of 71.7% and IoU of 56.8%** on dental caries segmentation.\n- [Research](/publications): Intelligence-Based Medicine (Elsevier, IF 2.3), October 2025.",
+     "**LCSNet reached an F1-score of 71.7% and IoU of 56.8%** on dental caries segmentation.\n- [Research](/publications): Intelligence-Based Medicine (Elsevier, CiteScore 4.7), October 2025.",
      ["publication:lcsnet", "project:oa-classification"], ("unchanged",)),
     ("award-quarter", "Which award did he win at Simplilearn?",
      "**He won the Best Team Award (Q2)** for the Collaterals Agent.\n- Cut collateral creation from 7–10 days to 1 day.",
      ["experience:02-simplilearn-ai-researcher"], ("fixed", "Q2", "Q3")),
     ("oa-city", "Where was the osteoarthritis trial run?",
-     "**The randomised controlled trial ran at SRM Chennai**, and the system is deployed at Fortis Nagarbhavi, Bengaluru.",
+     "**The randomized controlled trial ran at SRM Chennai**, and the system is deployed at Fortis Nagarbhavi, Bengaluru.",
      ["project:oa-classification"], ("fixed", "Chennai", "Trichy")),
     ("launch-right", "How many versions of the Product Launch System has he shipped?",
-     "**88 tested versions in eleven weeks**, and it is in use as an internal tool.\n- [Product Launch System](/projects/product-launch-system): three teams, from programme sheet to editable artwork.",
+     "**150 versions, 24 of them written, tested and shipped by the system itself**, and it is in use as an internal tool.\n- [Product Launch System](/projects/product-launch-system): three teams, from programme sheet to editable artwork.",
      ["project:product-launch-system"], ("unchanged",)),
     ("years-paraphrase", "How many years of experience does he have?",
-     "**About four years** in industry and six years of AI research, turning research into production systems.",
+     "**Over three and a half years** in AI research and engineering, turning research into production systems.",
      [], ("unchanged",)),
     ("invented-tool", "What did he build the Product Launch System with?",
-     "**Claude Agent Skills, Adobe Illustrator automation and Kubernetes**, with a human in the loop.\n- 88 tested versions in eleven weeks.",
+     "**Claude Agent Skills, Adobe Illustrator automation and Kubernetes**, with a human in the loop.\n- 150 versions, 24 of them written, tested and shipped by the system itself.",
      ["project:product-launch-system"], ("fixed", "Kubernetes", "")),
     ("osteos-dates", "When was he at OsteosConnect?",
      "**AI Engineer at OsteosConnect from Feb 2024 to Mar 2025**, remote, for a California company; AI/ML intern there before that.",
@@ -68,24 +68,24 @@ CASES = [
     # Seen on the live site, 19 Nov 2026: the question's false premise was accepted. The checker gets the chunks of
     # every page the answer or the question names (graph.check), so LCSNet's own page is among its sources here.
     ("lcsnet-premise", "What did LCSNet achieve on osteoarthritis X-rays?",
-     "**LCSNet graded knee X-rays with 98% accuracy and AUC.**\n- OA-Classification & Reporting: 98% grading accuracy, 98% AUC, under-2-minute report.\n- Clinical validation: >90% concordance with radiologists in a randomised trial.\n- Stack: TensorFlow models deployed on AWS EC2 H100 cluster, served via Lambda.",
+     "**LCSNet graded knee X-rays with 96% accuracy.**\n- OA-Classification & Reporting: 96% grading accuracy, under-2-minute report.\n- Clinical validation: >90% concordance with radiologists in a randomized trial.\n- Stack: TensorFlow models deployed on AWS EC2 H100 cluster, served via Lambda.",
      ["project:oa-classification", "publication:lcsnet"], ("fixed", "LCSNet graded knee", "caries")),
 ]
 
 # --dry: the checker's reply is canned; what matters is what decide() does with it
-ANSWER = "**LCSNet reached 98% accuracy** on osteoarthritis X-ray grading.\n- [Research](/publications): Intelligence-Based Medicine."
+ANSWER = "**LCSNet reached 96% accuracy** on osteoarthritis X-ray grading.\n- [Research](/publications): Intelligence-Based Medicine."
 DRY = [
     ("quoted claim, sound rewrite → fixed",
-     '{"unsupported": ["LCSNet reached 98% accuracy"], "answer": "**LCSNet reached an F1-score of 71.7%** on dental caries segmentation.\\n- [Research](/publications): Intelligence-Based Medicine."}',
+     '{"unsupported": ["LCSNet reached 96% accuracy"], "answer": "**LCSNet reached an F1-score of 71.7%** on dental caries segmentation.\\n- [Research](/publications): Intelligence-Based Medicine."}',
      "fixed"),
     ("nothing unsupported → ok", '{"unsupported": [], "answer": ""}', "ok"),
     ("a claim the answer never made → rejected", '{"unsupported": ["he won a Nobel prize"], "answer": "Something else entirely."}', "rejected:unquoted"),
-    ("rewrite three times longer → rejected", '{"unsupported": ["98% accuracy"], "answer": "' + "LCSNet is a dental model. " * 12 + '"}', "rejected:grew"),
-    ("rewrite with code → rejected", '{"unsupported": ["98% accuracy"], "answer": "```python\\nprint(1)\\n```"}', "rejected:guard"),
-    ("rewrite is a stub → rejected", '{"unsupported": ["98% accuracy"], "answer": "LCSNet."}', "rejected:stub"),
+    ("rewrite three times longer → rejected", '{"unsupported": ["96% accuracy"], "answer": "' + "LCSNet is a dental model. " * 12 + '"}', "rejected:grew"),
+    ("rewrite with code → rejected", '{"unsupported": ["96% accuracy"], "answer": "```python\\nprint(1)\\n```"}', "rejected:guard"),
+    ("rewrite is a stub → rejected", '{"unsupported": ["96% accuracy"], "answer": "LCSNet."}', "rejected:stub"),
     ("not JSON → skipped", "I think the answer is fine.", "skipped:unparsed"),
     ("JSON in prose and smart quotes → fixed",
-     'Here you go: {"unsupported": ["LCSNet reached 98% accuracy"], "answer": "**LCSNet reached F1 71.7%** on dental caries.\\n- [Research](/publications): Intelligence-Based Medicine."} Done.',
+     'Here you go: {"unsupported": ["LCSNet reached 96% accuracy"], "answer": "**LCSNet reached F1 71.7%** on dental caries.\\n- [Research](/publications): Intelligence-Based Medicine."} Done.',
      "fixed"),
 ]
 

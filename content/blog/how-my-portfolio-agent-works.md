@@ -6,7 +6,7 @@ updated: 2026-12-03
 keywords: [blog, this site, how it works, langgraph, rag, embeddings, bm25, reranking, cross-encoder, tools, tool calling, judge, gateway, model gateway, memory, grounding check, hallucination, ragas, architecture, free stack, refusal, guardrails, navigation, dumbledore]
 ---
 
-Recruiters rarely have time to read a whole portfolio, so I put an agent on this site that answers questions about my work. It's called **Dumbledore**; the chat window is only its interface. Here's how it's built.
+Recruiters rarely have time to read a whole portfolio, so I put an agent on this site that answers questions about my work. He's called **Dumbledore**, and he's my concierge; the chat window is only his interface. Here's how it's built.
 
 *Updated 3 December 2026: rewritten for the agent as it runs now — one writer with tools, a judge, the model gateway, and memory that keeps none of your words.*
 
@@ -30,7 +30,7 @@ An agent on a portfolio shouldn't write code, essays or opinions for anyone. Sev
 CI measures the refusal pipeline on every push: attack and off-topic prompts must be refused, and real recruiter questions must be answered.
 
 ## An agent that acts
-Ask "open the LCSNet paper" and Dumbledore takes you there. The writer chooses the page on its hidden first line, and the code accepts only a page from this site's own list, so it can't be talked into sending anyone elsewhere. After an answer it offers "take me there" buttons for the other pages the answer names, and it can open the booking card when you want to talk to me.
+Ask "open the LCSNet paper" and Dumbledore takes you there. The writer chooses the page on its hidden first line, and the code accepts only a page from this site's own list, so he can't be talked into sending anyone elsewhere. After an answer he offers "take me there" buttons for the other pages the answer names, and he can open the booking card when you want to talk to me.
 
 ## Free models, through one gateway
 Free tiers have rate limits, so one provider is never enough. Every model call goes through a small **model gateway**, a Cloudflare Worker on the free plan that speaks the OpenAI API. The agent never names a model: it asks for a role (a writer pool, the grounding checker, the chat summary), and the gateway walks that role's pool, best first, across **25 free models from 6 providers**: **Groq**, **Google Gemini**, **Cloudflare Workers AI**, **NVIDIA**, **OpenRouter** and **SambaNova**. Before each call it books that model's free budget in Redis in one atomic step, so many visitors at once never pile onto one model, and a rate-limit error pauses that model for everyone. A reply that skips its required first line, or writes a tool call out as text instead of making it, is dropped for the next model before you see a word. If the gateway itself can't be reached, the agent calls the providers directly. The switch is invisible, and when every free model is busy, Dumbledore still answers with the short version from the pages it read.

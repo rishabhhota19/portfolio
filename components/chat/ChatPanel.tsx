@@ -299,7 +299,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
 
       const userCount = messagesRef.current.filter((m) => m.role === "user").length;
       if (!retryOf && userCount >= LIMITS.maxSessionMessages) {
-        const limit = "That's the limit for one chat. Leave your details and Rishabh will pick it up from here.";
+        const limit = "That's the limit for one chat. Leave your details and Mr. Hota will pick it up from here.";
         append({ role: "assistant", kind: "notice", content: limit });
         setAnnounce(limit);
         setShowLead(true);
@@ -526,7 +526,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
       setLeadSent(true);
       setShowLead(false);
       track("lead_submitted");
-      const thanks = `Thanks, ${lead.name.split(" ")[0] || "there"} — Rishabh has your details and will reach out at ${lead.email}.`;
+      const thanks = `Thanks, ${lead.name.split(" ")[0] || "there"} — Mr. Hota has your details and will reach out at ${lead.email}.`;
       append({ role: "assistant", kind: "notice", content: thanks });
       setAnnounce(thanks);
       focusComposer();
@@ -555,7 +555,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
     setBooked(true);
     setBooking(null);
     logged.current = { count: transcript(messagesRef.current).length, ended: false };
-    const sent = `Sent, ${name.split(" ")[0] || "there"}: ${when} is held for you. Once Rishabh approves, the Google Meet invite lands in your inbox.`;
+    const sent = `Sent, ${name.split(" ")[0] || "there"}: ${when} is held for you. Once Mr. Hota approves, the Google Meet invite lands in your inbox.`;
     append({ role: "assistant", kind: "notice", content: sent });
     setAnnounce(sent);
     focusComposer();
@@ -588,7 +588,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
   return (
     <section
       role="dialog"
-      aria-label="Chat with Dumbledore, Rishabh's AI agent"
+      aria-label="Chat with Dumbledore, Mr. Hota's AI concierge"
       aria-modal={modal}
       hidden={!open}
       onKeyDown={(e) => {
@@ -623,7 +623,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium leading-tight">
-            Dumbledore <span className="font-normal text-muted">· Rishabh&apos;s AI agent</span>
+            Dumbledore <span className="font-normal text-muted">· AI concierge</span>
           </p>
           <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
             <span
@@ -798,7 +798,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
             className="flex items-end gap-2 rounded-[1.7rem] border border-rule bg-surface py-1.5 pl-5 pr-1.5 transition-colors duration-300 focus-within:border-accent/70"
           >
             <label htmlFor="agent-input" className="sr-only">
-              Ask Dumbledore about Rishabh
+              Ask Dumbledore about Mr. Hota
             </label>
             <textarea
               id="agent-input"
@@ -859,8 +859,8 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         </div>
         {centred ? <div className="order-2 flex-1" aria-hidden /> : null}
         <p className="order-3 mx-auto w-full max-w-2xl px-6 pb-4 pt-2.5 text-[0.7rem] leading-snug text-muted">
-          Your messages go to the AI models that answer them. Dumbledore remembers which pages it used, never your words,
-          and forgets the chat when you end it; a short summary is kept so Rishabh can follow up.{" "}
+          Your messages go to the AI models that answer them. Dumbledore remembers which pages he used, never your words,
+          and forgets the chat when you end it; a short summary is kept so Mr. Hota can follow up.{" "}
           <button type="button" onClick={() => goTo("/privacy", "button")} className="underline underline-offset-2 hover:text-accent">
             Privacy
           </button>

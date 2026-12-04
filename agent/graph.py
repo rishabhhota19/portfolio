@@ -103,7 +103,7 @@ UNANSWERED = ("none", "fallback")
 
 HIRING = re.compile(r"\b(fit|hire|hiring|role|position|job description|jd|candidate|junior|senior|recruit\w*)\b", re.I)
 NEXT_STEP = re.compile(r"book a call|r[ée]sum[ée]|share your details|e-?mail|reach out|get in touch|linkedin|contact|talk to him|ask him", re.I)
-NEXT_STEP_LINE = "\n\nNext step: **Book a call** below to talk to Rishabh himself, or read his [résumé](/resume)."
+NEXT_STEP_LINE = "\n\nNext step: **Book a call** below to talk to Mr. Hota himself, or read his [résumé](/resume)."
 
 
 async def check(state: State) -> dict:

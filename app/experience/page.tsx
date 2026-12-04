@@ -21,7 +21,7 @@ export default function ExperiencePage() {
   return (
     <>
       <PageIntro label="Experience" title={<>From DICOM files to <em className="text-accent">agent fleets.</em></>}>
-        Nearly 4 years in industry and 6 years of AI research, across healthcare AI and ed-tech: a founding AI engineer at OsteosConnect, from research prototypes to production at Fortis Hospital.
+        I went from intern to Sr. AI Researcher in under 3 years, with 3.5+ years in AI research and engineering across healthcare and ed-tech. I have been fortunate to see research prototypes grow into working systems, at Fortis Hospital and at Simplilearn.
       </PageIntro>
 
       <section className="mx-auto max-w-6xl px-5 sm:px-8">
@@ -33,14 +33,14 @@ export default function ExperiencePage() {
                 aria-hidden
               />
               <div>
-                <p className="label">
-                  {r.start} — {r.end}
+                <p className="text-2xl font-bold leading-tight">
+                  <span className="whitespace-nowrap">{r.start} —</span> <span className="whitespace-nowrap md:block">{r.end}</span>
                 </p>
                 <p className="mt-1 text-sm text-muted">{r.location}</p>
               </div>
               <div>
                 <h2 className="font-serif text-3xl leading-tight sm:text-[2.5rem]">{r.title}</h2>
-                <p className="mt-1 text-lg text-muted">{r.company}</p>
+                <p className="mt-1 text-2xl font-bold text-accent sm:text-3xl">{r.company}</p>
                 <div className="prose-journal mt-4 max-w-2xl text-[0.98rem]" dangerouslySetInnerHTML={{ __html: r.html }} />
               </div>
             </li>

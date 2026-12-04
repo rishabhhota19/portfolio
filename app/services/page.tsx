@@ -15,9 +15,9 @@ export const metadata: Metadata = pageMetadata({
 export default function ServicesPage() {
   return (
     <>
-      <PageIntro label="Services" title={<>Building, training, consulting: <em className="text-accent">intelligence in the flow of work.</em></>}>
-        A short call fixes the problem, the data and the done-condition. A working prototype lands within days, not a deck,
-        and the shipped build comes with an eval suite, documentation and a handover, so it keeps working after he leaves.
+      <PageIntro label="Services" title={<>Building, training, consulting: <em className="text-accent">AI that helps people work.</em></>}>
+        We start with a short call to agree on the problem, the data and what done looks like. You see a working prototype within
+        days, and the finished build comes with an eval suite, documentation and a handover, so it keeps working after I leave.
       </PageIntro>
       {/* At a glance: one picture card per service, each leading to its full section below. */}
       <ul className="mx-auto mb-16 grid max-w-6xl gap-5 px-5 sm:grid-cols-2 sm:px-8 lg:grid-cols-3">

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 const GREETING =
-  "Hello! I'm Dumbledore, Rishabh's AI agent. Ask me about his projects, research or experience — I answer from his real work and say so when I don't know. I can also take you to any page: try “take me to his projects”.";
+  "Hello! I'm Dumbledore, Mr. Rishabh Hota's AI concierge. Ask me about his projects, research or experience — I answer from his real work and say so when I don't know. I can also take you to any page: try “take me to his projects”.";
 const WORDS = GREETING.split(" ");
 const WORD_MS = 32; // about 1.3 s in all: as quick as a fast model, and it never waits on one (no call, no tokens)
 

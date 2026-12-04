@@ -47,13 +47,13 @@ export async function POST(req: Request) {
   const b = parsed.data;
 
   if (!(await allow(`book:ip:${ipHash(req)}`, 3, 86_400))) {
-    return json({ ok: false, error: "rate_limited", message: "You've asked for a few calls today already. Email him instead." }, 429);
+    return json({ ok: false, error: "rate_limited", message: "You've asked for a few calls today already. Please send an email instead." }, 429);
   }
   // Everyone together: each request holds a slot until he answers (or it lapses), so a few networks can't fill his days.
   // Only requests that were booked count: a taken slot or a calendar error gives its place back.
   const daily = await take("book:all", RULES.requestsPerDay, 86_400);
   if (!daily) {
-    return json({ ok: false, error: "rate_limited", message: "He has had a lot of call requests today. Please email him instead." }, 429);
+    return json({ ok: false, error: "rate_limited", message: "There have been a lot of call requests today. Please send an email instead." }, 429);
   }
   const refused = async (res: Response) => {
     await daily.release();
@@ -77,7 +77,7 @@ export async function POST(req: Request) {
     await requestCall(id, b, links);
   } catch (err) {
     Sentry.captureException(err);
-    return refused(json({ ok: false, error: "unavailable", message: "That didn't go through. Please email him instead." }, 503));
+    return refused(json({ ok: false, error: "unavailable", message: "That didn't go through. Please send an email instead." }, 503));
   }
   await store.set(SLOTS_KEY, "", 1); // the next visitor sees this slot gone
 

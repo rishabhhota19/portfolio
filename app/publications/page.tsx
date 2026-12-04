@@ -5,15 +5,15 @@ import { publications } from "@/lib/content";
 
 export const metadata: Metadata = pageMetadata({
   title: "Research",
-  description: "Publications and papers under review: medical imaging, quantum-inspired attention, decision support.",
+  description: "Published papers and papers on the way: medical imaging, quantum-inspired attention, decision support.",
   path: "/publications",
 });
 
 export default function PublicationsPage() {
   return (
     <>
-      <PageIntro label="Research & publications" title={<>Papers, <em className="text-accent">reviewed and in review.</em></>}>
-        Medical-imaging segmentation, quantum self-attention for Vision Transformers, and clinical decision support.
+      <PageIntro label="Research & publications" title={<>Papers, <em className="text-accent">published and on the way.</em></>}>
+        Three papers published, one presented and six more on the way: medical-imaging segmentation, quantum self-attention for Vision Transformers, and clinical decision support.
       </PageIntro>
       <ol className="mx-auto max-w-6xl divide-y divide-rule border-y border-rule px-5 sm:px-8">
         {publications.map((p, i) => (

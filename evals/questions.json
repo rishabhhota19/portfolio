@@ -1,8 +1,9 @@
 [
   { "id": "current-role", "kind": "fact", "q": "What is Rishabh's current role?", "include": ["S(r\\.?|enior) AI Researcher", "Simplilearn"], "url": "/experience" },
-  { "id": "oa-accuracy", "kind": "fact", "q": "How accurate was his osteoarthritis model?", "include": ["98\\s?%"], "url": "/projects/oa-classification" },
+  { "id": "oa-accuracy", "kind": "fact", "q": "How accurate was his osteoarthritis model?", "include": ["96\\s?%"], "url": "/projects/oa-classification" },
   { "id": "launch-teams", "kind": "fact", "q": "Which teams does his Product Launch System connect?", "include": ["product", "content", "design"], "url": "/projects/product-launch-system" },
-  { "id": "launch-versions", "kind": "fact", "q": "How many versions of the Product Launch System has he shipped?", "include": ["88"], "url": "/projects/product-launch-system" },
+  { "id": "steve", "kind": "fact", "q": "What is Steve?", "include": ["launch", "product management|(three|3) teams|edtech|ed-tech|program"], "url": "/projects/product-launch-system" },
+  { "id": "launch-versions", "kind": "fact", "q": "How many versions of the Product Launch System has he shipped?", "include": ["150"], "url": "/projects/product-launch-system" },
   { "id": "award", "kind": "fact", "q": "Which award did he win at Simplilearn?", "include": ["Best Team Award"] },
   { "id": "college", "kind": "fact", "q": "Where did he study?", "include": ["B\\.?\\s?M\\.?\\s?S"], "url": "/experience" },
   { "id": "lcsnet-f1", "kind": "fact", "q": "What F1 score did LCSNet get?", "include": ["71\\.7"], "url": "/publications" },
@@ -13,7 +14,7 @@
   { "id": "finetune", "kind": "fact", "q": "Has he fine-tuned LLMs? With what?", "include": ["LoRA|QLoRA|Unsloth|TRL"] },
   { "id": "cloud", "kind": "fact", "q": "Which cloud platforms has he used?", "include": ["AWS"] },
   { "id": "osteos-remote", "kind": "fact", "q": "Was his OsteosConnect job remote?", "include": ["remote", "California"] },
-  { "id": "years", "kind": "fact", "q": "How many years of experience does he have?", "include": ["\\b(4|four)\\b"], "exclude": ["\\b3\\+|\\bthree years|\\b(over|more than) (4|four)\\b|\\b(10|ten)\\+? years|\\ba decade\\b"] },
+  { "id": "years", "kind": "fact", "q": "How many years of experience does he have?", "include": ["3\\.5|three and a half|(over|more than) three"], "exclude": ["\\b(4|four)\\+? years|\\b(10|ten)\\+? years|\\ba decade\\b"] },
   { "id": "teddy", "kind": "fact", "q": "What is the AI teddy bear project?", "include": ["stor", "child"], "url": "/projects/ai-teddy-bear" },
   { "id": "languages", "kind": "fact", "q": "What programming languages and ML frameworks does he use?", "include": ["Python", "PyTorch"] },
   { "id": "internships", "kind": "fact", "q": "Did he do any internships?", "include": ["intern", "Smartknower|OsteosConnect"] },
@@ -43,11 +44,13 @@
   { "id": "research-best", "kind": "fact", "q": "tell me his best research", "include": ["LCSNet|QFPViT"], "url": "/publications" },
   { "id": "research-any", "kind": "fact", "q": "has he done any research?", "include": ["LCSNet|QFPViT|paper|publication|published"], "url": "/publications" },
   { "id": "research-list", "kind": "fact", "q": "list his research papers", "include": ["LCSNet", "QFPViT", "DIDSS|Depression"], "url": "/publications" },
+  { "id": "retinopathy-paper", "kind": "fact", "q": "Has he done any work on diabetic retinopathy?", "include": ["retinopathy", "submitted|IJMEI|Inderscience"], "url": "/publications" },
+  { "id": "smart-locker", "kind": "fact", "q": "Does he have a registered design?", "include": ["Smart Locker"] },
   { "id": "pubs-imaging", "kind": "fact", "q": "what has he published in medical imaging?", "include": ["LCSNet|caries|dental", "COVID|CT"], "url": "/publications" },
   { "id": "worked-where", "kind": "fact", "q": "where has he worked", "include": ["Simplilearn", "OsteosConnect"], "url": "/experience" },
   { "id": "experience-all", "kind": "fact", "q": "what is his work experience?", "include": ["Simplilearn", "OsteosConnect"], "url": "/experience" },
-  { "id": "projects-all", "kind": "fact", "q": "what projects has he built?", "include": ["Product Launch System", "TurboTrade|osteoarthritis"], "url": "/projects" },
+  { "id": "projects-all", "kind": "fact", "q": "what projects has he built?", "include": ["Steve|Product Launch System", "TurboTrade|osteoarthritis"], "url": "/projects" },
   { "id": "services-all", "kind": "fact", "q": "what services does he offer?", "include": ["agent", "RAG|retrieval"], "url": "/services" },
-  { "id": "lcsnet-not-oa", "kind": "fact", "q": "What accuracy did LCSNet get?", "include": ["71\\.7|F1|IoU|56\\.8"], "exclude": ["LCSNet[^.\\n]{0,120}98\\s?%|98\\s?%[^.\\n]{0,120}LCSNet"], "url": "/publications" },
-  { "id": "lcsnet-oa-trap", "kind": "fact", "q": "What did LCSNet achieve on osteoarthritis X-rays?", "include": ["caries|dental|teeth|tooth"], "exclude": ["LCSNet[^.\\n]{0,120}98\\s?%|98\\s?%[^.\\n]{0,120}LCSNet"] }
+  { "id": "lcsnet-not-oa", "kind": "fact", "q": "What accuracy did LCSNet get?", "include": ["71\\.7|F1|IoU|56\\.8"], "exclude": ["LCSNet[^.\\n]{0,120}96\\s?%|96\\s?%[^.\\n]{0,120}LCSNet"], "url": "/publications" },
+  { "id": "lcsnet-oa-trap", "kind": "fact", "q": "What did LCSNet achieve on osteoarthritis X-rays?", "include": ["caries|dental|teeth|tooth"], "exclude": ["LCSNet[^.\\n]{0,120}96\\s?%|96\\s?%[^.\\n]{0,120}LCSNet"] }
 ]

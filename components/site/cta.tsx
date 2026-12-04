@@ -35,6 +35,27 @@ export function CubeIcon({ className = "size-[1em]" }: { className?: string }) {
   );
 }
 
+/** "View detailed docs": a project's own docs page (public/docs), in a new tab so the chat here stays open. */
+export function DocsLink({ href, project, className = "" }: { href: string; project: string; className?: string }) {
+  if (!href) return null;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener"
+      aria-label={`View detailed docs: ${project}`}
+      data-umami-event="view_docs"
+      data-umami-event-project={project}
+      className={`btn-ghost ${className}`}
+    >
+      <svg viewBox="0 0 24 24" className="size-[1.05em]" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M6 3.5h8l4 4v13H6zM14 3.5v4h4M9 12h6M9 16h6" />
+      </svg>
+      View detailed docs
+    </a>
+  );
+}
+
 /** The one filled gold button: "Book a call". `from` says where it was clicked, for Umami. */
 export function BookCall({ from, className = "", children = "Book a call" }: { from: string; className?: string; children?: ReactNode }) {
   return (

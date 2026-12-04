@@ -7,6 +7,9 @@ import path from "node:path";
 import matter from "gray-matter";
 import { marked } from "marked";
 
+// A link to another site (a certificate, a paper) opens in a new tab.
+marked.use({ hooks: { postprocess: (html) => html.replace(/<a href="http/g, '<a target="_blank" rel="noopener" href="http') } });
+
 const root = process.cwd();
 const contentDir = path.join(root, "content");
 const outDir = path.join(root, "lib", "generated");
@@ -86,6 +89,9 @@ function readOne(file: string): Entry {
 const omit = (obj: object, ...keys: string[]) => Object.fromEntries(Object.entries(obj).filter(([k]) => !keys.includes(k)));
 
 const str = (v: unknown) => (v == null ? "" : String(v));
+/** A project's LinkedIn posts (`posts:`) or other links (`links:`) in its front matter. Page data only: the agent does not read them. */
+const posts = (v: unknown) =>
+  (Array.isArray(v) ? (v as Front[]) : []).map((p) => ({ label: str(p.label), url: str(p.url) })).filter((p) => p.label && p.url);
 const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
 
 const site = JSON.parse(fs.readFileSync(path.join(contentDir, "site.json"), "utf8"));
@@ -127,6 +133,11 @@ const projects = readDir("projects").map((p) => ({
   period: str(p.data.period),
   tags: list(p.data.tags),
   featured: Boolean(p.data.featured),
+  video: str(p.data.video), // a file in public/media
+  videoTitle: str(p.data.videoTitle),
+  posts: posts(p.data.posts),
+  links: posts(p.data.links),
+  docs: str(p.data.docs), // its detailed docs page (scripts/build-docs.mjs); page data only, like the posts
   keywords: list(p.data.keywords),
   html: p.html,
   text: p.text,
@@ -277,7 +288,7 @@ const docs = [
     title: "Education, certifications and achievements",
     url: "/experience",
     keywords: list(education.data.keywords),
-    text: education.text,
+    text: education.text.replace(/ \(https?:[^)]*\)/g, ""), // certificate links are for the page
   },
   ...sectionDocs,
 ];

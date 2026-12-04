@@ -1,13 +1,13 @@
 ---
-title: "QFPViT: A Fidelity-Phase Quantum Self-Attention Operator for Vision Transformers — Design and Evaluation on MedMNIST"
-venue: Quantum (journal)
-status: Under review
+title: "QFPViT: A Fidelity-Phase Quantum Self-Attention Operator for Vision Transformers"
+venue: "EPJ Quantum Technology (Springer Nature, Impact Factor 4.5)"
+status: In revision
 link: ""
-order: 2
+order: 7
 keywords: [qfpvit, quantum, quantum attention, self-attention, vision transformer, vit, medmnist, fidelity, phase, quantum machine learning, qml]
-skills: ["transformers", "deep learning", "machine learning", "research publication"]
+skills: ["Transformers", "Deep Learning", "Machine Learning", "Research Publication"]
 ---
 
-- Designs a **fidelity-phase quantum self-attention operator** for Vision Transformers and evaluates it on MedMNIST medical-imaging benchmarks.
-- Rishabh started with no quantum-computing background, with the goal of building a better attention mechanism using quantum algorithms. QFPViT is the result.
-- Under review at the journal Quantum.
+- A **fidelity-phase quantum self-attention operator** for Vision Transformers. It matches the standard model on 5 MedMNIST datasets with **63 attention parameters** instead of 8,320 to 12,960.
+- I started with zero quantum knowledge. QFPViT is the result.
+- Being revised for submission to EPJ Quantum Technology (Springer Nature).

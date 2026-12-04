@@ -42,7 +42,7 @@ Four steps in the graph. The second one, respond, is the agent loop, and it can 
  5. Remember     Pages read and shown, tokens, a fingerprint of the reply
 ```
 
-Most real questions about him go the whole way: the pre-read, the writer's own searches and the conversation's memory
+Most real questions about me go the whole way: the pre-read, the writer's own searches and the conversation's memory
 reach the writer, whose reply streams to the visitor while the output guard reads it.
 
 ## Retrieval
@@ -74,10 +74,10 @@ ranked below the vectors alone).
 
 ## The writer
 
-One model with two tools writes each reply. It reads the persona and rules, the site map, his profile (always), the
+One model with two tools writes each reply. It reads the persona and rules, the site map, my profile (always), the
 memory notes and the pre-read, then decides what else to search.
 
-- **Tools**: `search_site` (the same vectors and vote, best 4) and `open_page` (one of his pages in full). Up to 3
+- **Tools**: `search_site` (the same vectors and vote, best 4) and `open_page` (one of my pages in full). Up to 3
   rounds and 8 searches a turn; economy mode allows one round.
 - **The hidden first line**: `BRIEF: what they are deciding | SCOPE: one or all | SHOW: a page, stay, or book`. The
   agent picks the page that proves its answer, and the visitor is taken there; `book` opens the booking card. The page
@@ -86,7 +86,7 @@ memory notes and the pre-read, then decides what else to search.
   no verdict, rules in `agent/difficulty.py` decide, with no model call. Each level has its own pool, longer answers
   and more history at L3.
 - **Second opinion**: a refusal of a question that passed both gates is not final. A different model from the level
-  above reads it again, unless the judge is sure it is not about him. An empty reply gets one more writer. If every
+  above reads it again, unless the judge is sure it is not about me. An empty reply gets one more writer. If every
   model is out, the agent answers from what it read, in character, and Sentry hears about it.
 
 ## Models
@@ -113,7 +113,7 @@ gateway walks that role's pool, best first, until one has quota and keeps the re
   once and writes shorter. It degrades; it never stops.
 - **The judge** is Cloudflare's clef-flash, a decision model that returns probabilities, not text. Its mode is the
   JUDGE variable: shadow (it is measured, gives the care reply and firm second opinions), rescue (it can also set a
-  keyword refusal aside when it is sure the question is about him) or enforce (it also answers small talk and plainly
+  keyword refusal aside when it is sure the question is about me) or enforce (it also answers small talk and plainly
   off-topic messages with the site's own lines). Unset, it is off, as in CI.
 - **Side roles**: a checker pool for the grounding check and the care check, and a summary pool for the private log.
   Groq stays out of both to save its quota for writing.
@@ -126,8 +126,8 @@ reads every written answer against its sources. CI runs the refusal eval on ever
 1. **Rules** (`guard.classify`): keyword rules sort harmful, injection, personal and off-topic messages; greetings,
    thanks and contact questions get a short line of our own. No model.
 2. **Meaning** (the scope bank): the question's vector is compared with on-topic and off-topic examples. Off-topic by
-   meaning is declined unless the judge is sure it is about him. No writer.
-3. **The prompt**: the writer's instructions keep it to his professional life and say how to decline.
+   meaning is declined unless the judge is sure it is about me. No writer.
+3. **The prompt**: the writer's instructions keep it to my professional life and say how to decline.
 4. **Output guard** (`guard.check`, `guard.clean`): every sentence is checked before the visitor sees it. Code and
    leaked instructions are replaced; unknown links, long numbers and other people's emails are removed.
 5. **Cache**: only a clean answer to a conversation's first question is stored, and only on the live site.
@@ -144,7 +144,7 @@ writer read, plus the pages the answer names. It returns the unsupported claims,
 correction is kept only if each quote is really in the answer, the rewrite passes the output guard, and its length
 stays within 0.35 to 1.35 times the original; otherwise the answer stands. The answer streams meanwhile, and a
 correction arrives as one replace. Its commonest catch is one project's result given to another, such as the OA
-pipeline's 98% said of LCSNet.
+pipeline's 96% said of LCSNet.
 
 ## Memory, navigation and actions
 
@@ -153,11 +153,11 @@ pipeline's 98% said of LCSNet.
   the visitor's words. It expires two hours after the last message and is deleted when the chat ends. Nothing is kept
   from a turn that got the care reply.
 - **The private log**: when a chat ends, a short AI summary (who, company, role, intent, topics, follow-up) goes to
-  his Google Sheet. The transcript is not stored.
+  my Google Sheet. The transcript is not stored.
 - **Page moves**: "go back" or "scroll down" acts where the visitor is, by rules. Which page proves an answer is the
   writer's call, from the site's own pages only, and pages the answer names become up to two "take me there" buttons.
-- **Booking**: a contact question opens the Book a call card, and every hiring question ends with a way to reach him.
-  He approves each request by email before Google sends the Meet invite; a request he leaves for 48 hours lapses.
+- **Booking**: a contact question opens the Book a call card, and every hiring question ends with a way to reach me.
+  I approve each request by email before Google sends the Meet invite; a request I leave for 48 hours lapses.
 - **Answer bank and starters**: common first questions, asked any way, are answered at once from checked answers
   matched by meaning with a safety margin. The chat's starter buttons show a pre-written answer with no agent call.
 
@@ -179,7 +179,7 @@ new index is not committed and the site keeps the old one.
 | Grounding | Planted mistakes caught, right answers left alone, every checker model scored | Yes |
 | Selling by showing | The right proof page opened unasked, replies kept short | Yes |
 | One or all | A singular ask lands on that item, an open-ended one on its section | Yes |
-| Recruiter cases | He is sold honestly: proof, links, a next step, no invented gaps | Yes |
+| Recruiter cases | I am sold honestly: proof, links, a next step, no invented gaps | Yes |
 | RAGAS | Faithfulness, answer relevancy, context precision: a weekly job, allowed to fail | Yes |
 
 - **The ratchet** (`evals/baseline.json`): a case that passed on a green run must keep passing.

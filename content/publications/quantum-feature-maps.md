@@ -1,12 +1,13 @@
 ---
-title: "Do Quantum-Inspired Feature Maps Help Vision Transformer Attention? A Matched-Budget Dequantization Study"
-venue: Quantum Machine Intelligence (Springer)
-status: Under review
-link: ""
-order: 3
+title: "Quantum-Inspired Feature Maps Dequantize in Vision Transformer Attention: A Matched-Budget Study"
+venue: "Springer Nature"
+status: Submitted
+date: 2026-10-01
+link: https://doi.org/10.5281/zenodo.21380802
+order: 6
 keywords: [quantum-inspired, feature maps, dequantization, matched budget, vision transformer, attention, linear attention, efficient attention, qmi, springer]
-skills: ["transformers", "deep learning", "machine learning", "research publication"]
+skills: ["Transformers", "Deep Learning", "Machine Learning", "Research Publication"]
 ---
 
-- Tests whether quantum-inspired feature maps actually improve Vision Transformer attention when compared at a **matched compute and parameter budget**. This dequantization study separates real gains from the effect of simply using more resources.
-- Under review at Quantum Machine Intelligence (Springer).
+- Tests whether quantum-inspired feature maps help Vision Transformer attention when compute and parameters are held equal. They **tie with well-tuned classical features** at the same budget.
+- Open code and data. Submitted to Springer Nature in October 2026.

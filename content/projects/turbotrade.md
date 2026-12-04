@@ -4,10 +4,10 @@ summary: A chat copilot that researches, plans and trades Indian markets using L
 org: Simplilearn (on-site project)
 period: Apr – May 2025
 tags: [MCP, LangChain, Groq, RAG, Fintech]
-featured: true
-order: 3
+featured: false
+order: 9
 keywords: [turbotrade, turbotrader, zerodha, kite, mcp, trading, stocks, groq, langchain, fintech, oauth]
-skills: ["Model Context Protocol (MCP)", "MCP", "LangChain", "retrieval-augmented generation (RAG and Graph RAG)", "Python", "chatbot design", "AI and agentic AI orchestration", "Generative AI", "GenAI applications"]
+skills: ["Model Context Protocol (MCP)", "LangChain", "Retrieval-Augmented Generation (RAG & Graph RAG)", "Python", "Chatbot Design", "AI & Agentic AI Orchestration", "Generative AI", "GenAI Applications"]
 ---
 
 ## What it does

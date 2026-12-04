@@ -232,7 +232,7 @@ def fallback(read: list[dict]) -> str:
             seen.add(d["url"])
             lines.append(f"- **{d['title']}** — [read more]({d['url']})")
     lines.append("Ask me again in a minute for the full answer. Meanwhile his [résumé](/resume) is one click away, and "
-                 "**Share your details** below gets you a reply from Rishabh himself.")
+                 "**Share your details** below gets you a reply from Mr. Hota himself.")
     return "\n".join(lines)
 
 

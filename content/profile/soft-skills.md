@@ -1,14 +1,18 @@
 ---
 title: Soft skills
-summary: Five ways of working, each with the proof from his record.
-keywords: [soft skills, leadership, teamwork, problem solving, communication, curiosity, interests, football, poetry]
+summary: Nine ways of working, each with an example from my work.
+keywords: [soft skills, leadership, teamwork, problem solving, communication, curiosity, critical thinking, stakeholder management, adaptability, creativity, interests, football, poetry]
 ---
 
-- **Team management and leadership** — As a founding engineer at OsteosConnect, led clinicians and engineers from an MVP to a pipeline tested in a randomised controlled trial and deployed in production at Fortis Hospital. <!-- id: leadership -->
-- **Teamwork** — The Best Team Award at Simplilearn (Q3) came from the N8N Collaterals Agent, which took course-launch collateral for two teams of four from seven to ten days down to one; his final-year project was built by a team of four. <!-- id: teamwork -->
-- **Problem solving** — Set out with no quantum background to build a better attention mechanism, and came back with QFPViT and a paper that tests whether the idea holds at a matched budget. <!-- id: problem-solving -->
-- **Communication** — Turned emerging research into a code-backed learning hub and bite-sized, code-driven modules for engineering and product teams. <!-- id: communication -->
-- **Curiosity** — Tracks and dissects new AI breakthroughs — MCP, agentic AI, new model families — and turns them into hands-on prototypes within days. <!-- id: curiosity -->
+- **Team management and leadership** — I led clinicians and engineers at OsteosConnect. <!-- id: leadership -->
+- **Teamwork** — I worked in OsteosConnect's founding team, and in a team of four on the COVID-19 Decision Support System. <!-- id: teamwork -->
+- **Problem-solving** — I turned a launch process that took eight people 7–10 days into one day's work. <!-- id: problem-solving -->
+- **Communication** — I present insights to non-technical teams and document research for AI training. <!-- id: communication -->
+- **Curiosity** — I test new AI tools hands-on, then advise what to build and what to skip. <!-- id: curiosity -->
+- **Critical thinking** — I check AI results against doctors' own grades before trusting them. <!-- id: critical-thinking -->
+- **Stakeholder management** — I work with doctors, product managers, writers and designers. <!-- id: stakeholder-management -->
+- **Adaptability** — I moved from healthcare to ed-tech, and learned quantum machine learning from zero. <!-- id: adaptability -->
+- **Creativity** — I write poetry, and I built a teddy bear that tells stories. <!-- id: creativity -->
 
 ## Interests
-AI research, competitive football, poetry.
+AI research, agentic coding, competitive football, professional poetry.

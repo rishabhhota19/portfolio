@@ -1,62 +1,126 @@
 ---
-title: Product Launch System
-summary: "AI automation with a human in the loop: one unified system that connects three teams, from programme sheet to print-ready, editable designer artwork. In use as an internal tool."
-org: "On-site project · Sr. AI Researcher"
-period: Aug 2026 – present
-tags: [Agentic AI, Human in the loop, Claude Agent Skills, Multi-agent, Adobe Illustrator, Evals, Python]
+title: "Steve: Product Launch System"
+summary: "A self-learning agentic system that automates three teams: product management, content and design. It cuts launch work from 7–15 days to 1 day and delivers ready Illustrator files, with a person approving every step."
+org: Simplilearn (on-site project)
+period: Jun – Aug 2025, Aug 2026 – present
+tags: [Agentic AI, Human in the loop, Claude Agent Skills, Multi-agent, n8n, Adobe Illustrator, Python]
 featured: true
 order: 1
-keywords: [product launch system, program launch, launch system, brochure, human in the loop, three teams, page content, designer handoff, illustrator, editable artwork, gates, learning pipeline, steve, ai program launcher, internal tool, unified software]
-skills: ["Python", "agentic AI and harness engineering", "AI and agentic AI orchestration", "multi-agent systems", "Claude Code", "Claude Science and Claude Skills", "agent and LLM evaluation", "agent and LLM guardrailing and deployment", "automation engineering", "loop engineering", "system design", "Generative AI", "GenAI applications", "OOP"]
+keywords: [steve, product launch system, ai employee, edtech, collaterals, collaterals agent, n8n, designer-ready, program launch, launch system, brochure, human in the loop, three teams, page content, designer handoff, illustrator, editable artwork, gates, learning pipeline, self-learning, ai program launcher, internal tool, unified software]
+skills: ["Python", "Agentic AI and Harness", "Harness Engineering", "AI & Agentic AI Orchestration", "Multi-Agent Systems", "Agent Skill Creation", "Human-in-the-Loop", "Self-Learning Skill Pipelines", "Cross-Team Automation", "n8n Workflow Automation", "Claude Code", "Claude Skills", "Agent & LLM Evaluation", "Agent & LLM Guardrailing and Deployment", "Automation Engineering", "Loop Engineering", "System Design", "Generative AI", "GenAI Applications"]
+docs: /docs/product-launch-system.html
+links:
+  - label: "See the user deck"
+    url: "https://drive.google.com/file/d/1xNfXwUBJg8kHA285flpneBez0XYd3Hi2/view"
 ---
 
-## The problem
-Launching a new programme meant a brochure and its launch material, and that work moved between **three teams that never
-shared one tool**: product managers who own the facts and the story, a content team that reviews and approves every
-word, and designers who rebuild the approved pages by hand in Adobe Illustrator. Each hand-off was an email, a PDF and a
-round of corrections, and the same mistakes came back launch after launch.
+## In short
+**Steve is an AI employee that I created: one system that does the launch work of three teams.** It automates product
+management, content and design, with a person approving every step. It delivers a ready, high-quality Illustrator file for
+every collateral a product launch needs.
 
-## What Rishabh built
-**One unified system that runs the whole launch, end to end, with a person deciding at every step that needs judgement.**
-It ships as a Claude Agent Skill ("Steve, the AI Program launcher") that each team runs in its own chair, on the same
-files, with the same rules.
+- **7–15 days of work, cut to 1 day.**
+- **Passed internal testing** and was handed over to the directors. It is now an internal tool.
+- **It improves itself:** it wrote, tested and shipped **24 of its own 150 versions**.
+- **115,000 lines of Python and 932 tests.**
+- **A complete 29-page draft in one pass**, written only from supplied sources.
 
-- **Product manager's chair.** The programme sheet is read in, a ten-question intake gate fills what is missing, and
-  the market positioning is researched and recorded. Every section's words are drafted from the sources the PM gave
-  (never invented: a doubt is asked, not guessed) and approved on a **Page Content** web page, where a fast, cheap
-  agent makes each change the PM asks for. On **page zero** the PM picks up to three reference brochures from a library
-  and says, in their own words, what to take from each.
-- **The build.** A design director turns those picks into a brief; the pages are built, measured and exported to a
-  print-intent PDF. Page height is predicted to **about 3% of the real render** before anything is drawn, so nothing is
-  clipped. A complete **29-page draft comes out in one pass.**
-- **Content team's chair.** Draft 1 goes out for approval from the PM's own Gmail, and the reviewers' comments come
-  back as tracked items, each closed or answered, never lost in a thread.
-- **Designer's chair.** The approved pages are handed over as a package and rebuilt **natively in Adobe Illustrator**
-  behind identity and editability gates (live text, real layers, no flattened pictures of words), then finished in a
-  **pair room** where Claude, Adobe and the designer work on the same file together.
+## How it grew
+- **Manual work.** Two teams of four took 7–10 days to create the SD/SL pages, brochures and seven types of emailer for
+  each course launch.
+- **The Collaterals Agent (Jun – Aug 2025).** My n8n agentic system cut that to one day, reviews and approvals included. A
+  Head Agent coordinated a Researcher (SerpAPI) and an Analyst for structure, accuracy and the table of contents. A
+  fine-tuned GPT model with deep course knowledge wrote the content, and Google Docs were created and updated
+  automatically. Our team won the Best Team Award.
+- **Steve (Aug 2026 – present).** I rebuilt it as a Claude Code skill for everyone. Product managers, content writers and
+  designers use the same system for any program, partner or brand guide. It also works in any other AI tool that supports
+  agent skills.
+
+## The journey of one launch
+- **Read everything.** Steve reads the product manager's request, the program sheet, and every document linked
+  inside them. Anything missing or contradictory becomes a question.
+- **Draft the words.** Drafting agents work in parallel, each with its own sections and the context they need. Every
+  fact is mapped to the exact passage it came from.
+- **Approve the words.** The product manager reads each section on a local page, highlights a line and comments on
+  it. An agent changes only those words while they read on.
+- **Choose the design.** They pick up to three reference brochures and say, in their own words, what to take from each.
+- **Build and check.** The pages are built, measured in a real browser and put through a go or no-go gate. Then a
+  director agent looks at every page and fixes what it finds.
+- **Review.** The draft goes out for approval from the product manager's own Gmail. Each comment comes back pinned to
+  its place on the page, and nothing is applied until the product manager approves it.
+- **Rebuild for the designer.** The approved pages are rebuilt natively in Adobe Illustrator, with live text and real
+  objects.
+- **Finish together.** The designer and Claude take turns in the same document. Steve reads back what the designer
+  changed before it touches anything.
+
+## System design
+- **Code records, measures or refuses. It never chooses.** Judgement belongs to the model and to people. Letting code
+  decide a design was the worst failure of the early versions.
+- **The order lives in code.** One command names the next missing step and its exact question, and the first draft
+  cannot be exported while a step is missing.
+- **One source of truth.** The whole brochure is one structured file. The web page and the PDF are generated from it, so
+  an edit is never lost on the next build.
+- **Specialist agents.** Drafters, a page-content agent, a brochure director, an Illustrator director, an approval reader
+  and a learning steward each have one brief.
+- **Model routing.** Drafting runs on the session's main model; quick edits run on Haiku, a small, fast one.
+- **Agents resume, they do not restart.** An agent stopped by a network error or a usage limit continues with everything
+  it had already read.
+- **Two tries, then a director.** A check that fails twice in a row goes to a director agent, which fixes it or records
+  why it stands. This stops endless retry loops.
+
+## Local for each person, managed centrally
+The studio and the review pages run on each person's own computer. The rules and the versions are shared:
+
+- **One shared rule book.** Each computer writes only to its own event file, and the book is rebuilt from all of them, so
+  nobody overwrites anyone. Work done offline waits and joins later.
+- **One version for everyone.** Every release is tagged in a private repository. Each session installs the newest one
+  between steps, never in the middle of a build.
+- **A locked core.** The installed skill is checked file by file against its release, and a change made outside the
+  process is set aside and put back.
 
 ## How it holds quality
-- **Rules are build failures, not advice.** House style, locked boilerplate, spelling, banned claims, copy floors per
-  course, stat sources and their age: a draft that breaks one does not export.
-- **Images are licensed or they do not ship.** The design team's own assets come first; anything else is searched,
-  judged on a contact sheet by a person, and recorded with its source, licence and credit, above a 2000 px print floor.
-- **Every step is recorded in order.** The flow lives in code: the next missing step is printed with its exact question,
-  and Draft 1 is refused while a step is missing.
-- **Model routing.** Drafting runs on the session's own model; the Page Content edits run on a small, fast model; the
-  learners, director and builders are separate agents that resume where they stopped instead of starting over.
+- **No invented facts.** A number or a tool that no source gives stops the draft, and Steve asks instead. Web research is
+  allowed only for market trends, with every figure cited.
+- **The partner's words are copied, never rewritten.** Fixed wording is checked word for word.
+- **Pictures are accounted for.** Every image slot is planned first, no photo is used twice, and each one carries its
+  source, its licence and a person's approval.
+- **The Illustrator file is measured against the approved PDF.** Steve compares every word, every position and the
+  pixels, then deletes a sentence from a real paragraph to confirm that the text below moves up.
 
 ## It learns from every team
-Every person's edits, in every chair, are captured by a **learning pipeline** and turned into rules and references for
-the next launch: what a designer fixed by hand becomes a check the build makes itself. Tested versions are released
-to everyone at once, and each session updates itself to the latest release before it starts.
+Each user's system is a client: one client's mistake becomes a rule, so the others don't repeat it. Four layers turn
+learnings into rules. Only general rules reach the shared skill, and the rest stay local to that user. So far, **2,105
+events became 8 live rules**.
 
-## In numbers
-- **88 versions in eleven weeks** (v1 in August 2026 to v88 in late October), each tested and released.
-- **156 scripts and 166 tests** behind one skill.
-- **Three teams, one tool:** product, content and design work from the same files, the same rules and the same history.
-- In use as an **internal tool** for programme launches.
+Steve learns from people's own edits and from its directors' findings. What a designer fixed by hand can become a rule
+for the next launch.
+
+- **Captured.** The edit is recorded with who made it and what it changed.
+- **Judged.** It must hold for any brochure, and it must also recur, be stated as a rule by a person, or have a measured
+  effect. A one-off fix stays with its own brochure.
+- **Tested.** The lesson is tried on a scratch copy, the way that team would use it.
+- **Matured.** It joins the shared rule book, and the rest of the skill is checked for anything that contradicts it.
+- **Retired when wrong.** Two people's votes, with evidence, discard a rule or roll back a version.
+
+When a lesson needs a change to Steve's own code, a background agent makes it in a copy, writes the test first, runs the
+tests the change can reach and releases the next version. If someone sits down to work, it stops and gives way.
+
+## Problems that shaped it
+- **Text that could not be edited.** A PDF opened in Illustrator looked perfect but arrived as about 42,000 separate
+  letters. Steve now rebuilds the text as real paragraphs.
+- **Sixteen pages without a picture.** Every image check had passed, because each one looked only at the pictures that
+  were there. Steve now plans the pictures before it looks for them.
+- **A design that did not come through.** A chosen reference once carried over its structure but none of its look. Steve
+  now compares each page with the reference, side by side.
+
+## What it cannot do yet
+- Its PDFs are not tagged for screen readers.
+- The Illustrator rebuild needs a Mac with Illustrator installed.
+- Claude and the designer take turns; they cannot edit at the same moment.
+- It never generates headshots, certificates or testimonials. People supply those.
 
 ## Stack
-Claude Agent Skills, Python, multi-agent orchestration (director, drafters, learners,
-builders), Haiku for fast edits, Google Drive, Sheets and Gmail, Adobe Illustrator through its connector, PyMuPDF for
-measuring PDFs, GitHub releases for versioning.
+Claude Agent Skills, Claude Code, Python, multi-agent orchestration, Claude Haiku for fast edits, n8n and SerpAPI in the
+first version, Google Drive, Sheets and
+Gmail, Adobe Illustrator through ExtendScript, headless Chrome for measuring pages, PyMuPDF for measuring PDFs, and
+GitHub releases for versioning.

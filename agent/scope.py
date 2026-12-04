@@ -51,6 +51,9 @@ IN_SCOPE = [
     "What is the current designation?", "What's the highest degree?", "Total years of experience?",
     "What are the core competencies?", "Current location?", "Notice period?", "What are the strongest projects?", "Open to relocation?", "Any publications?", "Where can I find the CV?",
     "Who is this person?", "What does this person do?", "Available to join immediately?", "Which tools and frameworks?",
+    # Steve is a project with a person's name (4 Dec 2026): without this, "take me to Steve" was refused. Measured on
+    # evals/scope.json: the same 43 off-topic refusals with it and without it.
+    "Take me to Steve",
 ]
 
 OUT_OF_SCOPE = [

@@ -13,8 +13,8 @@ export const metadata: Metadata = pageMetadata({
 export default function ResumePage() {
   return (
     <>
-      <PageIntro label="Résumé" title={<>The one-page story, <em className="text-accent">in three pages.</em></>}>
-        Prefer a conversation? Dumbledore, my AI agent, answers questions about the same work from this site&apos;s pages.
+      <PageIntro label="Résumé" title={<>The whole story, <em className="text-accent">in ten pages.</em></>}>
+        Prefer a conversation? Dumbledore, my AI concierge, answers questions about the same work from this site&apos;s pages.
       </PageIntro>
       <div className="mx-auto max-w-6xl px-5 sm:px-8">
         <div className="flex flex-wrap gap-3">

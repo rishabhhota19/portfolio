@@ -19,7 +19,7 @@ const NEW_CHATS_PER_HOUR = 12; // conversations one network may start in an hour
 
 // retryAfter: how long the chat panel rests (input off, "Try again" on the failed turn) before it tries by itself.
 const offline = (message: string, retryAfter: number, headers: HeadersInit) => json({ error: "offline", message, retryAfter }, 503, headers);
-const RESTING = "I'm taking a short break. The quick answers below still work — or share your details and Rishabh will reply.";
+const RESTING = "I'm taking a short break. The quick answers below still work — or share your details and Mr. Hota will reply.";
 
 /**
  * Security gateway for the chat. Checks bots, input, rate limits and the daily budget,
@@ -28,7 +28,7 @@ const RESTING = "I'm taking a short break. The quick answers below still work �
  */
 export async function POST(req: Request) {
   if (await isBot()) {
-    const message = `Sorry, the site's bot check stopped that message. Try again in a moment, or email Rishabh at ${site.email}.`;
+    const message = `Sorry, the site's bot check stopped that message. Try again in a moment, or email Mr. Hota at ${site.email}.`;
     return json({ error: "forbidden", message }, 403);
   }
 
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
     return json({ error: "rate_limited", message: "You're sending messages quickly — give it a minute and try again." }, 429, issued);
   }
   if (!(await allow(`chat:conv:${conversationId}`, LIMITS.maxSessionMessages, 86_400))) {
-    return json({ error: "chat_limit", message: "That's the limit for one chat. Leave your details and Rishabh will take it from here." }, 429, issued);
+    return json({ error: "chat_limit", message: "That's the limit for one chat. Leave your details and Mr. Hota will take it from here." }, 429, issued);
   }
 
   // Model calls are counted twice: against this network's share of the day, then the site's whole budget. Both are
@@ -61,7 +61,7 @@ export async function POST(req: Request) {
   // who leaves early gets nothing back, whenever they leave: the agent runs the turn's models before its first line.
   const share = `budget-net:${ip}` as const;
   if (!(await spendDailyBudget(NETWORK_DAILY, share))) {
-    return json({ error: "chat_limit", message: "That's as many answers as your network gets today. Leave your details and Rishabh will reply." }, 429, issued);
+    return json({ error: "chat_limit", message: "That's as many answers as your network gets today. Leave your details and Mr. Hota will reply." }, 429, issued);
   }
   if (!(await spendDailyBudget(DAILY_BUDGET))) {
     await refundDailyBudget(share);

@@ -91,7 +91,7 @@ export function BookingCard({ from, topic = "", chat, onBooked, onCancel, compac
       const res = await fetch("/api/book", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const said = (await res.json().catch(() => ({}))) as { ok?: boolean; when?: string; meet?: string; message?: string; error?: string };
       if (!res.ok || !said.ok) {
-        setProblem(said.message ?? "That didn't go through. Please email him instead.");
+        setProblem(said.message ?? "That didn't go through. Please send an email instead.");
         if (said.error === "taken") {
           setSlot("");
           fetchSlots();
@@ -103,7 +103,7 @@ export function BookingCard({ from, topic = "", chat, onBooked, onCancel, compac
       setDone({ when, email: body.email });
       onBooked?.(when, body.name);
     } catch {
-      setProblem("That didn't go through. Please email him instead.");
+      setProblem("That didn't go through. Please send an email instead.");
     } finally {
       setSending(false);
     }
@@ -115,13 +115,13 @@ export function BookingCard({ from, topic = "", chat, onBooked, onCancel, compac
     return (
       <div className={shell} role="status">
         <p className="label !text-accent">Request sent</p>
-        <p className={`mt-2 font-serif leading-tight ${compact ? "text-xl" : "text-3xl"}`}>Rishabh will confirm your time.</p>
+        <p className={`mt-2 font-serif leading-tight ${compact ? "text-xl" : "text-3xl"}`}>{compact ? "Mr. Hota" : "I"}{compact ? " will" : "'ll"} confirm your time.</p>
         <p className="mt-3 text-sm">
           <span className="font-medium">{done.when}</span> · {load.state === "ready" ? load.minutes : 30} min · Google Meet
         </p>
         <p className="mt-1.5 text-sm text-muted">
-          The time is held for you. Once he approves, Google sends the invite and Meet link to {done.email}, usually
-          within a day. If he can&apos;t answer within two days, the time is released.
+          The time is held for you. Once {compact ? "he approves" : "I approve"}, Google sends the invite and Meet link to {done.email}, usually
+          within a day. If {compact ? "he" : "I"} can&apos;t answer within two days, the time is released.
         </p>
       </div>
     );
@@ -131,18 +131,18 @@ export function BookingCard({ from, topic = "", chat, onBooked, onCancel, compac
     <form onSubmit={submit} className={shell} aria-label="Book a call with Rishabh">
       {compact ? (
         <p ref={title} tabIndex={-1} className="font-serif text-xl leading-tight">
-          Book a call with Rishabh
+          Book a call with Mr. Hota
         </p>
       ) : (
         <>
           <p className="label">30 minutes · Google Meet</p>
           <p ref={title} tabIndex={-1} className="mt-2 font-serif text-3xl leading-tight sm:text-4xl">
-            Book a call with Rishabh
+            Book a call with me
           </p>
         </>
       )}
       <p className="mt-1.5 text-xs text-muted">
-        Times in your time zone{inIndia() ? "" : ` (${localZone().replace(/_/g, " ")})`}. He&apos;s in India: weekdays, 10 am to 9 pm IST.
+        Times in your time zone{inIndia() ? "" : ` (${localZone().replace(/_/g, " ")})`}. {compact ? "He's" : "I'm"} in India: weekdays, 10 am to 9 pm IST.
       </p>
 
       {load.state === "loading" ? (
@@ -156,9 +156,9 @@ export function BookingCard({ from, topic = "", chat, onBooked, onCancel, compac
         <div className="mt-5 rounded-2xl border border-dashed border-rule p-4 text-sm">
           {load.state === "closed" ? "Booking isn't open right now." : "No open times in the next two weeks."}{" "}
           <a className="text-accent underline" href={mailto}>
-            Email him
+            Email {compact ? "him" : "me"}
           </a>{" "}
-          and he&apos;ll find a time.
+          and {compact ? "he" : "I"}&apos;ll find a time.
         </div>
       ) : (
         <>

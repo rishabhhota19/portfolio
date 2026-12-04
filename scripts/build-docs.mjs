@@ -1,0 +1,169 @@
+// Writes the "View detailed docs" pages: public/docs/<project slug>.html, one static page per project. A project whose
+// front matter names its page (`docs:`) gets the button on this site and in the 3D site.
+// Slides, clips and pictures sit in public/docs/<slug>/. Run `npm run docs` after changing anything below or
+// docs/AI-PIPELINE.md. The agent does not read these pages.
+import fs from "node:fs";
+import { marked } from "marked";
+
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+const md = (s) => marked.parse(s).replace(/<table>/g, '<div class="scroll"><table>').replace(/<\/table>/g, "</table></div>");
+
+/** A deck: each slide opens at full size, so it can be zoomed on a phone. */
+const deck = (slug, height, titles) =>
+  `<div class="deck">${titles
+    .map((t, i) => {
+      const src = `${slug}/${String(i + 1).padStart(2, "0")}.jpg`;
+      return `<a href="${src}" target="_blank"><img src="${src}" width="1600" height="${height}" alt="Slide ${i + 1}: ${esc(t)}"${i > 1 ? ' loading="lazy"' : ""}></a>`;
+    })
+    .join("\n")}</div>`;
+
+const clips = (rows) =>
+  `<ul class="clips">${rows
+    .map(([n, voice, ask]) => `<li><p><b>${voice}</b><span>${ask}</span></p><audio controls preload="none" src="ai-teddy-bear/voice-${n}.mp3" aria-label="${voice}, ${ask}"></audio></li>`)
+    .join("")}</ul>`;
+
+const flow = (steps) => `<ol class="flow">${steps.map(([t, d]) => `<li><b>${t}</b><span>${d}</span></li>`).join("")}</ol>`;
+
+// The public part of the agent's own pipeline document: without its title, its build status and its open problems.
+const pipeline = fs
+  .readFileSync("docs/AI-PIPELINE.md", "utf8")
+  .replace(/\r/g, "")
+  .replace(/^# .*\n+.*Rishabh Hota\n/, "")
+  .replace(/^- \*\*Status\*\*[\s\S]*?(?=\n\n)/m, "")
+  .replace(/## Open problems and where the code lives[\s\S]*?(?=\| Where \| What \|)/, "## Where the code lives\n\n")
+  .replace(/^\|[^\n]*OPEN-PROBLEMS[^\n]*\n?/m, "");
+
+const pages = {
+  "product-launch-system": {
+    title: "Steve: system design",
+    intro: "How I designed Steve, the AI Product Launch System: three pipelines, the line between what code does and what Claude decides, and how a lesson becomes a rule. Open any slide to see it full size.",
+    body: deck("product-launch-system", 900, [
+      "The system, micro and macro: how a Claude Code skill builds a brochure end to end and learns",
+      "From a final curriculum to a launch-ready brochure, day by day",
+      "The macro map: three pipelines, each feeding the next",
+      "The three pipelines: input, mechanism, output, and the files that hold each",
+      "Local-first, centrally versioned: the same pages on every Mac",
+      "A stage machine that prints or runs the one next thing",
+      "The pair room: the designer works, Claude watches each save and learns why",
+      "The operations pipeline: from measured facts to a native document, checked at each step",
+      "Code records, Claude decides: where the line between measuring and judging falls",
+      "What is learned: only people's own edits and the directors' findings",
+      "Four stages, four tests: a lesson becomes a rule only after a real test",
+    ]),
+  },
+  "ai-teddy-bear": {
+    title: "AI Teddy Bear: product and voice",
+    intro: "The product, the family's experience step by step, and the voice work behind it. Open any slide to see it full size.",
+    body:
+      deck("ai-teddy-bear", 903, [
+        "A teddy bear with its own persona and edge device intelligence", "Bedtime has become screen time", "Parents are reading aloud less",
+        "What if Teddy could come alive?", "Meet the bear", "A whole family of bears", "How Teddy teaches: spark, explain, practice, level up, master",
+        "Grandpa Bear: a lifetime of stories and lessons", "Language Bear: any new language, step by step", "Grandmaster Bear: he coaches chess",
+        "You describe the story, Teddy recites it", "The experience in seven steps", "Step 1: unbox and scan", "Step 2: make it yours", "Step 3: first hello",
+        "Step 4: tonight's story", "Step 5: phone away, the bear takes over", "Step 6: learn and grow", "Step 7: share and earn",
+        "Why a small language model: guardrails trained in", "Toy in front, voice company behind", "Where the bears go next",
+      ]) +
+      md(`## The voice, before and after
+I taught Qwen3-TTS to cry, whisper and shout on request by editing its weights directly, with no retraining.
+The male voice's whispers on request rose from **12% to 94%**, shouts from **25% to 69%** and crying from **50% to 62%**, after 7,729 test recordings.
+
+Each clip plays the **original model** first, then a short silence, then **my edited model**: the same sentence and the same seed.`) +
+      clips([["01", "Hindi, male", "crying"], ["02", "Hindi, male", "whisper"], ["03", "Hindi, male", "shout"], ["05", "Hindi, female", "crying"], ["06", "Hindi, female", "whisper"], ["07", "Hindi, female", "shout"]]) +
+      md(`### What must not change
+Here the two halves should sound the same: either no emotion was asked for, or the voice was not edited.`) +
+      clips([["04", "Hindi, male", "no emotion asked"], ["08", "Hindi, female", "no emotion asked"], ["09", "English", "crying"], ["10", "English", "shout"], ["11", "English", "no emotion asked"]]) +
+      `<p class="small">Hindi voices built from the Rasa dataset by AI4Bharat, CC BY 4.0.</p>`,
+  },
+  "oa-classification": {
+    title: "Osteoarthritis grading: system design",
+    intro: "From a knee X-ray to a doctor's report in under two minutes, and how each step checks the one before it.",
+    body:
+      `<h2>The path of an X-ray</h2>` +
+      flow([
+        ["Capture", "A knee X-ray is captured in a React or Android app and uploaded, encrypted."],
+        ["Grade", "A classification model grades it on the Kellgren–Lawrence scale."],
+        ["Find", "Segmentation models locate osteophytes, subchondral sclerosis and the joint gap."],
+        ["Double-check", "The findings are matched against the grade."],
+        ["Measure", "The length and area of each finding are calculated."],
+        ["Report", "The report is written and reaches the doctor."],
+      ]) +
+      `<figure><img src="oa-classification/xray.jpg" alt="X-ray of a left knee with osteoarthritis" loading="lazy"><figcaption class="small">A knee with osteoarthritis. ${esc(fs.readFileSync("public/docs/oa-classification/credit.txt", "utf8").trim())}</figcaption></figure>` +
+      md(`## Why two kinds of model
+A grade on its own asks a doctor to trust a number. So the grade and the evidence come from **separate models**, and they
+have to agree: a grade the findings don't support is caught before it reaches a doctor.
+
+| Model | What it answers |
+| --- | --- |
+| Classification | How severe is it, on the Kellgren–Lawrence scale? |
+| Segmentation | Where are the osteophytes, the sclerosis and the narrowed joint space, and how large are they? |
+
+Every model was custom-built in TensorFlow, with patent filings and FDA approval in mind.
+
+## In production
+| Layer | What runs there |
+| --- | --- |
+| React and Android | Capture the X-ray; the radiologist types only the patient's mobile number |
+| API Gateway | Receives the request |
+| AWS Lambda | Serves the result |
+| SageMaker and EC2 (H100) | Run the models that grade, segment and measure each X-ray |
+
+I set up a feedback loop that retrains the models on ground truth that doctors have validated.
+
+## What was measured
+| Result | Where |
+| --- | --- |
+| **96%** accuracy | Kellgren–Lawrence grading |
+| **Over 90%** concordance with radiologists | SRM Trichy trials; it surpassed the competitor RBKnee |
+| **Under two minutes** | From upload to the doctor's report |
+
+It was tested at SRM Medical College, Trichy, in a randomized controlled trial of osteoarthritis patients supervised by
+Dr. Mahesh Magadum, then deployed at Fortis Hospital, Nagarbhavi, Bengaluru, and used across three clinics.`),
+  },
+  "portfolio-agent": {
+    title: "Dumbledore: the AI pipeline",
+    intro: "How my AI concierge answers: the path of a question, retrieval, the free models behind him, and the checks on every reply.",
+    body: md(pipeline) + `<p><a href="https://github.com/rishabhhota19/portfolio" target="_blank" rel="noopener">Read the code on GitHub →</a></p>`,
+  },
+};
+
+const css = `
+:root{--paper:#f6f2ea;--surface:#fffdf8;--ink:#17150f;--muted:#5f594d;--rule:rgba(23,21,15,.13);--accent:#8a672c;color-scheme:light}
+:root[data-theme=dark]{--paper:#0c0c0e;--surface:#151518;--ink:#f3efe6;--muted:#a8a295;--rule:rgba(243,239,230,.11);--accent:#cdae72;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 "Comic Sans MS","Comic Sans","Comic Neue","Chalkboard SE",cursive;padding:32px 20px 80px}
+main{max-width:1080px;margin:auto}
+a{color:var(--accent);text-underline-offset:3px}
+a:focus-visible,audio:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:8px}
+h1{font-size:clamp(32px,6vw,56px);line-height:1.08;margin:28px 0 14px;text-wrap:balance}
+h2{font-size:clamp(25px,4vw,34px);line-height:1.15;margin:60px 0 12px}h3{font-size:21px;margin:36px 0 8px}
+p,ul,ol{max-width:72ch}.intro{font-size:20px;color:var(--muted);margin:0 0 40px}.small,.clips span{color:var(--muted);font-size:14px}
+li{margin:8px 0}code{font:.88em ui-monospace,Consolas,monospace;color:var(--accent);overflow-wrap:anywhere}
+pre,.scroll{overflow-x:auto;border:1px solid var(--rule);border-radius:20px;background:var(--surface)}
+pre{padding:20px}pre code{color:inherit;font-size:13px;line-height:1.6;overflow-wrap:normal}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:15px;line-height:1.5}
+th,td{text-align:left;vertical-align:top;padding:12px 18px;border-top:1px solid var(--rule)}thead th{border:0;color:var(--accent)}
+.deck{display:grid;gap:20px}.deck a{display:block}.deck img{display:block;width:100%;height:auto;border-radius:16px;border:1px solid var(--rule)}
+.clips,.flow{list-style:none;padding:0;max-width:none;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.clips li,.flow li{margin:0;border:1px solid var(--rule);border-radius:20px;background:var(--surface);padding:18px}
+.clips p{display:flex;justify-content:space-between;gap:12px;margin:0 0 10px}audio{width:100%;display:block}
+.flow{counter-reset:s}.flow li{counter-increment:s}.flow b{display:block;font-size:20px}.flow b::before{content:counter(s) ". ";color:var(--accent)}.flow span{color:var(--muted)}
+figure{margin:40px 0 0}figure img{display:block;max-width:min(100%,420px);height:auto;border-radius:20px}figcaption{margin-top:10px}
+footer{margin-top:64px;border-top:1px solid var(--rule);padding-top:24px}`;
+
+for (const [slug, p] of Object.entries(pages)) {
+  const back = `<a href="/projects/${slug}">← Back to the project</a>`;
+  fs.writeFileSync(
+    `public/docs/${slug}.html`,
+    `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(p.title)} · Rishabh Hota</title><meta name="description" content="${esc(p.intro)}"><link rel="icon" href="/icon.svg">
+<script>try{var t=localStorage.getItem('theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){}</script>
+<style>${css}</style></head><body><main>
+${back}<h1>${esc(p.title)}</h1><p class="intro">${esc(p.intro)}</p>
+${p.body}
+<footer>${back}</footer>
+</main></body></html>
+`,
+  );
+}
+console.log(`docs: ${Object.keys(pages).length} pages in public/docs`);

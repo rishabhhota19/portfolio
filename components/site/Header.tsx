@@ -129,7 +129,7 @@ export function Header() {
               data-umami-event="ask_open"
               data-umami-event-from="header"
               className="btn-ghost !border-transparent !px-3 lg:!px-4"
-              aria-label={agentOpen ? "Close Dumbledore" : "Ask Dumbledore, my AI agent"}
+              aria-label={agentOpen ? "Close Dumbledore" : "Ask Dumbledore, my AI concierge"}
             >
               <SparkleIcon className="size-[1.15em]" />
               <span className="hidden lg:inline">{agentOpen ? "Close Dumbledore" : "Ask Dumbledore"}</span>

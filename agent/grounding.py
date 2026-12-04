@@ -6,9 +6,9 @@ what the sources do not support, before the answer is final.
       ─► accepted only when each quoted claim really is in the answer, and the rewrite passes the output guard and
          keeps the answer's size ─► the corrected answer replaces the streamed one (api/index.py sends "replace")
 
-Why: the small writers mix results between projects when two sit close in their context. "LCSNet achieved 98%
+Why: the small writers mix results between projects when two sit close in their context. "LCSNet achieved 96%
 accuracy on osteoarthritis X-ray grading" was said on the live site (LCSNet: dental caries, F1 71.7% and IoU 56.8%;
-the 98% is the osteoarthritis project). Retrieval now puts the right paper first, and PROFILE still names both; this
+the 96% is the osteoarthritis project). Retrieval now puts the right paper first, and PROFILE still names both; this
 check reads the finished answer and the sources together, which the writer never does. The model decides what is
 unsupported; the code only checks that the checker quoted the answer and that its rewrite is safe to show.
 

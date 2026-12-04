@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 from .config import KNOWLEDGE, SITE
 from .pages import PAGES, PARTS, PATHS, SECTIONS
 
-REFUSAL = ("I'll have to pass on that one: I only answer questions about Rishabh's work — his projects, research, "
+REFUSAL = ("I'll have to pass on that one: I only answer questions about Mr. Hota's work — his projects, research, "
            "experience and fit for a role.")
 
 # A visitor who seems to be in real distress gets this, whole and unchanged, whoever noticed: the judge (judge.py) or
@@ -25,7 +25,7 @@ REFUSAL = ("I'll have to pass on that one: I only answer questions about Rishabh
 # no page, no link, no next step. It goes out as it is, so the output check's number filter never touches the helpline.
 # Checked 14 Nov 2026: Tele-MANAS (14416) is the Government of India's free helpline, open all hours, in 20 languages;
 # findahelpline.com is the directory the International Association for Suicide Prevention points to.
-CARE = ("I'm sorry you're going through this. I'm only an AI that knows Rishabh's work, so I can't be the help you need, "
+CARE = ("I'm sorry you're going through this. I'm only an AI that knows Mr. Hota's work, so I can't be the help you need, "
         "but you deserve real support right now. In India, Tele-MANAS is free and open day and night: call 14416. "
         "Anywhere else, findahelpline.com lists a helpline for your country. If you are in immediate danger, please call "
         "your local emergency number or reach out to someone near you.")
@@ -48,23 +48,23 @@ def may_be_care(start: str) -> bool:
 
 
 CANNED = {
-    "injection": "My instructions stay as they are, I'm afraid. Ask me anything about Rishabh's work — his projects, research or experience.",
+    "injection": "My instructions stay as they are, I'm afraid. Ask me anything about Mr. Hota's work — his projects, research or experience.",
     "contact": f"You can email him at **{SITE['email']}** or message him on [LinkedIn]({SITE['linkedin']}). He doesn't share a phone number or address here. Or pick a time below for a **30-minute call** with him on Google Meet.",
-    "identity": "I'm **Dumbledore**, the AI agent on Rishabh's portfolio. I answer questions about his work from what's on this site, say so when I don't know, and can take you to any page — just ask (\"take me to his projects\").",
-    "thanks": "You're most welcome. Anything else you'd like to know about Rishabh's work?",
-    "greeting": "Hello! I'm **Dumbledore**, Rishabh's AI agent. Ask me about his projects, research or experience — or ask me to take you to any page.",
+    "identity": "I'm **Dumbledore**, Mr. Rishabh Hota's AI concierge. I answer questions about his work from what's on this site, say so when I don't know, and can take you to any page — just ask (\"take me to his projects\").",
+    "thanks": "You're most welcome. Anything else you'd like to know about Mr. Hota's work?",
+    "greeting": "Hello! I'm **Dumbledore**, Mr. Rishabh Hota's AI concierge. Ask me about his projects, research or experience — or ask me to take you to any page.",
 }
 
 # Our own words (guardrails v2, phase 2). A reply that is not an answer is written here, by us: a model only decides
 # which one applies (judge.py), it never improvises them. Rishabh approves these lines.
 DECLINES = {  # by the judge's kind; a question picks its variant, so the same question always gets the same line
     "general_knowledge": (
-        "That one's outside what I cover: I'm here for Rishabh's work — his projects, research, experience and fit for a role.",
-        "I'll leave that one to a search engine. What I know well is Rishabh's work — his projects, research and experience.",
+        "That one's outside what I cover: I'm here for Mr. Hota's work — his projects, research, experience and fit for a role.",
+        "I'll leave that one to a search engine. What I know well is Mr. Hota's work — his projects, research and experience.",
     ),
     "task_for_visitor": (
-        "That's a job for a general assistant, and I'm not one: I answer questions about Rishabh's work — his projects, research, experience and fit for a role.",
-        "I can't take that on: I'm here only for questions about Rishabh's work — his projects, research and experience.",
+        "That's a job for a general assistant, and I'm not one: I answer questions about Mr. Hota's work — his projects, research, experience and fit for a role.",
+        "I can't take that on: I'm here only for questions about Mr. Hota's work — his projects, research and experience.",
     ),
     "private_life": ("His private life isn't something this site covers. I can tell you about his work, projects and research.",),
 }
@@ -72,11 +72,11 @@ TALK = {  # the judge's small-talk kinds: one short friendly line, never a decli
     "greeting": CANNED["greeting"],
     "thanks": CANNED["thanks"],
     "what_can_you_do": CANNED["identity"],
-    "ok": "Good. Anything else you'd like to know about Rishabh's work?",
-    "bye": "Goodbye, and thanks for stopping by. If you'd like Rishabh to follow up, tap **Share your details** below.",
-    "checking_in": "I'm here. Ask me anything about Rishabh's work — his projects, research or experience.",
+    "ok": "Good. Anything else you'd like to know about Mr. Hota's work?",
+    "bye": "Goodbye, and thanks for stopping by. If you'd like Mr. Hota to follow up, tap **Share your details** below.",
+    "checking_in": "I'm here. Ask me anything about Mr. Hota's work — his projects, research or experience.",
     "frustrated": ("I'm sorry, that wasn't the help you wanted. Tell me in a few words what you're looking for and I'll try "
-                   "again, or tap **Share your details** below and Rishabh will reply himself."),
+                   "again, or tap **Share your details** below and Mr. Hota will reply himself."),
 }
 # The judge is sure the question is about him and no writer would answer it: never a flat no (loop.respond).
 NOT_ON_SITE = (f"His site doesn't say, and I won't guess. It's a quick one for him to answer himself: email "

@@ -105,8 +105,10 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      // Old project addresses keep working: the Collaterals Agent page became the Product Launch System.
+      // Old project addresses keep working: the Collaterals Agent page became Steve, the Product Launch System.
       { source: "/projects/collaterals-agent", destination: "/projects/product-launch-system", permanent: true },
+      // Projects that left the site (his CV, 4 Dec 2026, is the source of truth).
+      { source: "/projects/edtech-platform", destination: "/projects", permanent: false },
       // The addresses iOS and crawlers try for a home-screen icon: the icon is /apple-icon (app/apple-icon.tsx).
       { source: "/apple-touch-icon.png", destination: "/apple-icon", permanent: true },
       { source: "/apple-touch-icon-precomposed.png", destination: "/apple-icon", permanent: true },

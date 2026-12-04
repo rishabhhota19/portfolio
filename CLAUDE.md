@@ -107,13 +107,13 @@ titles and paths, token counts and reply fingerprints for 2 hours, never the vis
 `docs/handoff/RAG-PIPELINE.md`. Read it before touching `agent/`.
 
 ## Content rules he set
-- The Product Launch System project never names his employer in its write-up.
-- OA project facts: KL grading 98% accuracy and AUC; segmentation double-check; report in under 2 min; randomised
-  controlled trial at **SRM Trichy** (Dr. Mahesh Magadum); deployed at Fortis Nagarbhavi; TensorFlow, EC2 H100, Lambda, API Gateway.
-- Publications (`content/publications/`, 8 entries): 3 published — LCSNet (Elsevier, Intelligence-Based Medicine), the
-  DIDSS chapter (Springer), COVIS-Health (IEEE ICAIHC 2025); 1 submitted — COVID-19 chest CT (Inderscience); 3 under
-  review — QFPViT, the quantum feature maps study, COVID-19 multimodal (Inderscience); 1 in progress — OA agentic AI.
-  The wording is "Published with Elsevier, Springer and IEEE; COVID-19 work submitted to Inderscience". Never say
-  "published in Inderscience". One status word per paper, the one in its `status` field.
-- Years: "nearly 4 years in industry and 6 years of AI research" (he is still to confirm this and "founding", M32).
+- The Product Launch System is called **Steve** on both sites (4 Dec 2026); its address stays `/projects/product-launch-system`. His CV names Simplilearn, and he has permission to show it.
+- **View detailed docs** buttons (both sites): a project's `docs:` front matter names its static page in `public/docs/`. Pages are
+  written by `npm run docs` (`scripts/build-docs.mjs`); the agent does not read them.
+- **His CV is the only source of truth for facts** (4 Dec 2026: `Desktop/resume/04-12-2026`, also `public/resume.pdf`). CV and
+  site disagree: the CV wins. Services and Writing are not in it.
+- OA: 96% accuracy (no AUC claim), report in under 2 min, randomized controlled trial at SRM Trichy, production at Fortis
+  Nagarbhavi, 3 clinics. His title there is "AI Engineer", on the founding team (never "founding engineer").
+- Years: "3.5+ years in AI research & engineering". Papers: 10 (3 published, 1 presented, 6 on the way). One status word per
+  paper, the one in its `status` field. Never say "published in Inderscience" (2 submitted).
 - Images on the site must be licensed and credited (e.g. the OA X-ray, CC BY-SA 3.0, credit shown under it).
