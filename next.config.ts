@@ -97,6 +97,7 @@ const resumeRules = [
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: { agentUpgrade: "security" },
   poweredByHeader: false,
   async headers() {
     // Later rules win for the same header, so the 3D paths and the résumé end up with their own values.
