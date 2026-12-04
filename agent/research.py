@@ -2,7 +2,7 @@
 
     search_site(query)  the best passages of his site for one topic: the vectors' 8 closest, then the second vote
                         keeps 4 (rag.py)
-    open_page(path)     one of his pages in full, by its path from PAGES
+    open_page(path)     one of his pages in full, by its path from PAGES; with an #anchor, that item of the page in full
 
 What to search, how often and when to stop is the writer model's call, within the loop's budgets. (A planner model
 and a rules plan that split a job description into points ran here until the loop replaced them, 27 Nov 2026.)
@@ -10,7 +10,7 @@ and a rules plan that split a job description into points ran here until the loo
 
 from langchain_core.tools import tool
 
-from .pages import PATHS
+from .pages import PATHS, page_of
 from .rag import load as load_index, rerank, search
 
 
@@ -25,11 +25,15 @@ async def search_site(query: str) -> list[dict]:
 @tool
 def open_page(path: str) -> list[dict]:
     """Read one of his pages in full, by its path from PAGES (e.g. /projects/product-launch-system)."""
-    clean = path.split("#")[0].rstrip("/") or "/"
+    clean, _, anchor = path.strip().partition("#")
+    clean = clean.rstrip("/") or "/"
     if clean not in PATHS:
         return []
     chunks, _ = load_index()
-    return [c for c in chunks if c["url"].rstrip("/") == clean]
+    page = [c for c in chunks if c["url"].rstrip("/") == clean]
+    if anchor and (item := [c for c in page if page_of(c)[1] == f"{clean}#{anchor}"]):
+        return item  # one role, paper or service of a section page
+    return sorted(page, key=lambda c: not c["id"].startswith("page:"))  # a section's own list first, then its items
 
 
 TOOLS = [search_site, open_page]  # what the writer can call; the page and the booking card are its reply's first line

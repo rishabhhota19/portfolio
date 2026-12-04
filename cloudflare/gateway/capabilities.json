@@ -47,14 +47,6 @@
   "tools": true,
   "tools_passed": "2/2"
  },
- "cf-nemotron": {
-  "median_ms": 45,
-  "unmeasured": "no answer (no key here, or the model is not served)"
- },
- "cf-qwen3-a3b": {
-  "median_ms": 41,
-  "unmeasured": "no answer (no key here, or the model is not served)"
- },
  "cf-scout": {
   "first_line": true,
   "first_line_passed": "2/2",

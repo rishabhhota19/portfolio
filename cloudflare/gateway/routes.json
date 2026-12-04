@@ -1,5 +1,5 @@
 {
- "version": "fa34c0c505b4",
+ "version": "d383dfa08264",
  "providers": {
   "groq": {
    "url": "https://api.groq.com/openai/v1",
@@ -289,40 +289,6 @@
    "reasoning": false,
    "extra": {}
   },
-  "cf-nemotron": {
-   "provider": "cloudflare",
-   "model": "@cf/nvidia/nemotron-3-120b-a12b",
-   "rpm": 300,
-   "rpd": 0,
-   "tpm": 0,
-   "tpd": 0,
-   "context": 32000,
-   "neurons": [
-    45455,
-    136364
-   ],
-   "reasoning": false,
-   "extra": {}
-  },
-  "cf-qwen3-a3b": {
-   "provider": "cloudflare",
-   "model": "@cf/qwen/qwen3-30b-a3b-fp8",
-   "rpm": 300,
-   "rpd": 0,
-   "tpm": 0,
-   "tpd": 0,
-   "context": 32000,
-   "neurons": [
-    4625,
-    30475
-   ],
-   "reasoning": false,
-   "extra": {
-    "chat_template_kwargs": {
-     "enable_thinking": false
-    }
-   }
-  },
   "or-lightning": {
    "provider": "openrouter",
    "model": "nvidia/nemotron-3.5-lightning:free",
@@ -451,14 +417,13 @@
  },
  "roles": {
   "writer-L1": {
-   "max_tokens": 200,
+   "max_tokens": 600,
    "effort": "low",
    "timeout": 10,
    "pool": [
     "groq-20b",
     "nv-nemotron-lightning",
     "gemini-lite-3.1",
-    "cf-qwen3-a3b",
     "cf-glm",
     "cf-20b",
     "gemini-lite-3.5",
@@ -476,14 +441,13 @@
     "nv-nemotron-ultra",
     "cf-120b",
     "sn-deepseek",
-    "cf-nemotron",
     "sn-120b",
     "or-ultra",
     "gemini-flash-3.8"
    ]
   },
   "writer-L2": {
-   "max_tokens": 300,
+   "max_tokens": 600,
    "effort": "low",
    "timeout": 15,
    "pool": [
@@ -492,7 +456,6 @@
     "nv-nemotron-lightning",
     "gemini-lite-3.5",
     "groq-qwen",
-    "cf-qwen3-a3b",
     "cf-gemma",
     "cf-llama70b",
     "gemini-lite-3.1",
@@ -503,7 +466,6 @@
     "nv-nemotron-ultra",
     "cf-120b",
     "sn-deepseek",
-    "cf-nemotron",
     "sn-120b",
     "or-ultra",
     "gemini-flash-3.8",
@@ -525,7 +487,6 @@
     "cf-120b",
     "groq-qwen",
     "sn-deepseek",
-    "cf-nemotron",
     "sn-120b",
     "gemini-flash-3.6",
     "gemini-flash-3",
@@ -533,7 +494,6 @@
     "gemini-lite-3.5",
     "gemini-flash-3.8",
     "nv-nemotron-lightning",
-    "cf-qwen3-a3b",
     "cf-gemma",
     "cf-llama70b",
     "gemini-lite-3.1",
@@ -592,7 +552,10 @@
   "fair_share": 0.1,
   "pace": 3,
   "neuron_margin": 0.97,
-  "reasoning_headroom": 250,
+  "reasoning_headroom": {
+   "low": 250,
+   "medium": 900
+  },
   "ttl": {
    "minute": 120,
    "hour": 7200,

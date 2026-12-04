@@ -21,7 +21,7 @@ every collateral a product launch needs.
 
 - **7–15 days of work, cut to 1 day.**
 - **Passed internal testing** and was handed over to the directors. It is now an internal tool.
-- **It improves itself:** it wrote, tested and shipped **24 of its own 150 versions**.
+- **150 versions shipped so far.** Steve improves itself: it wrote, tested and shipped 24 of them on its own.
 - **115,000 lines of Python and 932 tests.**
 - **A complete 29-page draft in one pass**, written only from supplied sources.
 

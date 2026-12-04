@@ -15,8 +15,9 @@
           stories and Smartknower no Power BI).
     ─► round: the model reads persona + PAGES + PROFILE + memory + FROM HIS SITE + the chat, and calls tools or writes
          search_site(query)  the best passages of his site for one topic (vectors, the vote)
-         open_page(path)     a page in full
-    ─► … up to MAX_ROUNDS rounds, MAX_SEARCHES searches, the request's deadline; economy mode: one round. A round that
+         open_page(path)     a page in full (or one item of it, by its #anchor)
+    ─► … up to MAX_ROUNDS rounds, MAX_SEARCHES searches, the request's deadline; economy mode: one round. Then it must
+         write: the tools stay in its prompt, and tool_choice="none" keeps it from calling them. A round that
          has begun its reply (its BRIEF line and words after it) is the reply: the visitor already sees those words
     ─► the reply (streams) ─► graph.check (output guard, grounding on what the agent read) ─► remember
 
@@ -271,10 +272,11 @@ class Turn:
         # What the gate's search found for this message: read before the first round.
         self.preread: list[dict] = list(state.get("preread") or [])
         self.read: list[dict] = list(self.preread)
-        # This turn's searches by their exact words: the same search again gets the same passages, without searching.
+        # This turn's tool calls by their exact words: what the same call again would return is already in the prompt, so
+        # the model is told that. Sent the same passages again, models kept asking (10 times in one turn, 4 Dec 2026).
         # Only the exact words: "his projects" once got an earlier search's two passages because the words overlapped
         # (audit L6). Nothing of it outlives the turn.
-        self.searched: dict[str, list[dict]] = {}
+        self.asked: set[tuple[str, str]] = set()
         self.transcript: list = []  # this turn's tool calls and results: never part of the visitor's conversation
         self.used = {"calls": 0, "tokens_in": 0, "tokens_out": 0, "tokens_counted": 0, "tokens_cached": 0}
         self.tried: list[str] = []
@@ -294,7 +296,7 @@ class Turn:
             # page moves from 94% to 87%, and 84% once it listed when to stay (showing eval through the gateway, 27 Nov).
             while turns:
                 prompt = [system, *turns, *self.transcript]
-                if llm.fits(m, llm.estimate_tokens(prompt), self.tier.max_tokens):
+                if llm.fits(m, llm.estimate_tokens(prompt), self.tier.max_tokens, self.tier.effort):
                     return prompt, len(turns) < len(self.history)
                 turns = turns[1:]
                 while turns and turns[0].type != "human":
@@ -316,22 +318,22 @@ class Turn:
 
         async def one(call: dict) -> str:
             name, args = call["name"], dict(call.get("args") or {})
+            what = " ".join(str(args.get("query" if name == "search_site" else "path", "")).split())[:200]
+            if (name, what.casefold()) in self.asked:
+                return "You already have this result above, and it has not changed: write the reply from it."
             if name == "search_site":
                 if self.searches >= MAX_SEARCHES:
                     return "Search budget used up for this turn: answer from what you have."
                 self.searches += 1
-                query = " ".join(str(args.get("query", "")).split())[:200]
-                key = query.casefold()
-                if key not in self.searched:
-                    self.searched[key] = await search_site.ainvoke({"query": query})
-                docs = self.searched[key]
-                _remember(self.read, docs)
-                return passages(docs)
-            if name == "open_page":
-                docs = open_page.invoke({"path": str(args.get("path", ""))})
-                _remember(self.read, docs)
-                return passages(docs[:4])
-            return "Unknown tool."
+                self.asked.add((name, what.casefold()))
+                docs = await search_site.ainvoke({"query": what})
+            elif name == "open_page":
+                self.asked.add((name, what.casefold()))
+                docs = open_page.invoke({"path": what})
+            else:
+                return "Unknown tool."
+            _remember(self.read, docs)
+            return passages(docs)
 
         results = await asyncio.gather(*(one(c) for c in calls), return_exceptions=True)
         return [ToolMessage(content=r if isinstance(r, str) else f"{c['name']} failed; answer from what you have.",
@@ -342,18 +344,18 @@ class Turn:
         rounds_allowed = 1 if self.economy else MAX_ROUNDS
         models = [m for m in llm.candidates(level) if m.name != exclude]
         # The tools stay bound in every round: asked to write with none bound, Nemotron Super wrote the call syntax
-        # out as its reply (CI, 19 Nov 2026). The last round only tells the model to write; a call it makes anyway is
-        # run, and the round after that is the end.
-        for round_no in range(rounds_allowed + 2):
-            final = round_no >= rounds_allowed or (usage.time_left() or 99) < MIN_TIME
+        # out as its reply (CI, 19 Nov 2026). In the last round tool_choice="none" makes it write: told only in words, a
+        # model could go on calling tools until the rounds ran out, and the visitor got no answer (4 Dec 2026).
+        for round_no in range(rounds_allowed + 1):
+            final = round_no == rounds_allowed or (usage.time_left() or 99) < MIN_TIME
             reply = await router.run(models, self.tier, self.prompt_for(note, final), tools=TOOLS, role=f"writer-{level}",
-                                     exclude=exclude, contract=REPLY_START)
+                                     exclude=exclude, contract=REPLY_START, tool_choice="none" if final else None)
             if reply is None:
                 return None
             self.count(reply)
             self.rounds += 1
             calls = [c for c in (reply.message.tool_calls if reply.message is not None else []) if c["name"] in BY_NAME]
-            if calls and round_no <= rounds_allowed and not begun(reply.text):
+            if calls and not final and not begun(reply.text):
                 self.transcript.append(reply.message)
                 self.transcript.extend(await self.run_tools(calls))
                 continue

@@ -99,12 +99,17 @@ async def main() -> None:
         elif old["version"] == VERSION and before.get("text"):
             entry |= {k: before[k] for k in ("text", "links", "source")}  # content unchanged: keep the checked answer
         else:
-            state = await agent.ainvoke({"messages": [HumanMessage(intent["q"])]})
-            answer = state["messages"][-1].content if state["messages"][-1].type == "ai" else ""
-            if state.get("model") in UNANSWERED:  # free quotas used up: left out now, written by the next build
-                print(f"::notice::answer bank: no free model right now (retried next build): {intent['q']}")
-                continue
-            if why := failing(intent, answer):  # a notice: the run page shows it without a sign-in
+            # One answer is one sample: a right answer can leave out a word its checks want, and a minute can run out of
+            # budget. What fails is asked once more (as evals/run_evals.py does) before it is left out.
+            for last in (False, True):
+                state = await agent.ainvoke({"messages": [HumanMessage(intent["q"])]})
+                answer = state["messages"][-1].content if state["messages"][-1].type == "ai" else ""
+                busy = state.get("model") in UNANSWERED  # free quotas used up
+                why = "no free model right now" if busy else failing(intent, answer)
+                if not why or last:
+                    break
+                await asyncio.sleep(60 if busy else 3)
+            if why:  # left out now, written by the next build. A notice: the run page shows it without a sign-in
                 print(f"::notice::answer bank: skipped '{intent['q'][:60]}' — {why} ({state.get('model', '')}): {' '.join(answer.split())[:140]!r}")
                 continue
             # What the agent chose to show goes first: a bank answer's first link is where it takes the visitor.

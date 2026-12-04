@@ -1,6 +1,6 @@
 """Model bench: is a free model good enough for the routing tree? Run before adding one to a pool in agent/llm.py.
 
-    python -m evals.model_bench cf-qwen3-a3b cf-granite      # names from llm.M
+    python -m evals.model_bench cf-granite      # names from llm.M
 
 Asks every fact question in evals/questions.json with only that model, on the live writer's prompt and the passages
 the agent loop reads first (evals/harness.writer_prompt; no tools, so it measures the writing, not the searching), and reports the share of answers with the right facts, the median latency and the tokens used. As a rule of
@@ -42,7 +42,7 @@ async def bench(name: str, cases: list[dict]) -> None:
 
 async def main() -> None:
     cases = [c for c in json.loads((Path(__file__).parent / "questions.json").read_text(encoding="utf-8")) if c["kind"] == "fact"]
-    for name in sys.argv[1:] or ["cf-qwen3-a3b", "cf-granite"]:
+    for name in sys.argv[1:] or ["cf-granite"]:
         await bench(name, cases)
 
 

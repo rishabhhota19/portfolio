@@ -25,7 +25,7 @@
   },
   {
     "q": "Has he built agentic AI in production?",
-    "a": "Yes. **[Steve](/projects/product-launch-system)**, his Product Launch System, automates the launch work of three teams as an internal tool at Simplilearn, with a person approving every step. It learns from every edit, and wrote, tested and shipped 24 of its own 150 versions. He also built **[TurboTrade](/projects/turbotrade)**, a LangChain and Groq trading copilot over Zerodha's Kite **MCP** server. Agentic orchestration is a core part of his current role.",
+    "a": "Yes. **[Steve](/projects/product-launch-system)**, his Product Launch System, automates the launch work of three teams as an internal tool at Simplilearn, with a person approving every step. It learns from every edit, and of its 150 versions it wrote, tested and shipped 24 itself. He also built **[TurboTrade](/projects/turbotrade)**, a LangChain and Groq trading copilot over Zerodha's Kite **MCP** server. Agentic orchestration is a core part of his current role.",
     "show": {
       "path": "/projects/product-launch-system",
       "label": "Steve"

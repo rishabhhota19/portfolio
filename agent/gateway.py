@@ -24,9 +24,9 @@ import time
 
 import openai
 import sentry_sdk
-from langchain_openai import ChatOpenAI
 
 from .config import env
+from .llm import Chat
 
 DOWN_FOR = 60  # seconds this instance calls providers directly after the gateway itself failed
 REPORT_EVERY = 600  # seconds between two Sentry reports of a configuration error (each would be the same report)
@@ -68,7 +68,7 @@ def ascii_regex(pattern: str) -> str:
 
 
 def client(role: str, max_tokens: int, timeout: float, contract: str | None = None, exclude: list[str] | None = None,
-           caller: str = "") -> ChatOpenAI:
+           caller: str = "") -> Chat:
     """timeout: how long this call may take; the gateway is told (x-deadline-ms) and answers "busy" before it runs out.
     exclude: models (as "provider/model") the gateway must not use: a second opinion asks a different one.
     caller: the visitor's network (hashed): the gateway books that network's fair share of each daily limit."""
@@ -83,7 +83,7 @@ def client(role: str, max_tokens: int, timeout: float, contract: str | None = No
         headers["x-budget-share"] = env("GATEWAY_SHARE")
     if only := pinned(role):
         headers["x-only-model"] = only
-    return ChatOpenAI(
+    return Chat(
         base_url=env("GATEWAY_URL"),
         api_key=env("GATEWAY_KEY"),
         model=f"dumbledore/{role}",

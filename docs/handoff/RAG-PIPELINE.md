@@ -1,6 +1,6 @@
 # Dumbledore: the path of a question
 
-Updated 3 Dec 2026, from the code on branch `audit-fixes`. Paths are from the repo root. Check a detail against
+Updated 5 Dec 2026, from the code on `main`. Paths are from the repo root. Check a detail against
 `agent/graph.py` and `agent/loop.py` before you rely on it, and update this note in the same commit when the path
 changes. The reader-facing version is `docs/AI-PIPELINE.md`.
 
@@ -59,8 +59,11 @@ tokens. Economy means one tool round and a shorter reply.
 4. **Pre-read**: the gate's own search (the joined text for a follow-up), put through the second vote
    (`rag.rerank`, TinyBERT fused 1:2 with the vectors) and cut to 4 passages. It opens the prompt as FROM HIS SITE.
 5. **Write** (`Turn.write`): one writer from the level's pool, with two tools (`agent/research.py`):
-   `search_site(query)` (8 closest, the vote, best 4) and `open_page(path)` (one page from the site map). Up to 3
-   tool rounds and 8 searches a turn; with under 8 s left the model is told to write now. A round that has begun its
+   `search_site(query)` (8 closest, the vote, best 4) and `open_page(path)` (a page from the site map in full, or
+   with an #anchor that item of it). The same call twice gets "you already have this", not the same text. Up to 3 tool
+   rounds and 8 searches a turn; after that, or with under 8 s left, the model must write (`tool_choice="none"`, with
+   the tools still in the prompt). How long an answer is, is the prompt's call: the token limit (`llm.ANSWER_ROOM`, 600
+   for every level) is only a safety limit above the longest good answer measured (530 tokens). A round that has begun its
    reply (the first line and words after it) is the reply: its tool calls are not run. The prompt is
    `prompts.agent_prompt`: persona and rules, the site map, `content/profile/core.md` (always), the answer shape for
    the level, the memory notes and the pre-read.
@@ -116,8 +119,8 @@ has 45 s (`usage.DEADLINE`); Vercel stops the function at 60 s.
 - **Roles, not models.** The agent asks for a role: `writer-L1`, `writer-L2`, `writer-L3`, `checker` (grounding and
   the care check), `summary` (the chat summary at End chat). `planner` is still exported to `routes.json` but the agent
   no longer calls it. Pools live in `agent/llm.py`: `TIERS` (L1 to L3, with spill-over to the neighbours, `SPILL`),
-  `GROUNDING_POOL`, `SUMMARY_POOL`. 28 models are registered and 25 are in a pool, across Groq, NVIDIA, Gemini,
-  Cloudflare Workers AI, OpenRouter and SambaNova (23 without the optional SambaNova key).
+  `GROUNDING_POOL`, `SUMMARY_POOL`. 26 models are registered and 23 are in a pool, across Groq, NVIDIA, Gemini,
+  Cloudflare Workers AI, OpenRouter and SambaNova (21 without the optional SambaNova key).
 - **The model gateway** (`cloudflare/gateway/`, Worker `rishabh-gateway`). With `GATEWAY_URL` and `GATEWAY_KEY` set,
   `router.run` hands every role call to it (`router.via_gateway`, client in `agent/gateway.py`). The gateway walks the
   role's pool from `routes.json` (exported from `llm.py` and `usage.py` by `agent/export_routes.py`), books each model

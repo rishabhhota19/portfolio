@@ -79,7 +79,7 @@ async def on_error(m: FreeModel, err: Exception) -> None:
         # The provider's whole account (OpenRouter's 50 a day, Cloudflare's neurons): every model of it would say the same.
         where = f"paused:provider:{m.provider}" if usage.account_wide(m.provider, daily) else f"paused:{m.name}"
         await usage.pause(where, min(seconds, 3600))
-    elif status in (401, 403, 404):  # bad key or model: every visitor would fail the same way
+    elif status in (401, 403, 404, 410):  # bad key, or a model that is gone: every visitor would fail the same way
         if await usage.failed_networks(m.name) >= usage.OUTAGE_NETWORKS:
             await usage.pause(f"paused:{m.name}", 3600)
     else:  # 5xx, timeout, connection error
@@ -92,13 +92,14 @@ async def on_error(m: FreeModel, err: Exception) -> None:
 
 async def run(models: list[FreeModel], tier: Tier, prompt_for: Callable[[FreeModel], tuple[list, bool] | None],
               tools: list | None = None, role: str | None = None, contract: str | None = None,
-              exclude: str = "") -> Answer | None:
+              exclude: str = "", tool_choice: str | None = None) -> Answer | None:
     """Tries `models` in order; returns the first real answer, or None if every free model is out of budget.
-    With `tools`, the models may call them: a reply of tool calls and no text counts as an answer too.
+    With `tools`, the models may call them: a reply of tool calls and no text counts as an answer too. With
+    tool_choice="none" they see the tools and their results but must write.
     With a `role` and the gateway on (gateway.py), the gateway picks the model instead; `contract` is a regex the
     reply's first line must match (the gateway drops a model whose reply doesn't)."""
     if role and gateway.enabled():
-        answer = await via_gateway(tier, prompt_for, tools, role, contract, exclude)
+        answer = await via_gateway(tier, prompt_for, tools, role, contract, exclude, tool_choice)
         if answer is not False:
             return answer  # an answer, or None: the gateway's pool is busy (asking the same models directly won't help)
     pool = (tuple(m.name for m in models), usage.CALLER.get())  # per caller: one visitor's request never blocks others
@@ -132,7 +133,7 @@ async def run(models: list[FreeModel], tier: Tier, prompt_for: Callable[[FreeMod
                 continue  # the conversation can't fit this model at all
             prompt, trimmed = built
             prompt_tokens = llm.estimate_tokens(prompt)
-            booked = prompt_tokens + tier.max_tokens + (llm.REASONING_HEADROOM if m.reasoning else 0)
+            booked = prompt_tokens + tier.max_tokens + m.thinking(tier.effort)
             reservation, why = await usage.reserve(m, booked, m.neurons_for(prompt_tokens, tier.max_tokens), paced)
             if reservation is None:
                 minute_limited |= why == "minute"
@@ -143,7 +144,7 @@ async def run(models: list[FreeModel], tier: Tier, prompt_for: Callable[[FreeMod
             timeout = tier.timeout if left is None else max(MIN_CALL, min(tier.timeout, left - 2))
             client = m.client(tier.max_tokens, tier.effort, timeout)
             try:
-                async for chunk in (client.bind_tools(tools) if tools else client).astream(prompt):
+                async for chunk in bound(client, tools, tool_choice).astream(prompt):
                     reply = chunk if reply is None else reply + chunk
                     chunk_in, chunk_out, chunk_cached = llm.tokens_used(chunk)
                     tokens_in, tokens_out, cached = max(tokens_in, chunk_in), max(tokens_out, chunk_out), max(cached, chunk_cached)
@@ -158,6 +159,8 @@ async def run(models: list[FreeModel], tier: Tier, prompt_for: Callable[[FreeMod
                 continue
             if reply is None:  # the stream ended without a single chunk
                 await usage.refund(reservation)
+                failed.add(m.name)
+                print(f"[router] {m.name} sent nothing: the next model answers")
                 continue
             # Groq doesn't count cached prompt tokens against its limits, so neither do we.
             counted = tokens_in - (cached if m.provider == "groq" else 0) + tokens_out
@@ -170,6 +173,8 @@ async def run(models: list[FreeModel], tier: Tier, prompt_for: Callable[[FreeMod
                 continue
             if reply.text.strip() or (tools and reply.tool_calls):
                 return Answer(reply.text, m.name, tokens_in, tokens_out, cached, depth, trimmed, tried, reply)
+            failed.add(m.name)
+            print(f"[router] {m.name} sent no words: the next model answers")
     if not tried and pool[1]:
         if len(_none_left) > 5000:
             _none_left.clear()
@@ -177,13 +182,23 @@ async def run(models: list[FreeModel], tier: Tier, prompt_for: Callable[[FreeMod
     return None
 
 
+def bound(client, tools: list | None, tool_choice: str | None):
+    """The client with the tools this call may use, if any."""
+    if not tools:
+        return client
+    return client.bind_tools(tools, tool_choice=tool_choice) if tool_choice else client.bind_tools(tools)
+
+
 def finished(reply) -> bool:
     """Did the reply end on its own? One cut by its token limit ("length") or by a filter is part of an answer, and
-    is never kept as the whole one. A reply that names no reason counts as finished: not every provider sends one."""
-    return (reply.response_metadata or {}).get("finish_reason") not in ("length", "content_filter")
+    is never kept as the whole one. A reply that names no reason counts as finished: not every provider sends one. Cloudflare
+    and OpenRouter repeat the reason on several chunks, and LangChain joins them ("lengthlength")."""
+    reason = str((reply.response_metadata or {}).get("finish_reason") or "")
+    return "length" not in reason and "content_filter" not in reason
 
 
-async def via_gateway(tier, prompt_for, tools, role: str, contract: str | None, exclude: str = "") -> "Answer | None | bool":
+async def via_gateway(tier, prompt_for, tools, role: str, contract: str | None, exclude: str = "",
+                      tool_choice: str | None = None) -> "Answer | None | bool":
     """One call through the gateway, which walks the role's pool itself (gateway.py says what its failures mean).
     The prompt is built once, for the widest model the gateway may pick (llm.window: its context, or its per-minute
     token cap): the gateway skips any model it does not fit, so the 64k-context models get the whole conversation and
@@ -208,7 +223,7 @@ async def via_gateway(tier, prompt_for, tools, role: str, contract: str | None, 
         reply = None
         tokens_in = tokens_out = cached = 0
         try:
-            async for chunk in (client.bind_tools(tools) if tools else client).astream(prompt):
+            async for chunk in bound(client, tools, tool_choice).astream(prompt):
                 reply = chunk if reply is None else reply + chunk
                 chunk_in, chunk_out, chunk_cached = llm.tokens_used(chunk)
                 tokens_in, tokens_out, cached = max(tokens_in, chunk_in), max(tokens_out, chunk_out), max(cached, chunk_cached)

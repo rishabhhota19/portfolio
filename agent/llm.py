@@ -78,7 +78,36 @@ def gateway_failed(why: str) -> None:
     print(f"[llm] AI Gateway failed ({why}): calls go direct for {GATEWAY_DOWN_FOR}s")
 
 
-class GatewayChat(ChatOpenAI):
+# Gemini 3 refuses a conversation whose tool calls carry no "thought signature" (HTTP 400), and ours never do: LangChain
+# drops them, and the call may be another model's. Google's documented way for such calls is this value in its place.
+# Until 5 Dec 2026 every Gemini model failed each turn that had used a tool. The gateway does the same (worker.ts).
+NO_SIGNATURE = {"google": {"thought_signature": "skip_thought_signature_validator"}}
+
+
+class Chat(ChatOpenAI):
+    """ChatOpenAI, with the free providers' differences evened out: a turn's earlier tool calls are sent the way each of
+    them accepts, and a streamed digit is read as text."""
+
+    def _get_request_payload(self, *args, **kwargs) -> dict:
+        payload = super()._get_request_payload(*args, **kwargs)
+        for message in payload.get("messages", []):
+            if not message.get("tool_calls"):
+                continue
+            message["content"] = message.get("content") or ""  # LangChain sends null; Cloudflare refuses it (HTTP 400)
+            if self.model_name.startswith("gem"):
+                for call in message["tool_calls"]:
+                    call["extra_content"] = NO_SIGNATURE
+        return payload
+
+    def _convert_chunk_to_generation_chunk(self, chunk: dict, *args, **kwargs):
+        for choice in chunk.get("choices") or []:  # Cloudflare's Llama and Mistral stream "8" as the number 8
+            delta = choice.get("delta") or {}
+            if isinstance(delta.get("content"), (int, float)):
+                delta["content"] = str(delta["content"])
+        return super()._convert_chunk_to_generation_chunk(chunk, *args, **kwargs)
+
+
+class GatewayChat(Chat):
     """A ChatOpenAI that goes through AI Gateway. If the gateway itself fails before the answer starts, it's skipped
     for a minute and the same call goes straight to the provider in the time left: a gateway outage costs a moment,
     never a model (the router never sees it)."""
@@ -124,7 +153,11 @@ PROVIDER_LIMITS = {
 }
 
 PACE = 3  # a model may use at most 3x its hourly share of a daily quota, so the best ones aren't used up by noon
-REASONING_HEADROOM = 250  # extra output tokens for a reasoning model's hidden thinking (gpt-oss), asked and booked
+# Extra output tokens for a reasoning model's hidden thinking (gpt-oss), by effort: asked and booked. Measured on
+# gpt-oss-120b (5 Dec 2026): low effort thinks for 14–147 tokens, medium for 531–1,167 (longest whole reply 1,352). With
+# 250 for both, nearly every L3 reply was cut off. Low effort is no way out: it called him "not a fit" for a Senior AI
+# Engineer job description that medium answered well.
+REASONING_HEADROOM = {"low": 250, "medium": 900}
 
 
 @dataclass(frozen=True)
@@ -148,6 +181,10 @@ class FreeModel:
     def available(self) -> bool:
         return bool(env(PROVIDERS[self.provider][1]))
 
+    def thinking(self, effort: str) -> int:
+        """Output tokens to allow on top of the answer's, for this model's hidden thinking."""
+        return REASONING_HEADROOM[effort] if self.reasoning else 0
+
     def client(self, max_tokens: int, effort: str = "low", timeout: float = 15) -> ChatOpenAI:
         direct_url, key_name, gateway_url = PROVIDERS[self.provider]
         extra = dict(self.extra)
@@ -157,7 +194,7 @@ class FreeModel:
         options = dict(
             model=self.model,
             api_key=env(key_name),
-            max_tokens=max_tokens + (REASONING_HEADROOM if self.reasoning else 0),
+            max_tokens=max_tokens + self.thinking(effort),
             temperature=0.3,
             max_retries=0,  # no retries: switching to the next model is faster
             stream_usage=True,  # real token counts arrive at the end of the stream
@@ -165,9 +202,9 @@ class FreeModel:
             extra_body=extra or None,
         )
 
-        def direct(seconds: float) -> ChatOpenAI:
+        def direct(seconds: float) -> Chat:
             # a slow provider shouldn't stall the chat — move on
-            return ChatOpenAI(base_url=direct_url.format(**ids), timeout=seconds, **options)
+            return Chat(base_url=direct_url.format(**ids), timeout=seconds, **options)
 
         if gateway_url is None or not gateway_on():
             return direct(timeout)
@@ -219,11 +256,9 @@ M = {
     "cf-scout": FreeModel("cloudflare", "@cf/meta/llama-4-scout-17b-16e-instruct", 300, neurons=(24_545, 77_273)),
     "cf-120b": FreeModel("cloudflare", "@cf/openai/gpt-oss-120b", 300, neurons=(31_818, 68_182), reasoning=True),
     "cf-mistral": FreeModel("cloudflare", "@cf/mistralai/mistral-small-3.1-24b-instruct", 300, neurons=(31_876, 50_488)),
-    "cf-nemotron": FreeModel("cloudflare", "@cf/nvidia/nemotron-3-120b-a12b", 300, neurons=(45_455, 136_364)),
-    # Tiny models: the shared 10,000 neurons/day go 3–8x further (an easy answer costs ~4–13 neurons vs ~30), so they
-    # come before the bigger Cloudflare models for easy questions. Qwen3-30B-A3B runs only 3B parameters per token;
-    # Granite 4.0 Micro (3B) is built for RAG and tool use. evals/load_sim + model_bench measure the trade-off.
-    "cf-qwen3-a3b": FreeModel("cloudflare", "@cf/qwen/qwen3-30b-a3b-fp8", 300, neurons=(4_625, 30_475), extra=NO_THINKING),
+    # Tiny model: the shared 10,000 neurons/day go 3–8x further (an easy answer costs ~4–13 neurons vs ~30). Granite 4.0
+    # Micro (3B) is built for RAG and tool use. evals/load_sim + model_bench measure the trade-off. (Cloudflare shut
+    # down Qwen3-30B-A3B and Nemotron 3 120B on 20 Nov 2026.)
     "cf-granite": FreeModel("cloudflare", "@cf/ibm-granite/granite-4.0-h-micro", 300, neurons=(1_542, 10_158)),
     # OpenRouter: 20 req/min, 50 free requests/day shared — the last line of defence.
     "or-lightning": FreeModel("openrouter", "nvidia/nemotron-3.5-lightning:free", 20, extra=OR_DIRECT),
@@ -251,25 +286,32 @@ M = {
 class Tier:
     chunks: int  # retrieved chunks in the prompt
     history: int  # past messages kept
-    max_tokens: int  # longest answer
+    max_tokens: int  # where a reply is cut off: a safety limit (ANSWER_ROOM), never the answer's length
     effort: str  # reasoning effort for gpt-oss models
     timeout: float
     pool: list[str]  # models, best first
 
 
+# Room for any answer a writer may give. How long an answer is, is the prompt's call; a reply that reaches this limit is
+# broken and dropped for another model's, so the limit has to sit above every good answer. Measured 5 Dec 2026 on the
+# answer bank's 42 questions (NVIDIA's models): given room, the longest good answer took 530 tokens (all ten papers with
+# their links) and all 42 passed. With 200 for L1 and 300 for L2, 8 replies were cut off, each after the visitor had
+# waited for it, and one question ended with no answer at all.
+ANSWER_ROOM = 600
+
 TIERS = {
     # L1 — one fact ("Where did he study?"): small, fast, cheap models and a short prompt.
     # (Granite 4.0 Micro, 3B, left the pool: it answered a "notice period" question instead of saying the site doesn't
     # share it, and Nemotron Lightning now covers the cheap end with no daily cap.)
-    "L1": Tier(2, 4, 200, "low", 10, ["groq-20b", "nv-nemotron-lightning", "gemini-lite-3.1", "cf-qwen3-a3b", "cf-glm",
+    "L1": Tier(2, 4, ANSWER_ROOM, "low", 10, ["groq-20b", "nv-nemotron-lightning", "gemini-lite-3.1", "cf-glm",
                                       "cf-20b", "gemini-lite-3.5", "cf-scout", "gemini-gemma-26b"]),
     # L2 — the usual question ("What did he build at X, and what was the impact?").
-    "L2": Tier(4, 8, 300, "low", 15, ["groq-120b", "nv-nemotron-super", "nv-nemotron-lightning", "gemini-lite-3.5", "groq-qwen",
-                                      "cf-qwen3-a3b", "cf-gemma", "cf-llama70b", "gemini-lite-3.1", "cf-mistral",
+    "L2": Tier(4, 8, ANSWER_ROOM, "low", 15, ["groq-120b", "nv-nemotron-super", "nv-nemotron-lightning", "gemini-lite-3.5", "groq-qwen",
+                                      "cf-gemma", "cf-llama70b", "gemini-lite-3.1", "cf-mistral",
                                       "gemini-flash-3", "gemini-flash-3.6", "or-lightning"]),
     # L3 — reasoning (role fit, comparisons, "why"): the strongest models, the agent loop's evidence, longer answers.
-    "L3": Tier(10, 12, 600, "medium", 25, ["groq-120b", "nv-nemotron-super", "nv-nemotron-ultra", "cf-120b", "groq-qwen",
-                                          "sn-deepseek", "cf-nemotron", "sn-120b", "gemini-flash-3.6", "gemini-flash-3",
+    "L3": Tier(10, 12, ANSWER_ROOM, "medium", 25, ["groq-120b", "nv-nemotron-super", "nv-nemotron-ultra", "cf-120b", "groq-qwen",
+                                          "sn-deepseek", "sn-120b", "gemini-flash-3.6", "gemini-flash-3",
                                           "or-ultra", "gemini-lite-3.5", "gemini-flash-3.8"]),
 }
 
@@ -322,9 +364,9 @@ def window(m: FreeModel) -> int:
     return min(m.context, m.tpm or m.context)
 
 
-def fits(m: FreeModel, prompt_tokens: int, max_tokens: int) -> bool:
+def fits(m: FreeModel, prompt_tokens: int, max_tokens: int, effort: str = "low") -> bool:
     """Can one request this big go to this model at all (context window and per-minute token cap)?"""
-    return prompt_tokens + max_tokens + (REASONING_HEADROOM if m.reasoning else 0) <= window(m)
+    return prompt_tokens + max_tokens + m.thinking(effort) <= window(m)
 
 
 def pool(role: str) -> list[str]:

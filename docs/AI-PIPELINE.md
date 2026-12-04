@@ -77,8 +77,8 @@ ranked below the vectors alone).
 One model with two tools writes each reply. It reads the persona and rules, the site map, my profile (always), the
 memory notes and the pre-read, then decides what else to search.
 
-- **Tools**: `search_site` (the same vectors and vote, best 4) and `open_page` (one of my pages in full). Up to 3
-  rounds and 8 searches a turn; economy mode allows one round.
+- **Tools**: `search_site` (the same vectors and vote, best 4) and `open_page` (one of my pages in full, or one item
+  of it). Up to 3 rounds and 8 searches a turn, then it must write; economy mode allows one round.
 - **The hidden first line**: `BRIEF: what they are deciding | SCOPE: one or all | SHOW: a page, stay, or book`. The
   agent picks the page that proves its answer, and the visitor is taken there; `book` opens the booking card. The page
   must be one of the site's own, so nobody can be sent elsewhere. The visitor never sees the line.
@@ -100,7 +100,7 @@ gateway walks that role's pool, best first, until one has quota and keeps the re
 | L2 | The usual question | Groq gpt-oss-120b, NVIDIA Nemotron Super, Nemotron Lightning |
 | L3 | Reasoning, a job description, a long chat | Groq gpt-oss-120b, Nemotron Super, Nemotron Ultra, Cloudflare gpt-oss-120b |
 
-- **28 models are registered, 25 are in a pool**, across six providers (23 without the optional SambaNova key). A busy
+- **26 models are registered, 23 are in a pool**, across six providers (21 without the optional SambaNova key). A busy
   level spills into its neighbours.
 - **Budgets are reserved before each call**, in one atomic Redis script: per minute, hour and day, Cloudflare's
   shared neurons, and a fair share per network (10% of any model's daily limit). The gateway and the agent's direct

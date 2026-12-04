@@ -150,8 +150,8 @@ ranked below the vectors alone).</p>
 <p>One model with two tools writes each reply. It reads the persona and rules, the site map, my profile (always), the
 memory notes and the pre-read, then decides what else to search.</p>
 <ul>
-<li><strong>Tools</strong>: <code>search_site</code> (the same vectors and vote, best 4) and <code>open_page</code> (one of my pages in full). Up to 3
-rounds and 8 searches a turn; economy mode allows one round.</li>
+<li><strong>Tools</strong>: <code>search_site</code> (the same vectors and vote, best 4) and <code>open_page</code> (one of my pages in full, or one item
+of it). Up to 3 rounds and 8 searches a turn, then it must write; economy mode allows one round.</li>
 <li><strong>The hidden first line</strong>: <code>BRIEF: what they are deciding | SCOPE: one or all | SHOW: a page, stay, or book</code>. The
 agent picks the page that proves its answer, and the visitor is taken there; <code>book</code> opens the booking card. The page
 must be one of the site&#39;s own, so nobody can be sent elsewhere. The visitor never sees the line.</li>
@@ -190,7 +190,7 @@ gateway walks that role&#39;s pool, best first, until one has quota and keeps th
 </tr>
 </tbody></table></div>
 <ul>
-<li><strong>28 models are registered, 25 are in a pool</strong>, across six providers (23 without the optional SambaNova key). A busy
+<li><strong>26 models are registered, 23 are in a pool</strong>, across six providers (21 without the optional SambaNova key). A busy
 level spills into its neighbours.</li>
 <li><strong>Budgets are reserved before each call</strong>, in one atomic Redis script: per minute, hour and day, Cloudflare&#39;s
 shared neurons, and a fair share per network (10% of any model&#39;s daily limit). The gateway and the agent&#39;s direct

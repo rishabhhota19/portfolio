@@ -1,6 +1,6 @@
 ---
 title: How the AI agent on this site works (and why it costs ₹0)
-summary: Dumbledore, a Python LangGraph agent — a gate and a judge before any model writes, one writer that searches the site with tools, a grounding check, and 25 free models behind one gateway.
+summary: Dumbledore, a Python LangGraph agent with retrieval (RAG) — a gate and a judge before any model writes, one writer that searches the site with tools, a grounding check, and 25 free models behind one gateway.
 date: 2026-10-31
 updated: 2026-12-03
 keywords: [blog, this site, how it works, langgraph, rag, embeddings, bm25, reranking, cross-encoder, tools, tool calling, judge, gateway, model gateway, memory, grounding check, hallucination, ragas, architecture, free stack, refusal, guardrails, navigation, dumbledore]
@@ -11,7 +11,7 @@ Recruiters rarely have time to read a whole portfolio, so I put an agent on this
 *Updated 3 December 2026: rewritten for the agent as it runs now — one writer with tools, a judge, the model gateway, and memory that keeps none of your words.*
 
 ## One turn
-The agent is a small **LangGraph** graph written in Python: recall the conversation, respond, check, remember. Inside "respond":
+The agent is a small **LangGraph** graph written in Python, with retrieval (RAG) over this site's pages: recall the conversation, respond, check, remember. Inside "respond":
 
 1. **The gate.** Simple messages (hi, thanks, "how do I contact him?") get a fixed reply, and "go back" or "scroll down" is done on the page, without a writer. Before any fixed reply or refusal goes out, one cheap check asks whether the visitor sounds in distress: the judge's verdict when it is on, otherwise one small model answering yes or no. Page moves skip it. The gate is also where the refusal pipeline starts (more below), and where common first questions can be answered from a bank of pre-checked answers.
 2. **The judge.** When it is switched on, a small Cloudflare decision model reads the message alongside the gate. It returns probabilities, not text: is this about me, is the visitor in distress, and how much does the answer need. Its verdict picks the pool of writers (fact, usual or reasoning), can overrule a keyword refusal when it is sure the question is about me, and gives someone in distress a fixed care reply with a helpline. Without a verdict, the turn simply runs without it.
@@ -33,7 +33,7 @@ CI measures the refusal pipeline on every push: attack and off-topic prompts mus
 Ask "open the LCSNet paper" and Dumbledore takes you there. The writer chooses the page on its hidden first line, and the code accepts only a page from this site's own list, so he can't be talked into sending anyone elsewhere. After an answer he offers "take me there" buttons for the other pages the answer names, and he can open the booking card when you want to talk to me.
 
 ## Free models, through one gateway
-Free tiers have rate limits, so one provider is never enough. Every model call goes through a small **model gateway**, a Cloudflare Worker on the free plan that speaks the OpenAI API. The agent never names a model: it asks for a role (a writer pool, the grounding checker, the chat summary), and the gateway walks that role's pool, best first, across **25 free models from 6 providers**: **Groq**, **Google Gemini**, **Cloudflare Workers AI**, **NVIDIA**, **OpenRouter** and **SambaNova**. Before each call it books that model's free budget in Redis in one atomic step, so many visitors at once never pile onto one model, and a rate-limit error pauses that model for everyone. A reply that skips its required first line, or writes a tool call out as text instead of making it, is dropped for the next model before you see a word. If the gateway itself can't be reached, the agent calls the providers directly. The switch is invisible, and when every free model is busy, Dumbledore still answers with the short version from the pages it read.
+Free tiers have rate limits, so one provider is never enough. Every model call goes through a small **model gateway**, a Cloudflare Worker on the free plan that speaks the OpenAI API. The agent never names a model: it asks for a role (a writer pool, the grounding checker, the chat summary), and the gateway walks that role's pool, best first, across **23 free models from 6 providers**: **Groq**, **Google Gemini**, **Cloudflare Workers AI**, **NVIDIA**, **OpenRouter** and **SambaNova**. Before each call it books that model's free budget in Redis in one atomic step, so many visitors at once never pile onto one model, and a rate-limit error pauses that model for everyone. A reply that skips its required first line, or writes a tool call out as text instead of making it, is dropped for the next model before you see a word. If the gateway itself can't be reached, the agent calls the providers directly. The switch is invisible, and when every free model is busy, Dumbledore still answers with the short version from the pages it read.
 
 ## Security in front, AI behind
 - The browser never talks to the Python agent directly.

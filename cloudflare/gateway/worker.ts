@@ -51,7 +51,7 @@ type Role = { max_tokens: number; effort: string; timeout: number; pool: string[
 type Provider = { url: string; key: string; limits: Limits };
 type Routes = {
   version: string; providers: Record<string, Provider>; models: Record<string, Model>; roles: Record<string, Role>;
-  budget: { reasoning_headroom: number };
+  budget: { reasoning_headroom: Record<string, number> }; // by effort
 };
 type Tool = { function?: { name?: string } };
 type ChatRequest = { model?: unknown; messages?: unknown; stream?: unknown; tools?: unknown; max_tokens?: unknown;
@@ -197,7 +197,7 @@ function pauseFor(status: number, text: string, retryAfter: string | null, limit
     const shared = daily ? Boolean(limits.rpd || limits.neurons_day) : Boolean(limits.rpm);
     return shared ? { provider: seconds } : { model: seconds };
   }
-  if (status === 401 || status === 403 || status === 404) return { model: 300 }; // a key or model problem: every caller would fail
+  if (status === 401 || status === 403 || status === 404 || status === 410) return { model: 300 }; // a key or model problem: every caller would fail
   return {};
 }
 
@@ -215,16 +215,28 @@ function forwarded(req: ChatRequest): string {
   return JSON.stringify(out);
 }
 
+/** Gemini 3 refuses a conversation whose tool calls carry no "thought signature" (HTTP 400). Ours never do: the client
+ * drops them, and the call may be another model's. Google's documented value for such calls goes in their place. Until
+ * 5 Dec 2026 every Gemini model failed each turn that had used a tool. Parsed only for Gemini, and only after a call. */
+function signed(shared: string): string {
+  const body = JSON.parse(shared) as { messages: { tool_calls?: Record<string, unknown>[] }[] };
+  for (const message of body.messages) {
+    for (const call of message.tool_calls ?? []) call.extra_content = { google: { thought_signature: "skip_thought_signature_validator" } };
+  }
+  return JSON.stringify(body);
+}
+
 function upstreamBody(shared: string, m: Model, role: Role, maxOut: number, stream: boolean): string {
   const own = JSON.stringify({
     ...m.extra,
     model: m.model,
-    max_tokens: maxOut + (m.reasoning ? R.budget.reasoning_headroom : 0),
+    max_tokens: maxOut + (m.reasoning ? R.budget.reasoning_headroom[role.effort] : 0),
     stream,
     ...(m.reasoning ? { reasoning_effort: role.effort } : {}),
     ...(stream ? { stream_options: { include_usage: true } } : {}),
   });
-  return `${own.slice(0, -1)},${shared.slice(1)}`;
+  const rest = m.provider === "gemini" && shared.includes('"tool_calls":[') ? signed(shared) : shared;
+  return `${own.slice(0, -1)},${rest.slice(1)}`;
 }
 
 function providerUrl(env: Env, provider: Provider): string {
@@ -454,7 +466,7 @@ async function handle(req: ChatRequest, env: Env, ctx: ExecutionContext, o: Opti
       if (o.exclude.includes(`${m.provider}/${m.model}`)) continue; // a second opinion: a different model
       if (!o.only && tools && CAN[name]?.tools === false) continue; // measured: it does not make real tool calls
       if (!o.only && o.contract && CAN[name]?.first_line === false) continue; // measured: it skips the required first line
-      const tokens = promptTokens + maxOut + (m.reasoning ? R.budget.reasoning_headroom : 0);
+      const tokens = promptTokens + maxOut + (m.reasoning ? R.budget.reasoning_headroom[role.effort] : 0);
       if (tokens > Math.min(m.context, m.tpm || m.context)) continue; // the prompt does not fit this model (llm.fits)
       if (deadline - Date.now() < MIN_CALL_MS) {
         outOfTime = true;

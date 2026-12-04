@@ -22,12 +22,12 @@ const UPSTASH = "https://upstash.test";
 const SITE_KEY = "site-key", CI_KEY = "ci-key";
 const env = {
   GATEWAY_KEY: SITE_KEY, GATEWAY_CI_KEY: CI_KEY, UPSTASH_REDIS_REST_URL: UPSTASH, UPSTASH_REDIS_REST_TOKEN: "token",
-  GROQ_API_KEY: "groq", NVIDIA_API_KEY: "nvidia", OPENROUTER_API_KEY: "openrouter",
+  GROQ_API_KEY: "groq", GOOGLE_GENERATIVE_AI_API_KEY: "google", NVIDIA_API_KEY: "nvidia", OPENROUTER_API_KEY: "openrouter",
 };
 // The agent's reply contract, as agent/loop.py sends it (REPLY_START): the BRIEF line, the refusal, or the care mark.
 const REPLY_START = String.raw`^[\s*_]*BRIEF:.*\|[\s*_]*SHOW:|^[\s*_\"]*I'll\ have\ to\ pass\ on\ that\ one:\ I\ only\ an|^[\s*_]*CARE[\s*_.]*$`;
 const SEARCH = { type: "function", function: { name: "search_site", parameters: { type: "object", properties: {} } } };
-const R = routes as unknown as { version: string; roles: Record<string, { timeout: number; pool: string[] }>; models: Record<string, { provider: string; model: string }> };
+const R = routes as unknown as { version: string; roles: Record<string, { timeout: number; max_tokens: number; pool: string[] }>; models: Record<string, { provider: string; model: string }> };
 const enc = new TextEncoder();
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const today = () => new Date().toISOString().slice(0, 10);
@@ -171,8 +171,19 @@ test("only the fields a chat needs reach the provider; temperature 0.3; one toke
   const sent = asked[0].body;
   for (const field of ["foo", "user", "logprobs", "max_completion_tokens"]) assert.equal(sent[field], undefined, field);
   assert.equal(sent.temperature, 0.3);
-  assert.equal(sent.max_tokens, 200); // writer-L1's limit
+  assert.equal(sent.max_tokens, R.roles["writer-L1"].max_tokens);
   assert.deepEqual(sent.messages, [{ role: "user", content: "Hi" }]);
+});
+
+test("Gemini gets a signature on earlier tool calls (it refuses the turn without one); nobody else does", async () => {
+  const call = { id: "c1", type: "function", function: { name: "search_site", arguments: "{}" } };
+  const turn = [{ role: "user", content: "Hi" }, { role: "assistant", content: "", tool_calls: [call] }, { role: "tool", tool_call_id: "c1", content: "x" }];
+  answers = [() => reply("Hello"), () => reply("Hello")];
+  await chat({ messages: turn, tools: [SEARCH] }, { "x-only-model": "gemini-lite-3.5" });
+  await chat({ messages: turn, tools: [SEARCH] }, { "x-only-model": "groq-20b" });
+  const sent = asked.map((a) => (a.body.messages as { tool_calls: object[] }[])[1].tool_calls[0]);
+  assert.deepEqual(sent[0], { ...call, extra_content: { google: { thought_signature: "skip_thought_signature_validator" } } });
+  assert.deepEqual(sent[1], call);
 });
 
 // ── booking ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -334,7 +345,7 @@ test("a paused model is not asked", async () => {
 });
 
 test("excluded models are not asked", async () => {
-  const pool = R.roles["writer-L1"].pool.filter((n) => ["groq", "nvidia", "openrouter"].includes(R.models[n].provider));
+  const pool = R.roles["writer-L1"].pool.filter((n) => ["groq", "gemini", "nvidia", "openrouter"].includes(R.models[n].provider));
   answers = [() => reply("BRIEF: x | SHOW: stay\nHi")];
   await chat({}, { "x-exclude-model": `${label(pool[0])}, ${label(pool[1])}` });
   assert.equal(asked[0].body.model, R.models[pool[2]].model);

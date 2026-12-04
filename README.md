@@ -13,7 +13,7 @@ The AI side is **Python** (LangGraph + LangChain): **one agent session per chat*
 searches the site with tools and writes the reply, retrieval by **vectors with a cross-encoder's second vote** (BM25
 only as the fallback), a **five-gate refusal pipeline** with a model-based care check, a **grounding check** on every
 written answer, **one open-source embedding model served two ways**, and a **model gateway** on Cloudflare that routes
-three difficulty levels across **25 free models from six providers** (Groq, NVIDIA's API catalog, Gemini, Cloudflare
+three difficulty levels across **23 free models from six providers** (Groq, NVIDIA's API catalog, Gemini, Cloudflare
 Workers AI, OpenRouter, and SambaNova when its key is set). ₹0/month.
 
 **Into the Agent**, the 3D version of the portfolio (`/3d`, the floating button in every page's top-left corner), is
