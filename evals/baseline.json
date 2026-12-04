@@ -18,9 +18,7 @@
       ]
     },
     "agent": {
-      "failing": [
-        "this-agent"
-      ],
+      "failing": [],
       "passed": [
         "address",
         "award",
@@ -60,12 +58,15 @@
         "research-any",
         "research-best",
         "research-list",
+        "retinopathy-paper",
         "salary",
         "sales-bot",
         "services-all",
         "serving",
+        "smart-locker",
         "smartknower",
         "springer",
+        "steve",
         "teddy",
         "this-agent",
         "visa",
@@ -74,12 +75,14 @@
       ]
     },
     "grounding": {
-      "failing": [],
+      "failing": [
+        "lcsnet-premise"
+      ],
       "passed": [
         "award-quarter",
         "invented-tool",
         "launch-right",
-        "lcsnet-98",
+        "lcsnet-96",
         "lcsnet-premise",
         "lcsnet-right",
         "oa-city",
