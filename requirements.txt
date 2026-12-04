@@ -2,6 +2,7 @@
 # with: left open, Vercel once installed openai 3.42 and langchain-openai 1.7 while the gateway fallback had only been
 # tested on 1.109 and 1.1. Bump deliberately: change a pin, run the evals, deploy.
 fastapi==0.162.0
+opentelemetry-api==1.45.2  # FastAPI pulls it in: 1.46.0 (4 Dec 2026) changed get_logger and every request failed
 langgraph==1.2.19
 langchain-core==1.7.3
 langchain-openai==1.1.9
