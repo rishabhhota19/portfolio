@@ -122,11 +122,10 @@ what is collected and where it goes is on `/privacy`.
   `agent/difficulty.py` decide (0 tokens). **L1** one fact (short answers, small fast models), **L2** the usual
   question, **L3** reasoning such as role fit (strongest models, longer answers, more history). Greetings, contact,
   refusals, page moves and stored answers need no writer. Each level has a pool of free models; if a pool is busy
-  the router spills to the neighbouring level. `agent/llm.py` registers 28 models and 25 are in a pool (23 without
+  the router spills to the neighbouring level. `agent/llm.py` registers 26 models and 23 are in a pool (21 without
   SambaNova); Granite 4.0 Micro and NVIDIA's Nemotron Nano and Bolt stay registered but out of every pool after failing
   guardrail cases. NVIDIA's catalog sits near the front of the pools: free, no published daily cap, about 40 requests a
-  minute reported (the budget books 30). A **tiny model** (Qwen3-30B-A3B, 3B active) sits before the bigger Cloudflare
-  models for easy questions, so Cloudflare's shared 10,000 neurons a day go further. Running a model inside the
+  minute reported (the budget books 30). Running a model inside the
   function isn't viable: one vCPU needs ~30–60 s for a 2,500-token prompt. Check any new writer with
   `python -m evals.writer_bench <name>` first.
 - **A model gateway: roles, not models.** `rishabh-gateway` (`cloudflare/gateway/`) is an OpenAI-compatible Worker. The
