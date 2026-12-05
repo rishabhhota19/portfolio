@@ -1,7 +1,6 @@
 // Writes the "View detailed docs" pages: public/docs/<project slug>.html, one static page per project. A project whose
 // front matter names its page (`docs:`) gets the button on this site and in the 3D site.
-// Slides, clips and pictures sit in public/docs/<slug>/. Run `npm run docs` after changing anything below or
-// docs/AI-PIPELINE.md. The agent does not read these pages.
+// Slides, clips and pictures sit in public/docs/<slug>/. Run `npm run docs` after changing anything below. The agent does not read these pages.
 import fs from "node:fs";
 import { marked } from "marked";
 
@@ -39,15 +38,6 @@ const clips = (rows) =>
     .join("")}</ul>`;
 
 const flow = (steps) => `<ol class="flow">${steps.map(([t, d]) => `<li><b>${t}</b><span>${d}</span></li>`).join("")}</ol>`;
-
-// The public part of the agent's own pipeline document: without its title, its build status and its open problems.
-const pipeline = fs
-  .readFileSync("docs/AI-PIPELINE.md", "utf8")
-  .replace(/\r/g, "")
-  .replace(/^# .*\n+.*Rishabh Hota\n/, "")
-  .replace(/^- \*\*Status\*\*[\s\S]*?(?=\n\n)/m, "")
-  .replace(/## Open problems and where the code lives[\s\S]*?(?=\| Where \| What \|)/, "## Where the code lives\n\n")
-  .replace(/^\|[^\n]*OPEN-PROBLEMS[^\n]*\n?/m, "");
 
 const pages = {
   "product-launch-system": {
@@ -148,9 +138,12 @@ It was tested at SRM Medical College, Trichy, in a randomized controlled trial o
 Dr. Mahesh Magadum, then deployed at Fortis Hospital, Nagarbhavi, Bengaluru, and used across three clinics.`),
   },
   "portfolio-agent": {
-    title: "Dumbledore: the AI pipeline",
-    intro: "How my AI concierge answers: the path of a question, retrieval, the free models behind him, and the checks on every reply.",
-    body: md(pipeline) + `<p><a href="https://github.com/rishabhhota19/portfolio" target="_blank" rel="noopener">Read the code on GitHub →</a></p>`,
+    title: "Dumbledore: system design and pipelines",
+    intro: "One document, the way I would hand it to a CTO: the architecture and what it can carry on free tiers, then the pipelines inside Dumbledore: the LangGraph graph and its state, retrieval offline and online, memory, and the CI that gates every change. Open either half full size, or download the PDF.",
+    body:
+      `<p class="small"><a href="portfolio-agent/dumbledore-system-design.pdf" download>Download the PDF (0.6 MB)</a> · <a href="https://github.com/rishabhhota19/portfolio" target="_blank" rel="noopener">Read the code on GitHub</a></p>` +
+      `<h2 id="system-design">System design</h2><div class="deck"><a href="portfolio-agent/system-design.webp" target="_blank"><img src="portfolio-agent/system-design.webp" width="2400" height="1640" alt="System design: the architecture across Vercel and Cloudflare, the path of one question, design decisions, and capacity on the free tier"></a></div>` +
+      `<h2 id="pipelines">Pipelines</h2><div class="deck"><a href="portfolio-agent/pipelines.webp" target="_blank"><img src="portfolio-agent/pipelines.webp" width="2400" height="1580" alt="Pipelines: the LangGraph graph and its state, retrieval offline and online, the four layers of memory, and the CI and eval pipeline" loading="lazy"></a></div>`,
   },
 };
 
