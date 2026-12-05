@@ -367,7 +367,7 @@ jobs:
         if: always()
         run: python -m evals.summary lane-out/evals-out
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: eval-results
