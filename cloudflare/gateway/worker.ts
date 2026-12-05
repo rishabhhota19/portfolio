@@ -68,7 +68,7 @@ const R = routes as unknown as Routes;
 const CAN = capabilities as unknown as Record<string, { tools?: boolean; first_line?: boolean }>;
 const ROLE_PREFIX = "dumbledore/";
 const CI_SHARE = 0.4; // CI's part of each model's free daily limits at most (the CI key): the visitors keep the rest
-const MIN_CALL_MS = 2000; // a model call needs at least this long: with less left before the deadline, stop walking
+const MIN_CALL_MS = 2000; // a model call needs at least this long (or its role's timeout, if shorter): with less left, stop walking
 const ANSWER_BY_MS = 500; // answer this long before the caller's deadline (the reply still has to reach it)
 const FIRST_LINE_MAX = 400; // characters: a first line longer than this is judged as it stands
 const HOLD_FOR_CALL = 1000; // characters a start that may still become a tool call is held for one
@@ -468,7 +468,9 @@ async function handle(req: ChatRequest, env: Env, ctx: ExecutionContext, o: Opti
       if (!o.only && o.contract && CAN[name]?.first_line === false) continue; // measured: it skips the required first line
       const tokens = promptTokens + maxOut + (m.reasoning ? R.budget.reasoning_headroom[role.effort] : 0);
       if (tokens > Math.min(m.context, m.tpm || m.context)) continue; // the prompt does not fit this model (llm.fits)
-      if (deadline - Date.now() < MIN_CALL_MS) {
+      // A role whose models get less than MIN_CALL_MS to answer needs only that: the care check (1.2 s a model, 2.4 s in
+      // all) was answered "busy" before any model was asked, and a visitor in distress got a plain line (5 Dec 2026).
+      if (deadline - Date.now() < Math.min(MIN_CALL_MS, role.timeout * 1000)) {
         outOfTime = true;
         break walk;
       }

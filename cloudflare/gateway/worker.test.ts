@@ -296,6 +296,18 @@ test("the walk stops in time to answer before the caller's deadline", async () =
   }
 });
 
+test("a role with a short timeout walks its pool inside its own deadline: the care check is never busy before it asks", async () => {
+  const care = R.roles["care"];
+  assert.ok(care && care.timeout * 1000 < 2000, "the care role's timeout is the short case this test is about");
+  answers = [() => new Response("no neurons left today", { status: 429 }), () => reply("yes")];
+  const started = Date.now();
+  const { res, json } = await chat({ model: "dumbledore/care", max_tokens: 8 }, { "x-deadline-ms": String(care.timeout * 2000) });
+  assert.equal(res.status, 200, JSON.stringify(json()));
+  assert.equal(json().choices[0].message.content, "yes");
+  assert.equal(asked.length, 2);
+  assert.ok(Date.now() - started < care.timeout * 2000, "answered after the deadline");
+});
+
 test("a stream that breaks off after it was passed on ends with an error event the agent sees", async () => {
   answers = [(signal) => sse(signal, ["BRIEF: x | SHOW: stay\n", "He built ", "the rest"], { gap: 30, breakAfter: 2 })];
   const { res, text } = await chat({ stream: true }, { "x-only-model": "groq-20b", "x-contract-first-line": REPLY_START });
