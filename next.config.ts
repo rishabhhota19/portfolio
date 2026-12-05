@@ -85,6 +85,22 @@ const resumeRules = [
     ],
   },
   { source: "/resume", headers: [{ key: "Content-Security-Policy", value: csp.replace("object-src 'none'", "object-src 'self'") }] },
+  // The docs pages (public/docs, "View detailed docs") open inside the 3D page's own reader, so it never sends the
+  // visitor to the 2D site: only this site may frame them (the 3D page is served here, at /3d). A local 3D dev server
+  // (5177, its preview 4177) may frame them in development.
+  {
+    source: "/docs/:path*",
+    headers: [
+      {
+        key: "Content-Security-Policy",
+        value: csp.replace(
+          "frame-ancestors 'none'",
+          process.env.NODE_ENV === "production" ? "frame-ancestors 'self'" : "frame-ancestors 'self' http://localhost:5177 http://localhost:4177",
+        ),
+      },
+      { key: "X-Frame-Options", value: "SAMEORIGIN" }, // ignored where frame-ancestors is understood
+    ],
+  },
   {
     source: "/resume.pdf",
     headers: [

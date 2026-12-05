@@ -17,6 +17,22 @@ const deck = (slug, height, titles) =>
     })
     .join("\n")}</div>`;
 
+/** Pages of a document, as WebP: each opens at full size, so it can be zoomed on a phone. The first two load at once. */
+const leaves = (dir, width, height, alts) =>
+  `<div class="deck">${alts
+    .map((t, i) => {
+      const src = `${dir}/${String(i + 1).padStart(2, "0")}.webp`;
+      return `<a href="${src}" target="_blank"><img src="${src}" width="${width}" height="${height}" alt="${esc(t)}"${i > 1 ? ' loading="lazy"' : ""}></a>`;
+    })
+    .join("\n")}</div>`;
+
+/** The cards at the top of a page with several documents: what each is, for whom, and its PDF. */
+const docSet = (rows) =>
+  `<ul class="docset">${rows
+    .map(([id, name, what, dir, , pdf]) =>
+      `<li><a class="cover" href="#${id}"><img src="product-launch-system/${dir}/01.webp" alt="" loading="lazy"></a><b><a href="#${id}">${esc(name)}</a></b><span>${esc(what)}</span><a class="small" href="product-launch-system/${pdf}" download>PDF</a></li>`)
+    .join("")}</ul>`;
+
 const clips = (rows) =>
   `<ul class="clips">${rows
     .map(([n, voice, ask]) => `<li><p><b>${voice}</b><span>${ask}</span></p><audio controls preload="none" src="ai-teddy-bear/voice-${n}.mp3" aria-label="${voice}, ${ask}"></audio></li>`)
@@ -35,21 +51,33 @@ const pipeline = fs
 
 const pages = {
   "product-launch-system": {
-    title: "Steve: system design",
-    intro: "How I designed Steve, the AI Product Launch System: three pipelines, the line between what code does and what Claude decides, and how a lesson becomes a rule. Open any slide to see it full size.",
-    body: deck("product-launch-system", 900, [
-      "The system, micro and macro: how a Claude Code skill builds a brochure end to end and learns",
-      "From a final curriculum to a launch-ready brochure, day by day",
-      "The macro map: three pipelines, each feeding the next",
-      "The three pipelines: input, mechanism, output, and the files that hold each",
-      "Local-first, centrally versioned: the same pages on every Mac",
-      "A stage machine that prints or runs the one next thing",
-      "The pair room: the designer works, Claude watches each save and learns why",
-      "The operations pipeline: from measured facts to a native document, checked at each step",
-      "Code records, Claude decides: where the line between measuring and judging falls",
-      "What is learned: only people's own edits and the directors' findings",
-      "Four stages, four tests: a lesson becomes a rule only after a real test",
-    ]),
+    title: "Steve: the three documents",
+    intro: "Steve is the AI Program launcher I built as a Claude Code skill. These are its own documents: the deck I show leadership, the deck its users learn from, and the developer guide to how it is built. Open any page to see it full size, or download the PDF.",
+    body:
+      docSet([
+        ["leadership", "The leadership deck", "13 slides · for leadership: what Steve changes and what it saves", "ceo-deck", 13, "steve-leadership-deck.pdf"],
+        ["users", "The user deck", "15 slides · for the people who use it: a session, the handoff, learning", "user-deck", 15, "steve-user-deck.pdf"],
+        ["developers", "The developer guide", "60 pages · for developers and AI engineers: architecture, orchestration, every version", "developer-guide", 60, "steve-developer-guide.pdf"],
+      ]) +
+      `<h2 id="leadership">The leadership deck</h2><p class="small"><a href="product-launch-system/steve-leadership-deck.pdf" download>Download the PDF (0.7 MB)</a></p>` +
+      leaves("product-launch-system/ceo-deck", 1600, 900, [
+        "For leadership: meet Steve", "Hi, I'm Steve: I launch programmes, and brochures are where I start", "Today a brochure waits on people's time, one step after another",
+        "With me, the same brochure end to end from one prompt", "About four hours", "Calendar time from a final curriculum to a launch-ready brochure",
+        "The design team stops rebuilding brochures", "Content and PMs: days of writing and checking become one sitting", "Quality: I never guess, and people approve everything",
+        "I get better every week: every person's edit can become a rule for everyone", "It scales to the whole team: one UI, local-first, centrally versioned",
+        "Next: brochures today, every programme collateral next", "Give me the next programme",
+      ]) +
+      `<h2 id="users">The user deck</h2><p class="small"><a href="product-launch-system/steve-user-deck.pdf" download>Download the PDF (0.7 MB)</a></p>` +
+      leaves("product-launch-system/user-deck", 1600, 900, [
+        "The user deck", "Who is involved: one skill, three people who approve", "Calendar time from a final curriculum to a launch-ready brochure",
+        "Getting it: a hook installs it for you", "Every session starts the same way", "One command sets the room up before any work",
+        "The PM's journey: every step is in the PM playbook", "Your pages: the same pages for everyone, on your own Mac",
+        "The handoff: one zip carries the approved brochure and every decision behind it", "The designer: the approved pages, rebuilt natively in Illustrator",
+        "While you work: Steve tells you when it needs you", "Learning: your edits teach the skill, so the next brochure starts better",
+        "New versions arrive by themselves", "The skill lock: you can't edit the skill, but you can always ask for a change", "When something says no, it says why and what fixes it",
+      ]) +
+      `<h2 id="developers">The developer guide</h2><p class="small"><a href="product-launch-system/steve-developer-guide.pdf" download>Download the PDF (2 MB)</a></p>` +
+      leaves("product-launch-system/developer-guide", 1400, 1982, Array.from({ length: 60 }, (_, i) => `Developer guide, page ${i + 1}`)),
   },
   "ai-teddy-bear": {
     title: "AI Teddy Bear: product and voice",
@@ -148,16 +176,26 @@ th,td{text-align:left;vertical-align:top;padding:12px 18px;border-top:1px solid 
 .clips p{display:flex;justify-content:space-between;gap:12px;margin:0 0 10px}audio{width:100%;display:block}
 .flow{counter-reset:s}.flow li{counter-increment:s}.flow b{display:block;font-size:20px}.flow b::before{content:counter(s) ". ";color:var(--accent)}.flow span{color:var(--muted)}
 figure{margin:40px 0 0}figure img{display:block;max-width:min(100%,420px);height:auto;border-radius:20px}figcaption{margin-top:10px}
-footer{margin-top:64px;border-top:1px solid var(--rule);padding-top:24px}`;
+footer{margin-top:64px;border-top:1px solid var(--rule);padding-top:24px}
+.docset{list-style:none;padding:0;max-width:none;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.docset li{margin:0;display:flex;flex-direction:column;gap:6px;border:1px solid var(--rule);border-radius:20px;background:var(--surface);padding:14px}
+.docset .cover img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;object-position:top;border-radius:12px;border:1px solid var(--rule)}
+.docset b{font-size:20px}.docset span{color:var(--muted);font-size:15px;flex:1}
+h2[id]{scroll-margin-top:24px}
+/* Opened from the 3D site (?in=3d, in its own reader): its colours and type, no way out to the 2D site. */
+:root[data-in="3d"]{--paper:#06161b;--surface:#0b2128;--ink:#e9f1f2;--muted:#9db6ba;--rule:rgba(233,241,242,.12);--accent:#7fd3e0;color-scheme:dark}
+:root[data-in="3d"] body{font-family:"Instrument Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding:64px 20px 96px}
+:root[data-in="3d"] .back{display:none}:root[data-in="3d"] footer{border:0}`;
 
 for (const [slug, p] of Object.entries(pages)) {
-  const back = `<a href="/projects/${slug}">← Back to the project</a>`;
+  const back = `<a class="back" href="/projects/${slug}">← Back to the project</a>`;
   fs.writeFileSync(
     `public/docs/${slug}.html`,
     `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(p.title)} · Rishabh Hota</title><meta name="description" content="${esc(p.intro)}"><link rel="icon" href="/icon.svg">
-<script>try{var t=localStorage.getItem('theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){}</script>
+<script>try{var t=localStorage.getItem('theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){}
+if(new URLSearchParams(location.search).get('in')==='3d'){document.documentElement.dataset.in='3d';addEventListener('keydown',function(e){if(e.key==='Escape')parent.postMessage({docs:'close'},'*')})}</script>
 <style>${css}</style></head><body><main>
 ${back}<h1>${esc(p.title)}</h1><p class="intro">${esc(p.intro)}</p>
 ${p.body}

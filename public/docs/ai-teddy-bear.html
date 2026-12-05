@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Teddy Bear: product and voice · Rishabh Hota</title><meta name="description" content="The product, the family's experience step by step, and the voice work behind it. Open any slide to see it full size."><link rel="icon" href="/icon.svg">
-<script>try{var t=localStorage.getItem('theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){}</script>
+<script>try{var t=localStorage.getItem('theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){}
+if(new URLSearchParams(location.search).get('in')==='3d'){document.documentElement.dataset.in='3d';addEventListener('keydown',function(e){if(e.key==='Escape')parent.postMessage({docs:'close'},'*')})}</script>
 <style>
 :root{--paper:#f6f2ea;--surface:#fffdf8;--ink:#17150f;--muted:#5f594d;--rule:rgba(23,21,15,.13);--accent:#8a672c;color-scheme:light}
 :root[data-theme=dark]{--paper:#0c0c0e;--surface:#151518;--ink:#f3efe6;--muted:#a8a295;--rule:rgba(243,239,230,.11);--accent:#cdae72;color-scheme:dark}
@@ -24,8 +25,17 @@ th,td{text-align:left;vertical-align:top;padding:12px 18px;border-top:1px solid 
 .clips p{display:flex;justify-content:space-between;gap:12px;margin:0 0 10px}audio{width:100%;display:block}
 .flow{counter-reset:s}.flow li{counter-increment:s}.flow b{display:block;font-size:20px}.flow b::before{content:counter(s) ". ";color:var(--accent)}.flow span{color:var(--muted)}
 figure{margin:40px 0 0}figure img{display:block;max-width:min(100%,420px);height:auto;border-radius:20px}figcaption{margin-top:10px}
-footer{margin-top:64px;border-top:1px solid var(--rule);padding-top:24px}</style></head><body><main>
-<a href="/projects/ai-teddy-bear">← Back to the project</a><h1>AI Teddy Bear: product and voice</h1><p class="intro">The product, the family's experience step by step, and the voice work behind it. Open any slide to see it full size.</p>
+footer{margin-top:64px;border-top:1px solid var(--rule);padding-top:24px}
+.docset{list-style:none;padding:0;max-width:none;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.docset li{margin:0;display:flex;flex-direction:column;gap:6px;border:1px solid var(--rule);border-radius:20px;background:var(--surface);padding:14px}
+.docset .cover img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;object-position:top;border-radius:12px;border:1px solid var(--rule)}
+.docset b{font-size:20px}.docset span{color:var(--muted);font-size:15px;flex:1}
+h2[id]{scroll-margin-top:24px}
+/* Opened from the 3D site (?in=3d, in its own reader): its colours and type, no way out to the 2D site. */
+:root[data-in="3d"]{--paper:#06161b;--surface:#0b2128;--ink:#e9f1f2;--muted:#9db6ba;--rule:rgba(233,241,242,.12);--accent:#7fd3e0;color-scheme:dark}
+:root[data-in="3d"] body{font-family:"Instrument Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding:64px 20px 96px}
+:root[data-in="3d"] .back{display:none}:root[data-in="3d"] footer{border:0}</style></head><body><main>
+<a class="back" href="/projects/ai-teddy-bear">← Back to the project</a><h1>AI Teddy Bear: product and voice</h1><p class="intro">The product, the family's experience step by step, and the voice work behind it. Open any slide to see it full size.</p>
 <div class="deck"><a href="ai-teddy-bear/01.jpg" target="_blank"><img src="ai-teddy-bear/01.jpg" width="1600" height="903" alt="Slide 1: A teddy bear with its own persona and edge device intelligence"></a>
 <a href="ai-teddy-bear/02.jpg" target="_blank"><img src="ai-teddy-bear/02.jpg" width="1600" height="903" alt="Slide 2: Bedtime has become screen time"></a>
 <a href="ai-teddy-bear/03.jpg" target="_blank"><img src="ai-teddy-bear/03.jpg" width="1600" height="903" alt="Slide 3: Parents are reading aloud less" loading="lazy"></a>
@@ -54,5 +64,5 @@ The male voice&#39;s whispers on request rose from <strong>12% to 94%</strong>, 
 <ul class="clips"><li><p><b>Hindi, male</b><span>crying</span></p><audio controls preload="none" src="ai-teddy-bear/voice-01.mp3" aria-label="Hindi, male, crying"></audio></li><li><p><b>Hindi, male</b><span>whisper</span></p><audio controls preload="none" src="ai-teddy-bear/voice-02.mp3" aria-label="Hindi, male, whisper"></audio></li><li><p><b>Hindi, male</b><span>shout</span></p><audio controls preload="none" src="ai-teddy-bear/voice-03.mp3" aria-label="Hindi, male, shout"></audio></li><li><p><b>Hindi, female</b><span>crying</span></p><audio controls preload="none" src="ai-teddy-bear/voice-05.mp3" aria-label="Hindi, female, crying"></audio></li><li><p><b>Hindi, female</b><span>whisper</span></p><audio controls preload="none" src="ai-teddy-bear/voice-06.mp3" aria-label="Hindi, female, whisper"></audio></li><li><p><b>Hindi, female</b><span>shout</span></p><audio controls preload="none" src="ai-teddy-bear/voice-07.mp3" aria-label="Hindi, female, shout"></audio></li></ul><h3>What must not change</h3>
 <p>Here the two halves should sound the same: either no emotion was asked for, or the voice was not edited.</p>
 <ul class="clips"><li><p><b>Hindi, male</b><span>no emotion asked</span></p><audio controls preload="none" src="ai-teddy-bear/voice-04.mp3" aria-label="Hindi, male, no emotion asked"></audio></li><li><p><b>Hindi, female</b><span>no emotion asked</span></p><audio controls preload="none" src="ai-teddy-bear/voice-08.mp3" aria-label="Hindi, female, no emotion asked"></audio></li><li><p><b>English</b><span>crying</span></p><audio controls preload="none" src="ai-teddy-bear/voice-09.mp3" aria-label="English, crying"></audio></li><li><p><b>English</b><span>shout</span></p><audio controls preload="none" src="ai-teddy-bear/voice-10.mp3" aria-label="English, shout"></audio></li><li><p><b>English</b><span>no emotion asked</span></p><audio controls preload="none" src="ai-teddy-bear/voice-11.mp3" aria-label="English, no emotion asked"></audio></li></ul><p class="small">Hindi voices built from the Rasa dataset by AI4Bharat, CC BY 4.0.</p>
-<footer><a href="/projects/ai-teddy-bear">← Back to the project</a></footer>
+<footer><a class="back" href="/projects/ai-teddy-bear">← Back to the project</a></footer>
 </main></body></html>

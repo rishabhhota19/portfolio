@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dumbledore: the AI pipeline · Rishabh Hota</title><meta name="description" content="How my AI concierge answers: the path of a question, retrieval, the free models behind him, and the checks on every reply."><link rel="icon" href="/icon.svg">
-<script>try{var t=localStorage.getItem('theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){}</script>
+<script>try{var t=localStorage.getItem('theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){}
+if(new URLSearchParams(location.search).get('in')==='3d'){document.documentElement.dataset.in='3d';addEventListener('keydown',function(e){if(e.key==='Escape')parent.postMessage({docs:'close'},'*')})}</script>
 <style>
 :root{--paper:#f6f2ea;--surface:#fffdf8;--ink:#17150f;--muted:#5f594d;--rule:rgba(23,21,15,.13);--accent:#8a672c;color-scheme:light}
 :root[data-theme=dark]{--paper:#0c0c0e;--surface:#151518;--ink:#f3efe6;--muted:#a8a295;--rule:rgba(243,239,230,.11);--accent:#cdae72;color-scheme:dark}
@@ -24,8 +25,17 @@ th,td{text-align:left;vertical-align:top;padding:12px 18px;border-top:1px solid 
 .clips p{display:flex;justify-content:space-between;gap:12px;margin:0 0 10px}audio{width:100%;display:block}
 .flow{counter-reset:s}.flow li{counter-increment:s}.flow b{display:block;font-size:20px}.flow b::before{content:counter(s) ". ";color:var(--accent)}.flow span{color:var(--muted)}
 figure{margin:40px 0 0}figure img{display:block;max-width:min(100%,420px);height:auto;border-radius:20px}figcaption{margin-top:10px}
-footer{margin-top:64px;border-top:1px solid var(--rule);padding-top:24px}</style></head><body><main>
-<a href="/projects/portfolio-agent">← Back to the project</a><h1>Dumbledore: the AI pipeline</h1><p class="intro">How my AI concierge answers: the path of a question, retrieval, the free models behind him, and the checks on every reply.</p>
+footer{margin-top:64px;border-top:1px solid var(--rule);padding-top:24px}
+.docset{list-style:none;padding:0;max-width:none;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.docset li{margin:0;display:flex;flex-direction:column;gap:6px;border:1px solid var(--rule);border-radius:20px;background:var(--surface);padding:14px}
+.docset .cover img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;object-position:top;border-radius:12px;border:1px solid var(--rule)}
+.docset b{font-size:20px}.docset span{color:var(--muted);font-size:15px;flex:1}
+h2[id]{scroll-margin-top:24px}
+/* Opened from the 3D site (?in=3d, in its own reader): its colours and type, no way out to the 2D site. */
+:root[data-in="3d"]{--paper:#06161b;--surface:#0b2128;--ink:#e9f1f2;--muted:#9db6ba;--rule:rgba(233,241,242,.12);--accent:#7fd3e0;color-scheme:dark}
+:root[data-in="3d"] body{font-family:"Instrument Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding:64px 20px 96px}
+:root[data-in="3d"] .back{display:none}:root[data-in="3d"] footer{border:0}</style></head><body><main>
+<a class="back" href="/projects/portfolio-agent">← Back to the project</a><h1>Dumbledore: the AI pipeline</h1><p class="intro">How my AI concierge answers: the path of a question, retrieval, the free models behind him, and the checks on every reply.</p>
 <h2>Overview</h2>
 <p>Dumbledore is the AI agent on <a href="https://rishabh-hota.vercel.app">rishabh-hota.vercel.app</a> and inside the 3D site. It
 answers recruiters&#39; questions from the portfolio&#39;s own content, takes visitors to the page that proves an answer, and
@@ -371,5 +381,5 @@ new index is not committed and the site keeps the old one.</p>
 </tr>
 </tbody></table></div>
 <p><a href="https://github.com/rishabhhota19/portfolio" target="_blank" rel="noopener">Read the code on GitHub →</a></p>
-<footer><a href="/projects/portfolio-agent">← Back to the project</a></footer>
+<footer><a class="back" href="/projects/portfolio-agent">← Back to the project</a></footer>
 </main></body></html>
