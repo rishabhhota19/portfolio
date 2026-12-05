@@ -7,7 +7,7 @@
  *   GET  /health                status, the routes version, where the budget is counted (no key needed; with the key,
  *                               also today's failed attempts per model and status)
  *
- * The agent asks for a ROLE (writer-L1/L2/L3, planner, checker, summary), never a model. For each role the gateway
+ * The agent asks for a ROLE (writer-L1/L2/L3, planner, checker, care, summary), never a model. For each role the gateway
  * walks its pool, best first (routes.json, exported from agent/llm.py by `npm run gateway:routes`), and for each model:
  *   books its free budget (budget.ts: one Upstash script, the same keys and rules as the agent's direct path) → calls
  *   the provider → on an error or a broken contract, settles the booking and tries the next model.

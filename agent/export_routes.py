@@ -15,6 +15,7 @@ Roles the agent asks for (OpenAI "model" field "dumbledore/<role>"):
     writer-L1, writer-L2, writer-L3   the writers, by how hard the question is, each spilling into its neighbours (SPILL)
     planner                           the research planner (tool calls)
     checker                           the grounding check (grounding.TIER)
+    care                              the care check, one word (judge.CARE_TIER)
     summary                           the end-of-chat summary (summarize.TIER)
 Keys never appear here: only the name of the variable holding each provider's key.
 """
@@ -24,7 +25,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import grounding, llm, summarize, usage
+from . import grounding, judge, llm, summarize, usage
 
 OUT = Path(__file__).resolve().parent.parent / "cloudflare" / "gateway" / "routes.json"
 
@@ -37,6 +38,7 @@ def routes() -> dict:
     roles = {f"writer-{level}": tier(t, f"writer-{level}") for level, t in llm.TIERS.items()}
     roles["planner"] = tier(llm.RESEARCH, "planner")
     roles["checker"] = tier(grounding.TIER, "checker")
+    roles["care"] = tier(judge.CARE_TIER, "care")
     roles["summary"] = tier(summarize.TIER, "summary")
     used = {name for role in roles.values() for name in role["pool"]}
     models = {

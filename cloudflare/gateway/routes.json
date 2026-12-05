@@ -1,5 +1,5 @@
 {
- "version": "d383dfa08264",
+ "version": "a79430ed52ac",
  "providers": {
   "groq": {
    "url": "https://api.groq.com/openai/v1",
@@ -422,13 +422,13 @@
    "timeout": 10,
    "pool": [
     "groq-20b",
-    "nv-nemotron-lightning",
     "gemini-lite-3.1",
     "cf-glm",
     "cf-20b",
     "gemini-lite-3.5",
     "cf-scout",
     "gemini-gemma-26b",
+    "nv-nemotron-lightning",
     "groq-120b",
     "nv-nemotron-super",
     "groq-qwen",
@@ -453,7 +453,6 @@
    "pool": [
     "groq-120b",
     "nv-nemotron-super",
-    "nv-nemotron-lightning",
     "gemini-lite-3.5",
     "groq-qwen",
     "cf-gemma",
@@ -463,6 +462,7 @@
     "gemini-flash-3",
     "gemini-flash-3.6",
     "or-lightning",
+    "nv-nemotron-lightning",
     "nv-nemotron-ultra",
     "cf-120b",
     "sn-deepseek",
@@ -493,12 +493,12 @@
     "or-ultra",
     "gemini-lite-3.5",
     "gemini-flash-3.8",
-    "nv-nemotron-lightning",
     "cf-gemma",
     "cf-llama70b",
     "gemini-lite-3.1",
     "cf-mistral",
     "or-lightning",
+    "nv-nemotron-lightning",
     "groq-20b",
     "cf-glm",
     "cf-20b",
@@ -529,6 +529,17 @@
     "gemini-lite-3.1",
     "cf-20b",
     "nv-nemotron-lightning"
+   ]
+  },
+  "care": {
+   "max_tokens": 8,
+   "effort": "low",
+   "timeout": 1.2,
+   "pool": [
+    "cf-gemma",
+    "cf-20b",
+    "nv-nemotron-lightning",
+    "gemini-lite-3.1"
    ]
   },
   "summary": {

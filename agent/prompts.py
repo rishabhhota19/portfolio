@@ -102,7 +102,9 @@ NEXT_STEP = ("Hiring questions (role fit, why hire him, seniority) always end wi
              "words, naming one or two of: **Book a call** below, his [résumé](/resume), the **Share your details** button below. "
              "Other answers don't need one.")
 CRISP = ("A bold one-line claim that answers them, then at most 3 \"- \" bullets under 12 words, each carrying a number, a "
-         "named project or the exact tools he used: recruiters scan for those names. Under 80 words. No preamble, no repeating the question, no recap.")
+         "named project or the exact tools he used: recruiters scan for those names. Under 80 words. When the sources hold a "
+         "long list (his skills, tools, certifications), choose the few that best answer them and let the page show the rest: "
+         "never copy the list. No preamble, no repeating the question, no recap.")
 BIO = ("An intro or bio for a hiring team: 2–4 ready-to-use sentences in the third person, no preamble — first his name, "
        "current title and company, then his two or three strongest proofs.")
 SHAPES = {

@@ -2,7 +2,7 @@
 
 With GATEWAY_URL and GATEWAY_KEY set, router.run hands every call that names a role to the gateway, which picks the
 model, books its free budget (in the same counters as the direct path, usage.py), falls through on errors and enforces
-the reply's contract. The agent only says WHAT it needs (a role: writer-L1/L2/L3, planner, checker, summary), HOW the
+the reply's contract. The agent only says WHAT it needs (a role: writer-L1/L2/L3, planner, checker, care, summary), HOW the
 reply must start (contract), how long it can wait (x-deadline-ms) and whose network asks (x-caller), never which model.
 GATEWAY=off, or no GATEWAY_URL, keeps the direct path (router.py calling providers itself): the agent is the same
 either way.

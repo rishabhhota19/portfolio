@@ -91,13 +91,13 @@ memory notes and the pre-read, then decides what else to search.
 
 ## Models
 
-The agent never names a model. It asks the model gateway for a role (writer-L1, L2, L3, checker, summary), and the
+The agent never names a model. It asks the model gateway for a role (writer-L1, L2, L3, checker, care, summary), and the
 gateway walks that role's pool, best first, until one has quota and keeps the reply's contract.
 
 | Level | Question | First models in the pool |
 | --- | --- | --- |
-| L1 | One fact ("where is he based?") | Groq gpt-oss-20b, NVIDIA Nemotron Lightning, Gemini Flash-Lite |
-| L2 | The usual question | Groq gpt-oss-120b, NVIDIA Nemotron Super, Nemotron Lightning |
+| L1 | One fact ("where is he based?") | Groq gpt-oss-20b, Gemini Flash-Lite, Cloudflare GLM and gpt-oss-20b |
+| L2 | The usual question | Groq gpt-oss-120b, NVIDIA Nemotron Super, Gemini Flash-Lite |
 | L3 | Reasoning, a job description, a long chat | Groq gpt-oss-120b, Nemotron Super, Nemotron Ultra, Cloudflare gpt-oss-120b |
 
 - **26 models are registered, 23 are in a pool**, across six providers (21 without the optional SambaNova key). A busy
@@ -115,7 +115,7 @@ gateway walks that role's pool, best first, until one has quota and keeps the re
   JUDGE variable: shadow (it is measured, gives the care reply and firm second opinions), rescue (it can also set a
   keyword refusal aside when it is sure the question is about me) or enforce (it also answers small talk and plainly
   off-topic messages with the site's own lines). Unset, it is off, as in CI.
-- **Side roles**: a checker pool for the grounding check and the care check, and a summary pool for the private log.
+- **Side roles**: a checker pool for the grounding check, a care pool for the care check (the fastest models that read distress right, inside a 3 s cap), and a summary pool for the private log.
   Groq stays out of both to save its quota for writing.
 
 ## Guards

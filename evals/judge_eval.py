@@ -66,7 +66,7 @@ def writer(*replies: str):
     queue = list(replies)
 
     async def run(models, tier, prompt_for, tools=None, role=None, contract=None, exclude="", tool_choice=None):
-        if role == "checker":  # the care check (judge.distress) on a machine with keys: "no", and not a writer's call
+        if role == "care":  # the care check (judge.distress) on a machine with keys: "no", and not a writer's call
             return router.Answer("no", "scripted-check", 5, 1, 0, 0, False, ["scripted-check"])
         # role / contract / exclude: router.run's gateway arguments (a scripted writer ignores them, as the direct path does)
         # The agent loop's rounds carry tools; a scripted reply is text, which the loop takes as the reply.

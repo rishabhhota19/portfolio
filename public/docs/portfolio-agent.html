@@ -163,7 +163,7 @@ above reads it again, unless the judge is sure it is not about me. An empty repl
 model is out, the agent answers from what it read, in character, and Sentry hears about it.</li>
 </ul>
 <h2>Models</h2>
-<p>The agent never names a model. It asks the model gateway for a role (writer-L1, L2, L3, checker, summary), and the
+<p>The agent never names a model. It asks the model gateway for a role (writer-L1, L2, L3, checker, care, summary), and the
 gateway walks that role&#39;s pool, best first, until one has quota and keeps the reply&#39;s contract.</p>
 <div class="scroll"><table>
 <thead>
@@ -176,12 +176,12 @@ gateway walks that role&#39;s pool, best first, until one has quota and keeps th
 <tbody><tr>
 <td>L1</td>
 <td>One fact (&quot;where is he based?&quot;)</td>
-<td>Groq gpt-oss-20b, NVIDIA Nemotron Lightning, Gemini Flash-Lite</td>
+<td>Groq gpt-oss-20b, Gemini Flash-Lite, Cloudflare GLM and gpt-oss-20b</td>
 </tr>
 <tr>
 <td>L2</td>
 <td>The usual question</td>
-<td>Groq gpt-oss-120b, NVIDIA Nemotron Super, Nemotron Lightning</td>
+<td>Groq gpt-oss-120b, NVIDIA Nemotron Super, Gemini Flash-Lite</td>
 </tr>
 <tr>
 <td>L3</td>
@@ -205,7 +205,7 @@ once and writes shorter. It degrades; it never stops.</li>
 JUDGE variable: shadow (it is measured, gives the care reply and firm second opinions), rescue (it can also set a
 keyword refusal aside when it is sure the question is about me) or enforce (it also answers small talk and plainly
 off-topic messages with the site&#39;s own lines). Unset, it is off, as in CI.</li>
-<li><strong>Side roles</strong>: a checker pool for the grounding check and the care check, and a summary pool for the private log.
+<li><strong>Side roles</strong>: a checker pool for the grounding check, a care pool for the care check (the fastest models that read distress right, inside a 3 s cap), and a summary pool for the private log.
 Groq stays out of both to save its quota for writing.</li>
 </ul>
 <h2>Guards</h2>

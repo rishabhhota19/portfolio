@@ -52,7 +52,7 @@ tokens. Economy means one tool round and a shorter reply.
      (`cache.from_bank`: score 0.90 or more, 0.05 ahead of the next intent): the bank's answer.
    - **Care check before every one of our own replies** (`loop._ours` → `judge.distress`). A canned line, a rules or
      meaning refusal, a cached answer and a bank answer all go out only after it. It uses the judge's verdict when it
-     arrives; with none, one cheap model answers one yes/no question (`prompts.CARE_CHECK`, gateway role `checker`,
+     arrives; with none, one cheap model answers one yes/no question (`prompts.CARE_CHECK`, gateway role `care`,
      8 tokens). A model decides, never keywords. Yes means the care reply (`guard.CARE`), whatever the message matched.
 3. **Level** (`loop.level_for`): the judge's `complexity` (fact, usual, reasoning → L1, L2, L3). With no verdict,
    `agent/difficulty.py` decides from rules, with no model call.
@@ -116,10 +116,10 @@ BRIEF line, so a decline, the care mark or a tool round's aside never streams; t
 has 45 s (`usage.DEADLINE`); Vercel stops the function at 60 s.
 
 ## 5. Models, budgets and the two caches
-- **Roles, not models.** The agent asks for a role: `writer-L1`, `writer-L2`, `writer-L3`, `checker` (grounding and
-  the care check), `summary` (the chat summary at End chat). `planner` is still exported to `routes.json` but the agent
+- **Roles, not models.** The agent asks for a role: `writer-L1`, `writer-L2`, `writer-L3`, `checker` (grounding),
+  `care` (the care check), `summary` (the chat summary at End chat). `planner` is still exported to `routes.json` but the agent
   no longer calls it. Pools live in `agent/llm.py`: `TIERS` (L1 to L3, with spill-over to the neighbours, `SPILL`),
-  `GROUNDING_POOL`, `SUMMARY_POOL`. 26 models are registered and 23 are in a pool, across Groq, NVIDIA, Gemini,
+  `GROUNDING_POOL`, `CARE_POOL`, `SUMMARY_POOL`. 26 models are registered and 23 are in a pool, across Groq, NVIDIA, Gemini,
   Cloudflare Workers AI, OpenRouter and SambaNova (21 without the optional SambaNova key).
 - **The model gateway** (`cloudflare/gateway/`, Worker `rishabh-gateway`). With `GATEWAY_URL` and `GATEWAY_KEY` set,
   `router.run` hands every role call to it (`router.via_gateway`, client in `agent/gateway.py`). The gateway walks the
