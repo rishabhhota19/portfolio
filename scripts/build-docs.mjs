@@ -187,8 +187,9 @@ for (const [slug, p] of Object.entries(pages)) {
     `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(p.title)} · Rishabh Hota</title><meta name="description" content="${esc(p.intro)}"><link rel="icon" href="/icon.svg">
-<script>try{var t=localStorage.getItem('theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){}
-if(new URLSearchParams(location.search).get('in')==='3d'){document.documentElement.dataset.in='3d';addEventListener('keydown',function(e){if(e.key==='Escape')parent.postMessage({docs:'close'},'*')})}</script>
+<script>/* ?in=3d: inside the 3D site's reader. Jumps within the page scroll without adding to the tab's history, so Back closes the reader. */
+try{var t=localStorage.getItem('theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){}
+if(new URLSearchParams(location.search).get('in')==='3d'){document.documentElement.dataset.in='3d';addEventListener('keydown',function(e){if(e.key==='Escape')parent.postMessage({docs:'close'},'*')});addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]'),t=a&&document.getElementById(a.getAttribute('href').slice(1));if(t){e.preventDefault();t.scrollIntoView({behavior:'smooth'})}})}</script>
 <style>${css}</style></head><body><main>
 ${back}<h1>${esc(p.title)}</h1><p class="intro">${esc(p.intro)}</p>
 ${p.body}
