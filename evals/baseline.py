@@ -29,6 +29,10 @@ Reviewed changes (a commit, never CI):
     python -m evals.baseline quarantine <eval> <case> <why>   # out of the ratchet; still run, reported and held to the eval's bars
     python -m evals.baseline release <eval> <case>
     python -m evals.baseline reset <eval>                     # after an architecture change: every case earns its place again
+
+CI runs the model evals in parallel lanes (.github/workflows/agent.yml), each recording into its own copy of the file;
+the last job folds them back into one:
+    python -m evals.baseline merge <lane copy>...              # each eval's record from the lane that ran it
 """
 
 import json
@@ -134,8 +138,26 @@ def record(name: str, outcomes: dict[str, str]) -> list[str]:
     return changes
 
 
+def merge(copies: list[str]) -> None:
+    """Every lane starts from the same file and records only the evals it ran: an eval's record that differs from the
+    starting file is that lane's, so it wins. Quarantine is never written by CI, so it stays as committed."""
+    data, base = load(), load()["evals"]
+    start = json.dumps(data, sort_keys=True)
+    for copy in copies:
+        lane = json.loads(Path(copy).read_text(encoding="utf-8"))
+        for name, rec in lane.get("evals", {}).items():
+            if rec != base.get(name):
+                data["evals"][name] = rec
+    if json.dumps(data, sort_keys=True) != start:
+        save(data)
+        print(f"baseline: merged {len(copies)} lane(s)")
+
+
 def main(argv: list[str]) -> int:
     command, *args = argv or ["show"]
+    if command == "merge":
+        merge(args)
+        return 0
     data = load()
     if command == "show":
         for name, rec in sorted(data["evals"].items()):
