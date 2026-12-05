@@ -1,6 +1,6 @@
 ---
 title: How the AI agent on this site works (and why it costs ₹0)
-summary: Dumbledore, a Python LangGraph agent with retrieval (RAG) — a gate and a judge before any model writes, one writer that searches the site with tools, a grounding check, and 25 free models behind one gateway.
+summary: Dumbledore, a Python LangGraph agent with retrieval (RAG) — a gate and a judge before any model writes, one writer that searches the site with tools, a grounding check, and 23 free models behind one gateway.
 date: 2026-10-31
 updated: 2026-12-03
 keywords: [blog, this site, how it works, langgraph, rag, embeddings, bm25, reranking, cross-encoder, tools, tool calling, judge, gateway, model gateway, memory, grounding check, hallucination, ragas, architecture, free stack, refusal, guardrails, navigation, dumbledore]
