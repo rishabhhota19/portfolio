@@ -139,11 +139,11 @@ Dr. Mahesh Magadum, then deployed at Fortis Hospital, Nagarbhavi, Bengaluru, and
   },
   "portfolio-agent": {
     title: "Dumbledore: system design and pipelines",
-    intro: "One document, the way I would hand it to a CTO: the architecture and what it can carry on free tiers, then the pipelines inside Dumbledore: the LangGraph graph and its state, retrieval offline and online, memory, and the CI that gates every change. Open either half full size, or download the PDF.",
+    intro: "One document, the way I would hand it to a CTO: the architecture and what it can carry on free tiers, then the pipelines inside Dumbledore: the LangGraph graph and its state, what LangGraph does itself and what I built on it, retrieval offline and online, memory, and the CI that gates every change. Open either half full size, or download the PDF.",
     body:
-      `<p class="small"><a href="portfolio-agent/dumbledore-system-design.pdf" download>Download the PDF (0.6 MB)</a> · <a href="https://github.com/rishabhhota19/portfolio" target="_blank" rel="noopener">Read the code on GitHub</a></p>` +
+      `<p class="small"><a href="portfolio-agent/dumbledore-system-design.pdf" download>Download the PDF (0.5 MB)</a> · <a href="https://github.com/rishabhhota19/portfolio" target="_blank" rel="noopener">Read the code on GitHub</a></p>` +
       `<h2 id="system-design">System design</h2><div class="deck"><a href="portfolio-agent/system-design.webp" target="_blank"><img src="portfolio-agent/system-design.webp" width="2400" height="1640" alt="System design: the architecture across Vercel and Cloudflare, the path of one question, design decisions, and capacity on the free tier"></a></div>` +
-      `<h2 id="pipelines">Pipelines</h2><div class="deck"><a href="portfolio-agent/pipelines.webp" target="_blank"><img src="portfolio-agent/pipelines.webp" width="2400" height="1580" alt="Pipelines: the LangGraph graph and its state, retrieval offline and online, the four layers of memory, and the CI and eval pipeline" loading="lazy"></a></div>`,
+      `<h2 id="pipelines">Pipelines</h2><div class="deck"><a href="portfolio-agent/pipelines.webp" target="_blank"><img src="portfolio-agent/pipelines.webp" width="2400" height="2030" alt="Pipelines: the LangGraph graph and its state, what LangGraph does itself and what I built on it (no checkpointer, memory in Redis), retrieval offline and online, the four layers of memory, and the CI and eval pipeline" loading="lazy"></a></div>`,
   },
 };
 
