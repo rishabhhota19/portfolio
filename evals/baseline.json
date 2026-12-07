@@ -1,7 +1,9 @@
 {
   "evals": {
     "advocacy": {
-      "failing": [],
+      "failing": [
+        "compare"
+      ],
       "passed": [
         "bio",
         "compare",
@@ -76,7 +78,7 @@
     },
     "grounding": {
       "failing": [
-        "invented-tool",
+        "launch-right",
         "lcsnet-premise"
       ],
       "passed": [
