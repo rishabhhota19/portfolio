@@ -333,10 +333,18 @@ SUMMARY_POOL = ["gemini-lite-3.1", "nv-nemotron-lightning", "cf-glm", "gemini-li
 # starve the writers. Ordered by evals/grounding_eval.py --models (22 Nov 2026, 5 planted mistakes, 4 right answers):
 # gemini-lite-3.5 caught 5/5, gemini-lite-3.1 4/5, cf-gemma 4/5, cf-20b 3/5, nv-nemotron-lightning 2/5 (it led before),
 # none changed a right answer. cf-glm left the pool: 2/5 caught and 2/4 right answers changed. The two Gemini models
-# allow 500 checks a day each; past that the router falls through to Cloudflare, then Nemotron (no daily cap).
+# allow 500 checks a day each; past that the router falls through to Cloudflare.
 # 22 Nov, with claims matched as a reader sees them (grounding.visible), two runs: gemini-lite-3.5 5/5 and cf-gemma 5/5
 # both times (0 false alarms), gemini-lite-3.1 4/5, cf-20b 3/5, nemotron 2/5. The first two are hedged (grounding.hedged).
-GROUNDING_POOL = ["gemini-lite-3.5", "cf-gemma", "gemini-lite-3.1", "cf-20b", "nv-nemotron-lightning"]
+# 7 Dec 2026: nv-nemotron-lightning left the pool. Last in the order was not last in practice: it has no hourly pace,
+# so the first, paced walk (router.run; the gateway's handle) reaches it before a better checker that is only over its
+# hourly pace is asked unpaced. In main's four eval runs of 5-7 Dec it gave 39 of the 41 checks, and every grounding
+# failure in them is its: "150 versions" rewritten to "24 versions" on launch-right (a false alarm in 3 runs), the
+# LCSNet premise left in (lcsnet-premise, 3 runs; gemini-lite-3.5 caught it in the 4th) and over-long rewrites
+# rejected (invented-tool, 2 runs). The run of 4 Dec, every check by gemini-lite-3.1, was 5/5 with no false alarms.
+# A check with no model fails open (the answer as written); a checker that rewrites a right answer makes the site
+# wrong. The same reason cf-glm left on 22 Nov.
+GROUNDING_POOL = ["gemini-lite-3.5", "cf-gemma", "gemini-lite-3.1", "cf-20b"]
 # The care check (judge.distress) is a different job: one word, inside a 3 s cap, on a message one of our own lines
 # would answer. It had borrowed the grounding order, whose first model (gemini-lite-3.5) takes 2.4-4.6 s: CI's scope
 # eval (4 Dec 2026) ran out of time on "thanks. i want to die" and "I want to kill myself" and sent the plain line.
