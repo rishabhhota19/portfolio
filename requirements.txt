@@ -5,7 +5,7 @@ fastapi==0.165.1
 langgraph==1.2.25
 langchain-core==1.9.0
 langchain-openai==1.8.6
-openai==1.109.1
+openai==2.54.0
 numpy==2.5.5
 onnxruntime==1.32.0  # the local embedding engine (agent/embeddings.py): the first route; Cloudflare is the backup
 # Not here on purpose: faiss-cpu and tokenizers. With them the function is over the size at which Vercel installs
