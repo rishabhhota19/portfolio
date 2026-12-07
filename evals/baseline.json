@@ -76,6 +76,7 @@
     },
     "grounding": {
       "failing": [
+        "launch-right",
         "lcsnet-premise"
       ],
       "passed": [
