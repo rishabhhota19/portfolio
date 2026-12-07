@@ -85,6 +85,10 @@ Chrome (the chat blocks headless browsers):
 It works and rewrites live answers, but nothing fails CI on it (M38, evals side). The per-model run of 22 Nov put
 `gemini-lite-3.5` and `cf-gemma` at 5 of 5 planted mistakes caught with no false alarms; they lead `GROUNDING_POOL`.
 Next: a pass bar (for example no false alarms on unchanged answers), then decide whether it gates.
+7 Dec 2026: it gates now (no false alarms, the ratchet), and it was red because `nv-nemotron-lightning`, last in the
+pool but never over an hourly pace, gave 39 of the 41 checks of main's runs of 5-7 Dec and made every failure. It left
+`GROUNDING_POOL` (see the comment in `agent/llm.py`). Owner action: `npm run gateway:deploy`, since CI and the site
+ask the deployed gateway, whose routes still list it until then; then re-run "Agent index + evals" on main.
 
 ### 5. Gateway CPU on the free plan
 The audit saw a 90th-percentile CPU of 13.9 ms per request against the free plan's 10 ms (L40). The new Worker
