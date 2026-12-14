@@ -75,10 +75,7 @@
       ]
     },
     "grounding": {
-      "failing": [
-        "launch-right",
-        "lcsnet-premise"
-      ],
+      "failing": [],
       "passed": [
         "award-quarter",
         "invented-tool",
