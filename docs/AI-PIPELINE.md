@@ -185,8 +185,8 @@ new index is not committed and the site keeps the old one.
 - **The ratchet** (`evals/baseline.json`): a case that passed on a green run must keep passing.
 - **Same models as visitors**: CI calls the gateway's roles, capped at 40% of each model's daily limits.
 - **Reading results**: each failing case prints a notice on the run page, readable without a GitHub login.
-- **Status**: main's runs have been red since 27 Nov 2026. The gate needs every baselined case to pass, and single
-  cases failed. The fixes are in progress (`docs/handoff/OPEN-PROBLEMS.md`).
+- **Status**: main is green again since run 131 (14 Dec 2026), after being red from 27 Nov. The gate needs every
+  baselined case to pass. What is still open: `docs/handoff/OPEN-PROBLEMS.md`.
 
 ## Open problems and where the code lives
 

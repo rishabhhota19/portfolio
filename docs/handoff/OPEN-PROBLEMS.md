@@ -48,6 +48,8 @@ Not live until merged and deployed (see "Owner actions" for the order).
 ## Still open
 
 ### 1. CI is red and two eval harnesses are broken (top priority)
+**Update, 16 Dec 2026:** main has been green since run 131 (14 Dec). The notes below are from 3 Dec.
+
 Main's "Agent index + evals" has been red since the loop merged on 27 Nov: the gate needs every baselined case to pass,
 and runs #112 and #117 each failed on one case, so no agent data has been committed since 23 Nov (H11). On
 `audit-fixes` the deleted dead code also breaks two harnesses: `evals/scope_eval.py` in gates-only mode calls

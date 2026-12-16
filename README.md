@@ -2,9 +2,8 @@
 
 [![Agent evals](https://github.com/rishabhhota19/portfolio/actions/workflows/agent.yml/badge.svg)](https://github.com/rishabhhota19/portfolio/actions/workflows/agent.yml) · **Live: [rishabh-hota.vercel.app](https://rishabh-hota.vercel.app)**
 
-**CI status (3 Dec 2026): red.** Main's eval runs have failed since the agent loop merged on 27 Nov 2026. The gate
-needs every case that ever passed to pass again, and single cases failed (runs #112 and #117), so no index has been
-committed since 23 Nov. The fixes are in progress: [docs/handoff/OPEN-PROBLEMS.md](docs/handoff/OPEN-PROBLEMS.md).
+**CI status (16 Dec 2026): green** since run 131 (14 Dec). It was red from 27 Nov, when the agent loop merged: the gate
+needs every baselined case to pass. What is still open: [docs/handoff/OPEN-PROBLEMS.md](docs/handoff/OPEN-PROBLEMS.md).
 Every number below carries its date. None of them is a current CI result.
 
 A Next.js portfolio with an AI agent, **Dumbledore**, that answers recruiters' questions about Rishabh and takes them
