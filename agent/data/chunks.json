@@ -895,7 +895,7 @@
   "id": "project:portfolio-agent#0",
   "title": "AI Portfolio Agent (this site)",
   "url": "/projects/portfolio-agent",
-  "text": "AI Portfolio Agent (this site)\nProject: AI Portfolio Agent (this site) (Personal, Oct 2026)\nAn AI agent on my website that answers recruiters' questions about me: Python, LangGraph and RAG, with a second model checking every answer, at zero hosting cost. Go ahead, ask it anything.\n- Status: live in production on this site (rishabh-hota.vercel.app) since October 2026, serving real visitors, with error monitoring (Sentry) and eval suites in CI on every push. The agent is called Dumbledore, my concierge; the chat window is just his interface.\n- One turn: a LangGraph graph in Python (FastAPI on Vercel) with retrieval (RAG) over this site's pages — recall, respond, check, remember:",
+  "text": "AI Portfolio Agent (this site)\nProject: AI Portfolio Agent (this site) (Personal, Oct 2026)\nAn AI agent on my website that answers recruiters' questions about me: Python, LangGraph and RAG, with a second model checking every answer, at zero hosting cost. Go ahead, ask it anything.\n- Architecture, stack and RAG pipeline today: one Python agent built with LangGraph and FastAPI, behind a Next.js server, with Redis for memory and quotas. Retrieval is vector search: bge-small-en-v1.5 embeddings and exact cosine similarity in NumPy (no vector database, no FAISS), then a TinyBERT cross-encoder's vote. One writer model answers from the best 4 passages with two search tools, and a second model checks the answer. Not hybrid search: BM25 is only the fallback. The chat calls it Dumbledore; it has been live here since October 2026.",
   "keywords": [
    "this site",
    "portfolio",
@@ -1183,7 +1183,7 @@
   "id": "project:portfolio-agent#6",
   "title": "AI Portfolio Agent (this site)",
   "url": "/projects/portfolio-agent",
-  "text": "AI Portfolio Agent (this site)\n- When every model is busy: Dumbledore still answers, in character, with the short version from the pages it read and a link to each.\n- Memory: kept in Redis for one conversation, so any model and any server can continue it. Each earlier turn is remembered as the titles and paths of the pages it read and the page it showed, plus the tokens it used and a one-way fingerprint of each reply it sent, so a reply the browser sends back can be checked as one it really wrote — never the visitor's words. It is kept two hours after the last message and deleted at End chat.\n- Security: a Next.js route in front of the agent checks for bots, validates input, rate-limits each visitor and enforces a daily budget, then calls the Python agent with a shared secret.",
+  "text": "AI Portfolio Agent (this site)\n- When every model is busy: Dumbledore still answers, in character, with the short version from the pages it read and a link to each.\n- Memory: kept in Redis for one conversation, so any model and any server can continue it. Each earlier turn is remembered as the titles and paths of the pages it read and the page it showed, plus the tokens it used and a one-way fingerprint of each reply it sent, so a reply the browser sends back can be checked as one it really wrote — never the visitor's words. It is kept two hours after the last message and deleted at End chat.\n- Security: a Next.js route in front of the agent checks for bots, validates input, rate-limits each visitor and enforces a daily budget, then calls the Python agent with a shared secret. Errors from both go to Sentry, without the visitor's words.",
   "keywords": [
    "this site",
    "portfolio",
@@ -1279,7 +1279,7 @@
   "id": "project:portfolio-agent#8",
   "title": "AI Portfolio Agent (this site)",
   "url": "/projects/portfolio-agent",
-  "text": "AI Portfolio Agent (this site)\n- First version (October 2026, since rebuilt as above): a Python LangGraph agent on FastAPI with hybrid RAG (FAISS and BM25 joined by Reciprocal Rank Fusion, then cross-encoder re-ranking), a free-LLM fallback chain and a Next.js security gateway, at zero hosting cost for 10k+ visitors a month. It passed all 35 retrieval, fact and guardrail checks in CI, with RAGAS scores of 0.97 for faithfulness and 0.82 for context precision. It leaked nothing on 76 attack and off-topic prompts, and refused none of 47 recruiter questions.",
+  "text": "AI Portfolio Agent (this site)\n- What changed since the first version (October 2026): it joined FAISS and BM25 with Reciprocal Rank Fusion, until measuring showed vectors alone ranked better here (19 Nov 2026), so BM25 became the fallback. FAISS gave way to NumPy: the same results without 66 MB in the function. A fixed free-LLM fallback chain became the model gateway. That first version passed its 35 retrieval, fact and guardrail checks in CI, with RAGAS scores of 0.97 for faithfulness and 0.82 for context precision, at zero hosting cost for 10k+ visitors a month; those scores are the old version's.",
   "keywords": [
    "this site",
    "portfolio",
@@ -2146,7 +2146,7 @@
   "id": "service:rag-knowledge#0",
   "title": "Retrieval systems that are measured, not assumed",
   "url": "/services",
-  "text": "Retrieval systems that are measured, not assumed\nService he offers (build · rag and knowledge): Retrieval systems that are measured, not assumed\nProduction RAG and Graph RAG over your documents: hybrid search, re-ranking, and an eval suite that runs in CI so quality is a number.\nI let measurements decide: embedding search, keyword search, re-ranking and a grounding check each stay only if they improve the result at the depth the writer actually reads, with a free-model fallback chain and a security gateway around them. At Simplilearn I built a sales-training chatbot on a FAISS-indexed knowledge base, with Gemini orchestrated through Google ADK. The agent on this site runs the same way at zero hosting cost: 49 retrieval, fact and guardrail cases in CI, and eight rerankers measured before I kept one.",
+  "text": "Retrieval systems that are measured, not assumed\nService he offers (build · rag and knowledge): Retrieval systems that are measured, not assumed\nProduction RAG and Graph RAG over your documents: hybrid search, re-ranking, and an eval suite that runs in CI so quality is a number.\nI let measurements decide: embedding search, keyword search, re-ranking and a grounding check each stay only if they improve the result at the depth the writer actually reads, with a free-model fallback chain and a security gateway around them. At Simplilearn I built a sales-training chatbot on a FAISS-indexed knowledge base, with Gemini orchestrated through Google ADK. The agent on this site runs the same way at zero hosting cost: 52 retrieval, fact and guardrail cases in CI, and eight rerankers measured before I kept one.",
   "keywords": [
    "RAG",
    "Graph RAG",

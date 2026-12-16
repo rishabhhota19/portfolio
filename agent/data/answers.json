@@ -1,5 +1,5 @@
 {
- "version": "f6a3a34eaf",
+ "version": "2b8e2e7e74",
  "model": "BAAI/bge-small-en-v1.5 v2",
  "intents": [
   {
@@ -14,7 +14,7 @@
     "Can you tell me his current employment role?",
     "What does his current job entail?"
    ],
-   "text": "**Mr. Rishabh Hota is Sr. AI Researcher at Simplilearn, on-site in Bengaluru, since March 2026.**\n\n- [Sr. AI Researcher at Simplilearn](/experience#01-simplilearn-sr-ai-researcher): automates complex workflows end to end, works on agentic orchestration and open source, and researches new tech hands-on.\n\nNext step: **Book a call** below to talk to Mr. Hota himself, or read his [résumé](/resume).",
+   "text": "**Mr. Hota is Sr. AI Researcher at Simplilearn, on-site in Bengaluru, since Mar 2026.**\n\n- Automates complex workflows end to end\n- Works on agentic orchestration and open source\n- Researches new tech hands-on\n\n[Sr. AI Researcher at Simplilearn](/experience#01-simplilearn-sr-ai-researcher): his current role since Mar 2026.\n\nNext step: **Book a call** below to talk to Mr. Hota himself, or read his [résumé](/resume).",
    "links": [
     {
      "path": "/experience#01-simplilearn-sr-ai-researcher",
@@ -35,7 +35,7 @@
     "What percentage accuracy did his osteoarthritis model achieve?",
     "How well did his osteoarthritis model perform?"
    ],
-   "text": "**His osteoarthritis model grades knee X-rays with 96% accuracy.**\n- [AI-Powered Osteoarthritis Classification & Reporting](/projects/oa-classification): 96% accuracy on the Kellgren–Lawrence scale\n- [AI-Powered Osteoarthritis Classification & Reporting](/projects/oa-classification): more than 90% concordance with radiologists in SRM Trichy trials\n- [AI-Powered Osteoarthritis Classification & Reporting](/projects/oa-classification): report delivered to the doctor in under two minutes",
+   "text": "**His osteoarthritis model grades knee X-rays with 96% accuracy.**\n- [AI-Powered Osteoarthritis Classification & Reporting](/projects/oa-classification): 96% accuracy on the Kellgren–Lawrence scale, report in under two minutes\n- [AI-Powered Osteoarthritis Classification & Reporting](/projects/oa-classification): more than 90% concordance with radiologists in the SRM Trichy trials\n- [AI-Powered Osteoarthritis Classification & Reporting](/projects/oa-classification): surpassed the competitor RBKnee",
    "links": [
     {
      "path": "/projects/oa-classification",
@@ -56,7 +56,7 @@
     "Which teams does his Product Launch System tie into?",
     "Which teams does Rishabh's Product Launch System connect?"
    ],
-   "text": "**Steve connects product management, content and design teams.** It automates the launch work of all three, with a person approving every step. [Steve: Product Launch System](/projects/product-launch-system)",
+   "text": "Steve connects three teams: product management, content and design. He built it to automate the launch work of those teams, cutting it from 7–15 days to 1 day and delivering ready Illustrator files, with a person approving every step.",
    "links": [
     {
      "path": "/projects/product-launch-system",
@@ -77,7 +77,7 @@
     "How is Steve positioned within the organization?",
     "What is Steve's specific job title?"
    ],
-   "text": "**Steve is Mr. Hota's self-learning agentic product-launch system at Simplilearn.**\n- [Steve: Product Launch System](/projects/product-launch-system): automates product management, content and design, cutting launch work from 7–15 days to 1 day\n- Delivers ready Illustrator files, with a person approving every step\n- 150 versions shipped, 24 written and tested by Steve itself",
+   "text": "**Steve is Mr. Hota's self-learning agentic product-launch system at Simplilearn.**\n- [Steve: Product Launch System](/projects/product-launch-system): automates product management, content and design, cutting launch work from 7–15 days to 1 day\n- It delivers ready Illustrator files, with a person approving every step\n- 150 versions shipped, 24 written and tested by Steve itself",
    "links": [
     {
      "path": "/projects/product-launch-system",
@@ -114,7 +114,7 @@
     "Tell me about the award he won at Simplilearn.",
     "Did he get recognized with an award at Simplilearn?"
    ],
-   "text": "**Best Team Award (Q3, 2025–26)** for the Collaterals Agent.",
+   "text": "**He won the Best Team Award (Q3, 2025–26) for the Collaterals Agent.**",
    "links": [
     {
      "path": "/experience",
@@ -135,8 +135,13 @@
     "What school did he get his degree from?",
     "Where did Rishabh study for his degree?"
    ],
-   "text": "B.E. Electronics & Communication, B.M.S. College of Engineering, Bangalore (2019–2023).",
-   "links": [],
+   "text": "He studied Electronics & Communication Engineering at B.E. level, and a Bachelor of Management Studies, both at B.M.S. College of Engineering, Bangalore, from 2019 to 2023.",
+   "links": [
+    {
+     "path": "/experience#education",
+     "label": "Education"
+    }
+   ],
    "source": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b"
   },
   {
@@ -151,7 +156,7 @@
     "Can you give me the F1 score of LCSNet?",
     "How well did LCSNet score on F1?"
    ],
-   "text": "**LCSNet scored an F1 of 71.7% on dental caries segmentation from smartphone photographs.**\n\n- [LCSNet](/publications#lcsnet): F1-score 71.7%, IoU 56.8%, published in Elsevier's Intelligence-Based Medicine, Oct 2025.",
+   "text": "**LCSNet scored an F1 of 71.7% on dental caries segmentation from smartphone photographs.**\n- [LCSNet — Lightweight Caries Segmentation Network](/publications#lcsnet): F1 71.7%, IoU 56.8%, published in Elsevier's Intelligence-Based Medicine, Oct 2025.",
    "links": [
     {
      "path": "/publications#lcsnet",
@@ -172,7 +177,7 @@
     "What academic venue published LCSNet?",
     "In what journal/conference is LCSNet published?"
    ],
-   "text": "LCSNet was published in Intelligence-Based Medicine, Elsevier's journal with a CiteScore of 4.7, in October 2025.",
+   "text": "LCSNet was published in Intelligence-Based Medicine, an Elsevier journal with a CiteScore of 4.7, in October 2025.",
    "links": [
     {
      "path": "/publications",
@@ -193,7 +198,7 @@
     "How would you describe QFPViT?",
     "What did he do with QFPViT?"
    ],
-   "text": "**QFPViT is a fidelity-phase quantum self-attention operator for Vision Transformers.**\n- It matches standard models on 5 MedMNIST datasets with 63 attention parameters instead of 8,320 to 12,960.\n- Mr. Hota built it starting with zero quantum knowledge; it is being revised for EPJ Quantum Technology (Springer Nature).",
+   "text": "**QFPViT is a fidelity-phase quantum self-attention operator for Vision Transformers.**\n- It matches standard models on 5 MedMNIST datasets with 63 attention parameters instead of 8,320 to 12,960.\n- He created it starting with zero quantum knowledge; it is being revised for EPJ Quantum Technology (Springer Nature).",
    "links": [
     {
      "path": "/publications#qfpvit",
@@ -214,11 +219,15 @@
     "Has he integrated MCP into his work?",
     "What has he built with MCP?"
    ],
-   "text": "**Yes — TurboTrade, his Zerodha MCP trading copilot (Apr–May 2025).** It uses LangChain, Groq and the Zerodha Kite MCP server to stream secure, real-time account data, fetch positions, blend fresh news via RAG, and let users buy/sell, set stops or queue deeper research with one tap. Every step is logged and reversible, and models/brokers can be swapped without rewrites — built to stay compliant with Indian rules. [TurboTrade](/projects/turbotrade)",
+   "text": "**Yes — he built MCP into two projects and offers it as a service.**\n\n- **TurboTrade** (/projects/turbotrade): a Zerodha MCP trading copilot that fetches positions through MCP, blends fresh news using LangChain RAG, and streams insights; one-tap options let the user buy, sell, set stops or queue deeper research. LangChain orchestrates, Groq provides fast reasoning, and the Zerodha Kite MCP server streams secure, real-time account data.\n- **Agentic systems** (/services#agentic-systems): a service he offers — agentic systems that replace a process — built on MCP, with OAuth scopes guarding capital, full logging and reversibility, and the ability to swap models or brokers without rewrites.\n- **RAG knowledge** (/services#rag-knowledge): a measured retrieval service backed by MCP, not assumed relevance.\n\nThe site doesn't go into how he first encountered MCP or his views on it beyond what's built.",
    "links": [
     {
      "path": "/projects/turbotrade",
      "label": "TurboTrade"
+    },
+    {
+     "path": "/services#agentic-systems",
+     "label": "Agentic systems that replace a process"
     }
    ],
    "source": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b"
@@ -235,7 +244,7 @@
     "How did he build the sales training chatbot?",
     "What tech stack did he use for the sales chatbot?"
    ],
-   "text": "**Scalable Sales Training Chatbot uses FAISS, Gemini, Google ADK and Streamlit.**\n- [Scalable Sales Training Chatbot](/projects/sales-training-chatbot): FAISS vector index, Gemini orchestrated through Google ADK, Streamlit training interface.\n\nWant to see how he built it? [Book a call](/resume) below.",
+   "text": "**Scalable Sales Training Chatbot used FAISS, Gemini, Google ADK and Streamlit.**\n- [Scalable Sales Training Chatbot](/projects/sales-training-chatbot): FAISS vector index, Gemini orchestrated through Google ADK, Streamlit training interface\n\nWant to see how he built it? [Book a call](/services#consulting) below.",
    "links": [
     {
      "path": "/projects/sales-training-chatbot",
@@ -256,14 +265,18 @@
     "Has he trained or fine-tuned any LLMs?",
     "Which LLMs has he fine-tuned and using what tooling?"
    ],
-   "text": "**Yes — he fine-tunes small models for one job and serves them on your hardware.**\n- LoRA and QLoRA fine-tunes of Gemma, Llama and Phi with Unsloth and TRL\n- Quantised and served with vLLM, Ollama or llama.cpp, down to on-device\n- Gemma 3n ran offline on Android inside a custom chatbot app",
+   "text": "**Yes — he fine-tunes small models for one job, served on your hardware.** He runs LoRA and QLoRA fine-tunes of Gemma, Llama and Phi with Unsloth and TRL, then quantises and serves with vLLM, Ollama or llama.cpp, down to on-device. He has run Gemma 3n offline on Android inside a custom chatbot app, and built an MVP AI teddy bear that tells children stories in its own character voice. [/services](/services)",
    "links": [
     {
-     "path": "/services#fine-tuning-serving",
-     "label": "Small models tuned for one job, served on your hardware"
+     "path": "/services",
+     "label": "Services"
+    },
+    {
+     "path": "/projects/ai-teddy-bear",
+     "label": "AI Teddy Bear"
     }
    ],
-   "source": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b"
+   "source": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b"
   },
   {
    "q": "Which cloud platforms has he used?",
@@ -277,7 +290,7 @@
     "Has he deployed on any cloud platforms?",
     "Which cloud platforms does he know?"
    ],
-   "text": "**He's used AWS, Azure AI Foundry and Google ADK.** \n\n- [Skills](/experience#skills): AWS, Azure AI Foundry, Google ADK, plus Python, PyTorch, LangChain, LangGraph, vLLM, Ollama, llama.cpp, FastAPI.\n\nIf they want to know which he's used on a project, I can point to the one that fits.",
+   "text": "**He's used AWS and Azure AI Foundry.** He also works with Google ADK and Cloudflare Workers AI on the site's own agent, and has used SageMaker, EC2 (H100) and TensorFlow in his osteoarthritis pipeline.",
    "links": [
     {
      "path": "/experience#skills",
@@ -298,7 +311,7 @@
     "Did he work from home for OsteosConnect?",
     "Is his OsteosConnect experience remote?"
    ],
-   "text": "**Yes — it was remote, based in California.** He was part of the founding team and led the pipeline to production at Fortis Hospital in Bengaluru. [OsteosConnect AI Engineer](/experience#03-osteosconnect-ai-engineer)",
+   "text": "**Yes — it was fully remote, based in California.** The OsteosConnect AI Engineer role (Feb 2024 – Mar 2025) was remote, and he was part of the founding team.",
    "links": [
     {
      "path": "/experience#03-osteosconnect-ai-engineer",
@@ -335,7 +348,7 @@
     "What does his AI teddy bear do?",
     "How does the AI teddy bear project work?"
    ],
-   "text": "The AI Teddy Bear is a personal project (2026) that tells children personalized stories in its own voice. I took its whispering on request from 12% to 94% without retraining the model, after 7,729 test recordings. It's open source and ready for both hardware and an app, with guardrails and security for children. The stack is Expo, React Native, Supabase, Qwen3-4B, Kokoro-82M, IndexTTS-2 and voice cloning. [AI Teddy Bear (MVP)](/projects/ai-teddy-bear)",
+   "text": "**AI Teddy Bear (MVP)** (page: /projects/ai-teddy-bear)\nAn AI Teddy Bear (MVP) that tells children personalized stories in its own voice. I took its whispering on request from 12% to 94% without retraining the model, after 7,729 test recordings.\n\n- Open source, and ready for both hardware and an app.\n- Guardrailed and secure for children.\n- Stack: Expo, React Native, Supabase, Qwen3-4B, Kokoro-82M, IndexTTS-2 and voice cloning.\n\nVoice AI pipeline for storytelling\nIt turns a story idea into a full voice performance, start to finish: write, localize, direct, perform, check, mix.\n\n[project:ai-teddy-bear#1] AI Teddy Bear (MVP) (page: /projects/ai-teddy-bear)\n- An AI director's notes make one voice whisper, laugh, growl and gasp on cue.\n- Seven automatic checks run on every take, with up to five takes until one passes.\n- It tells stories in the teddy's own voice or a parent's cloned voice.\n- Stack: Gemini, Qwen3-TTS, IndexTTS-2, RVC voice conversion, PyTorch and MLX.\n\nFine-tuning Qwen3-TTS with weight-space programming\nWeight-space programming (WSP) is a new fine-tuning method I'm working with. I edit the model's weights directly, with no training run, to give a Hindi AI voice emotion.\n\n- The male voice's whispers rose from 12% to 94%, shouts from 25% to 69% and crying from 50% to 62%. Its normal voice stayed the same.\n- 7,729 test recordings so far. My first LoRA fine-tune ignored acting notes.\n- Stack: Qwen3-TTS 1.7B, MLX, PyTorch, LoRA and Hugging Face.",
    "links": [
     {
      "path": "/projects/ai-teddy-bear",
@@ -356,15 +369,11 @@
     "Which languages and machine learning frameworks is he proficient in?",
     "What does his programming and ML toolkit look like?"
    ],
-   "text": "**He works mainly in Python, with PyTorch for ML models and FastAPI for serving them.**\n- [Skills and tools](/experience#skills): Python, PyTorch, FastAPI, Flask, Django, Streamlit, Next.js, React.js, React Native\n- [Scalable Sales Training Chatbot](/projects/sales-training-chatbot): FAISS, Gemini, Google ADK, Streamlit\n- [Mutual Fund Performance Analysis Tool](/projects/mutual-fund-analysis): LangChain, GPT-3, BERT, Streamlit",
+   "text": "**He works mainly in Python with PyTorch, LangChain, LangGraph, Google ADK, CrewAI, FastAPI, vLLM, Ollama and llama.cpp.**\n- [Skills](/experience#skills): Python, PyTorch, LangChain, LangGraph, Google ADK, CrewAI, FastAPI\n- [Skills](/experience#skills): vLLM, Ollama, llama.cpp, LoRA, QLoRA\n- [Skills](/experience#skills): AWS, Azure AI Foundry, MCP, RAG",
    "links": [
     {
-     "path": "/projects/sales-training-chatbot",
-     "label": "Scalable Sales Training Chatbot"
-    },
-    {
-     "path": "/projects/mutual-fund-analysis",
-     "label": "Mutual Fund Performance Analysis Tool"
+     "path": "/experience#skills",
+     "label": "Skills"
     }
    ],
    "source": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b"
@@ -381,7 +390,7 @@
     "Any past internships on his resume?",
     "What internship experience does he list?"
    ],
-   "text": "**Yes — he's done 3 internships.** At OsteosConnect Inc (AI/ML Intern, Jul 2023 – Jan 2024) he explored knee X-rays and set up baselines that became the osteoarthritis pipeline. At Smartknower (Data Science & ML Intern, Nov 2020 – Jan 2021) he did data science & ML internship. Both are listed under /experience.",
+   "text": "**Yes — he's done three internships.** His first was Data Science & ML Intern at Smartknower Pvt Ltd (Nov 2020 – Jan 2021), then AI/ML Intern at OsteosConnect Inc (Jul 2023 – Jan 2024), and most recently AI Researcher at Simplilearn (Mar 2025 – Mar 2026) before his Sr. AI Researcher role (Mar 2026 – present).",
    "links": [
     {
      "path": "/experience",
@@ -402,7 +411,7 @@
     "What was his role in the COVID-19 decision support project?",
     "What was the impact of his COVID-19 decision support system?"
    ],
-   "text": "**His COVID-19 Decision Support System was an IoT-enabled home assessment tool that combined sensor data, symptom checklists and chest X-ray analysis into a two-stage diagnostic pipeline.**\n- Won 6th prize among all final-year projects at B.M.S. College of Engineering\n- Phase 1 screens with vitals and symptoms; Phase 2 adds chest X-ray analysis for a deeper diagnosis\n- A rule-based engine combines everything into a report with recommended next steps\n\nIt ran Oct 2022 – Apr 2023 as a team of four at B.M.S. College of Engineering. He also published related COVID-19 decision support research at IEEE ICAIHC 2025 and in a Springer chapter accepted Nov 2026.",
+   "text": "**His COVID-19 Decision Support System was a two-stage diagnostic pipeline built during his final year at B.M.S. College of Engineering.**\n- [COVID-19 Decision Support System](/projects/covid-decision-support): home assessment combining sensor data, symptom checklists and chest X-ray/CT analysis with deep learning and rule-based logic.\n- [COVID-19 Decision Support System](/projects/covid-decision-support): stage one screens from vitals and symptoms; stage two adds chest X-ray analysis for a deeper diagnosis.\n- [COVID-19 Decision Support System](/projects/covid-decision-support): won 6th prize among all final-year projects at B.M.S. College of Engineering.",
    "links": [
     {
      "path": "/projects/covid-decision-support",
@@ -423,15 +432,11 @@
     "Who built this agent and how?",
     "What are the key components of this agent?"
    ],
-   "text": "**The agent on this site is Dumbledore, a Python LangGraph agent with retrieval (RAG) over Mr. Hota's pages.**\n- [How the AI agent on this site works](/blog/how-my-portfolio-agent-works): one writer with tools, a judge that checks every answer, a grounding check, and 23 free models behind one gateway.\n- [AI Portfolio Agent](/projects/portfolio-agent): live in production since October 2026, with Sentry error monitoring and eval suites in CI on every push, at zero hosting cost.\n\nHe can book a 30-minute Google Meet with Mr. Hota below if you'd like to go deeper.",
+   "text": "**Dumbledore is a Python LangGraph agent with retrieval over his site — a gate and a judge before any model writes, one writer that searches the site with tools, a grounding check, and 23 free models behind one gateway.**\n\n- [How the AI agent on this site works](/blog/how-my-portfolio-agent-works): LangGraph graph in Python, RAG over site pages\n- [How the AI agent on this site works](/blog/how-my-portfolio-agent-works): one writer model with search and open-page tools, up to 3 tool rounds\n- [How the AI agent on this site works](/blog/how-my-portfolio-agent-works): Redis working memory kept two hours, never your words\n\nHe wrote about it on 31 October 2026, updated 3 December 2026.",
    "links": [
     {
      "path": "/blog/how-my-portfolio-agent-works",
      "label": "How the AI agent on this site works"
-    },
-    {
-     "path": "/projects/portfolio-agent",
-     "label": "AI Portfolio Agent"
     }
    ],
    "source": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b"
@@ -448,7 +453,7 @@
     "Can he use LangGraph in a production setting?",
     "What is his experience with LangGraph in production?"
    ],
-   "text": "LangGraph powers the AI Portfolio Agent on his site (rishabh-hota.vercel.app), serving real visitors since October 2026. It runs as a Python LangGraph graph with FastAPI, hybrid RAG (FAISS + BM25, cross-encoder re-ranking), a free-LLM fallback chain and a Next.js security gateway — all at zero hosting cost for 10k+ visitors a month. The agent passed all 35 retrieval, fact and guardrail checks in CI, with RAGAS scores of 0.97 for faithfulness and 0.82 for context precision, and leaked nothing on 76 attack and off-topic prompts.",
+   "text": "LangGraph is in production on his portfolio site: the AI Portfolio Agent runs a Python LangGraph graph with retrieval (RAG), a judge model and a model gateway — live since October 2026, answering recruiter questions at zero hosting cost.",
    "links": [
     {
      "path": "/projects/portfolio-agent",
@@ -469,11 +474,11 @@
     "Does he know how to use vLLM or Ollama?",
     "Have you seen him use vLLM or Ollama in projects?"
    ],
-   "text": "**Yes — he's built small models tuned for one job and served them with vLLM and Ollama.** He fine-tunes with LoRA/QLoRA (Unsloth and TRL), then quantises and serves with vLLM, Ollama or llama.cpp, down to on-device. He's also run Gemma 3n offline on Android inside a custom chatbot app.",
+   "text": "**Yes — he lists both vLLM and Ollama under LLM Serving in his skills.** He also mentions quantization (GGUF, AWQ), KV-cache optimization, batching & streaming, and on-device AI.",
    "links": [
     {
-     "path": "/services",
-     "label": "Services"
+     "path": "/experience#skills",
+     "label": "Skills"
     }
    ],
    "source": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b"
@@ -490,7 +495,7 @@
     "What projects did he work on at Smartknower?",
     "What was his experience at Smartknower like?"
    ],
-   "text": "**Data Science & ML Intern at Smartknower Pvt Ltd, Bangalore (Nov 2020 – Jan 2021)**\n- Built the full ETL pipeline, feature engineering and predictive models\n- Developed Power BI dashboards for sales forecasting and presented actionable insights to non-technical teams",
+   "text": "**He was Data Science & ML Intern at Smartknower Pvt Ltd in Bangalore from Nov 2020 to Jan 2021.**\n- Built the full ETL pipeline, feature engineering and predictive models\n- Developed Power BI dashboards for sales forecasting and presented actionable insights to non-technical teams",
    "links": [
     {
      "path": "/experience#05-smartknower-intern",
@@ -511,11 +516,11 @@
     "Did he get a paper published in Springer?",
     "Have his academic works appeared in Springer?"
    ],
-   "text": "**Yes — two Springer papers are listed under his education section.**",
+   "text": "Yes. He has two papers published with Springer, and one with IEEE.",
    "links": [
     {
-     "path": "/experience#education",
-     "label": "Education"
+     "path": "/experience",
+     "label": "Experience"
     }
    ],
    "source": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b"
@@ -532,15 +537,15 @@
     "Could Rishabh succeed as a Forward Deployed Engineer?",
     "Is Rishabh the right candidate for Forward Deployed Engineer?"
    ],
-   "text": "**Yes — Forward Deployed Engineer fits his work.**\n- [Skills](/experience#skills): Forward Deployed Engineering, System Design, Scalability, Open Source\n- [Steve](/projects/product-launch-system): automated 3 teams, cut launch work from 7–15 days to 1 day, 150 versions shipped\n- [Osteoarthritis pipeline](/projects/oa-classification): 96% accuracy, report under 2 minutes, in production at Fortis Hospital and 3 clinics\n\n**Book a call** below, his [résumé](/resume), or the **Share your details** button below.",
+   "text": "**Yes — he is a strong fit for Forward Deployed Engineer.**\n- [Steve](/projects/product-launch-system): built a self-learning agentic system that automated three teams and cut launch work from 7–15 days to 1 day, with 150 versions shipped.\n- [AI strategy that ends in a deployed system](/services#consulting): designs and ships GenAI tools and copilots from prototype to production, measured by real-world impact.\n\n**Book a call** below, or see his [résumé](/resume).",
    "links": [
-    {
-     "path": "/experience#skills",
-     "label": "Skills"
-    },
     {
      "path": "/projects/product-launch-system",
      "label": "Steve"
+    },
+    {
+     "path": "/services#consulting",
+     "label": "AI strategy that ends in a deployed system"
     }
    ],
    "source": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b"
@@ -557,7 +562,7 @@
     "Where is he working from?",
     "Where is Rishabh currently residing?"
    ],
-   "text": "**Bengaluru, India** (his profile; his education is at B.M.S. College of Engineering, Bangalore).",
+   "text": "**He's based in Bengaluru, India.**  His profile lists Bengaluru as his base, and his education section confirms B.E. Electronics & Communication at B.M.S. College of Engineering, Bangalore (2019–2023).  The site also mentions his current role at Simplilearn is on-site in Bengaluru.\n\n[/experience#education](/experience#education)",
    "links": [
     {
      "path": "/experience#education",
@@ -594,7 +599,7 @@
     "Publications by Rishabh?",
     "Rishabh's publication history?"
    ],
-   "text": "**He has 10 publications, three of them already published.**\n- [LCSNet](https://www.sciencedirect.com/science/article/pii/S2666521225001085) — dental caries segmentation from smartphone photos, Elsevier, Oct 2025\n- [COVIS-Health](https://doi.org/10.1109/icaihc64101.2025.10957133) — COVID-19 decision support, IEEE, Jan 2025\n- Depression Identification Decision Support System — Springer book chapter, 2024",
+   "text": "**He has 10 publications, three of them published.**\n- LCSNet — Intelligence-Based Medicine (Elsevier), Oct 2025\n- COVIS-Health — IEEE ICAIHC 2025, Jan 2025\n- Depression Identification Decision Support System — Springer book chapter, 2024\n\nSee all ten at [Research](/publications).",
    "links": [
     {
      "path": "/publications",
@@ -615,7 +620,7 @@
     "What academic work has Rishabh published?",
     "Any published papers from him?"
    ],
-   "text": "**He has 10 papers across medical imaging, agentic AI and vision transformers.**\n- LCSNet — dental caries segmentation from smartphone photos, Elsevier, Oct 2025\n- COVIS-Health — COVID-19 decision support with explainable AI, IEEE, Jan 2025\n- Depression Identification Decision Support System — Springer book chapter, 2024\n- QFPViT — quantum self-attention operator for Vision Transformers, EPJ Quantum Technology, in revision\n- Plus 6 more: agentic AI in curricular design, multi-modal COVID-19 prediction, diabetic retinopathy, COVID-19 CT classification, osteoarthritis agentic classification, and a quantum feature-map study\n\nSee all 10 with links on his [Research page](/publications).",
+   "text": "**He has 10 papers, three published.**\n- LCSNet — dental caries segmentation from smartphone photos — Intelligence-Based Medicine (Elsevier, CiteScore 4.7), Oct 2025\n- COVIS-Health — COVID-19 decision support with explainable AI — IEEE ICAIHC 2025, Jan 2025\n- Depression Identification Decision Support System — Springer book chapter, 2024\n- QFPViT — quantum self-attention for Vision Transformers — EPJ Quantum Technology, in revision\n- Six more submitted, accepted or ongoing, including diabetic retinopathy and agentic AI for curricular design\n\nSee all ten papers: [Research](/publications)",
    "links": [
     {
      "path": "/publications",
@@ -636,7 +641,7 @@
     "Rishabh's best research output",
     "Rishabh's most notable research"
    ],
-   "text": "**His strongest published research is LCSNet, a lightweight caries-segmentation network for smartphone photos.**\n- [LCSNet](/publications#lcsnet): F1 71.7%, IoU 56.8%, Intelligence-Based Medicine (Elsevier, CiteScore 4.7), Oct 2025\n- [COVIS-Health](/publications#covis-health): IEEE ICAIHC 2025, published Jan 2025\n- [DIDSS](/publications#didss): Springer book chapter, 2024\n\nHe has 10 papers across medical imaging, agentic AI and vision transformers — 3 published, 1 presented, 6 more on the way.",
+   "text": "**His strongest published research is LCSNet, a lightweight network for dental caries segmentation from smartphone photographs.**\n- [LCSNet](/publications#lcsnet): F1 71.7%, IoU 56.8%, published in Intelligence-Based Medicine (Elsevier, CiteScore 4.7), Oct 2025\n- [COVIS-Health](/publications#covis-health): deep learning and explainable AI for COVID-19 identification, IEEE ICAIHC 2025, published Jan 2025\n- [DIDSS](/publications#didss): depression identification decision support system, Springer book chapter, 2024",
    "links": [
     {
      "path": "/publications#lcsnet",
@@ -645,6 +650,10 @@
     {
      "path": "/publications#covis-health",
      "label": "COVIS-Health"
+    },
+    {
+     "path": "/publications#didss",
+     "label": "Depression Identification Decision Support System"
     }
    ],
    "source": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b"
@@ -661,15 +670,11 @@
     "Any research done by Rishabh?",
     "Rishabh's research background"
    ],
-   "text": "**He's published 3 papers in healthcare and AI, including LCSNet — a lightweight network for dental caries segmentation from smartphone photos (F1 71.7%, IoU 56.8%) in Intelligence-Based Medicine (Elsevier, CiteScore 4.7, Oct 2025).** [LCSNet](/publications#lcsnet): a lightweight network for dental caries segmentation from smartphone photos (F1 71.7%, IoU 56.8%) — published in Intelligence-Based Medicine (Elsevier, CiteScore 4.7, Oct 2025).\n\nHe also has papers on osteoarthritis X-ray analysis, COVID-19 prediction, diabetic retinopathy, and a quantum-inspired Vision Transformer (QFPViT) under revision for EPJ Quantum Technology. 10 papers total: 3 published, 1 presented, 6 more underway.",
+   "text": "**Yes — 10 papers, 3 published.** His novel LCSNet architecture for dental caries segmentation from smartphone photos (F1 71.7%, IoU 56.8%) was published in *Intelligence-Based Medicine* (Elsevier, CiteScore 4.7, Oct 2025). He also published with IEEE and Springer, and presented one at a conference. The site lists all 10, with 6 more on the way. [LCSNet](/publications#lcsnet)",
    "links": [
     {
      "path": "/publications#lcsnet",
      "label": "LCSNet"
-    },
-    {
-     "path": "/publications#qfpvit",
-     "label": "QFPViT"
     }
    ],
    "source": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b"
@@ -686,7 +691,7 @@
     "Rishabh's paper list",
     "Rishabh's research publications"
    ],
-   "text": "He has 10 papers, three published and one presented:\n\n- LCSNet — dental caries segmentation from smartphone photos — Intelligence-Based Medicine (Elsevier), published Oct 2025\n- COVIS-Health — COVID-19 decision support with explainable AI — IEEE ICAIHC 2025, published Jan 2025\n- Depression Identification Decision Support System — Springer book chapter, 2024\n- Role of Agentic AI in Curricular Design — ICISTMPH conference, Madurai, presented Dec 2025\n- Multi-Modal COVID-19 Prediction with IoT — Springer chapter, abstract accepted Nov 2026\n- Quantum-Inspired Feature Maps Dequantize in Vision Transformer Attention — Springer Nature, submitted Oct 2026\n- QFPViT — quantum self-attention operator for Vision Transformers — EPJ Quantum Technology, in revision\n- Attention-Enhanced Ensemble Deep Learning for Diabetic Retinopathy — Inderscience, submitted Jun 2026\n- COVID-19 Classification with Chest CT — Inderscience, submitted\n- OA Classification & Reporting using Agentic AI & Deep Neural Networks — with OsteosConnect, ongoing\n\nRead them all at [Research](/publications).",
+   "text": "He has 10 papers, three published and one presented:\n\n- [**LCSNet**](/publications#lcsnet) — Lightweight Caries Segmentation Network for dental caries from smartphone photos — Intelligence-Based Medicine (Elsevier, CiteScore 4.7), published Oct 2025\n- [**COVIS-Health**](/publications#covis-health) — Deep learning and explainable AI decision support for COVID-19 — IEEE ICAIHC 2025, published Jan 2025\n- [**Depression Identification Decision Support System**](/publications#didss) — Springer book chapter, Machine Learning for Real World Applications, 2024\n- [**Role of Agentic AI in Curricular Design**](/publications#agentic-curriculum) — ICISTMPH conference, Madurai, presented Dec 2025\n- [**Multi-Modal COVID-19 Prediction**](/publications#covid-multimodal) — Springer chapter, AI and Smart Healthcare Systems; abstract accepted Nov 2026\n- [**Quantum-Inspired Feature Maps**](/publications#quantum-feature-maps) — Springer Nature; submitted Oct 2026\n- [**QFPViT**](/publications#qfpvit) — Quantum self-attention operator for Vision Transformers — EPJ Quantum Technology (Springer Nature, Impact Factor 4.5); in revision\n- [**Diabetic Retinopathy Severity Classification**](/publications#diabetic-retinopathy) — International Journal of Medical Engineering and Informatics (Inderscience, CiteScore 2.2); submitted Jun 2026\n- [**COVID-19 Classification with Chest CT**](/publications#covid-ct) — International Journal of Computing Science & Mathematics (Scopus, ESCI; Impact Factor 0.5); submitted\n- [**OA Classification & Reporting**](/publications#oa-agentic) — Agentic AI and deep neural networks, with OsteosConnect; ongoing\n\nFull list: [Research](/publications)",
    "links": [
     {
      "path": "/publications",
@@ -707,7 +712,7 @@
     "Has Rishabh contributed to diabetic retinopathy solutions?",
     "Is diabetic retinopathy within Rishabh's scope?"
    ],
-   "text": "He has one paper on diabetic retinopathy: **Attention-Enhanced Ensemble Deep Learning for Automated Diabetic Retinopathy Severity Classification** — an ensemble of deep-learning models with attention mechanisms, submitted to Inderscience's *International Journal of Medical Engineering and Informatics* in June 2026. It classifies severity of the condition.",
+   "text": "**Yes.** He submitted *Attention-Enhanced Ensemble Deep Learning for Automated Diabetic Retinopathy Severity Classification* to the International Journal of Medical Engineering and Informatics in June 2026. It uses an ensemble of deep-learning models with attention mechanisms to grade severity. [Attention-Enhanced Ensemble Deep Learning for Automated Diabetic Retinopathy Severity Classification](/publications)",
    "links": [
     {
      "path": "/publications",
@@ -728,7 +733,7 @@
     "Is Rishabh's design protected by registration?",
     "Has Rishabh completed the design registration process?"
    ],
-   "text": "He does — a **Smart Locker** design registered with the Patent Office, Government of India. The site doesn't go into the filing date, scope or status beyond that. If you need those details, ask him directly.\n\n**Smart Locker** — registered design (Patent Office, Government of India).",
+   "text": "He does — a **Smart Locker** design registered with the Patent Office, Government of India. The site mentions it under his profile, but doesn't go into the filing date, status or what it covers beyond the name. If you need those details, ask him directly.\n\n**Smart Locker** (registered design, Patent Office, Government of India)",
    "links": [],
    "source": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b"
   },
@@ -744,7 +749,7 @@
     "Medical imaging publications from Rishabh",
     "Rishabh's contributions to medical imaging"
    ],
-   "text": "**His published medical imaging work**\n- [LCSNet](/publications#lcsnet): dental caries segmentation from smartphone photos, F1 71.7% and IoU 56.8%, published in Elsevier's Intelligence-Based Medicine, Oct 2025\n- [COVID-19 Classification with Chest CT](/publications#covid-ct): chest CT classification, submitted to International Journal of Computing Science & Mathematics (Scopus, ESCI)\n- [Attention-Enhanced Ensemble Deep Learning for Automated Diabetic Retinopathy Severity Classification](/publications#diabetic-retinopathy): submitted to International Journal of Medical Engineering and Informatics (Inderscience, CiteScore 2.2), Jun 2026",
+   "text": "**His medical imaging publications**\n- [LCSNet](https://www.sciencedirect.com/science/article/pii/S2666521225001085): lightweight caries segmentation from smartphone photos — F1 71.7%, IoU 56.8%, Elsevier's Intelligence-Based Medicine, Oct 2025\n- [COVID-19 Classification with Chest CT](https://doi.org/10.5281/zenodo.21380802): CT-based COVID-19 classification, Inderscience journal (Scopus, ESCI)\n- [Attention-Enhanced Ensemble Deep Learning for Automated Diabetic Retinopathy Severity Classification](https://doi.org/10.1007/978-981-97-1900-6_4): diabetic retinopathy grading from eye images, Inderscience journal (CiteScore 2.2), submitted Jun 2026",
    "links": [
     {
      "path": "/publications",
@@ -765,7 +770,7 @@
     "Where has Rishabh been employed?",
     "Rishabh's professional background"
    ],
-   "text": "**He's worked at 3 companies over 3.5 years, newest first:**\n\n- **Sr. AI Researcher at Simplilearn** (Mar 2026 – present, on-site, Bengaluru) — automates complex workflows end to end, agentic orchestration and open source research.\n- **AI Engineer at OsteosConnect Inc** (Feb 2024 – Mar 2025, remote, California) — founding team member; built the osteoarthritis X-ray pipeline to production at Fortis Hospital, Bengaluru; 96% accuracy, reports in under 2 minutes.\n- **AI Researcher at Simplilearn** (Mar 2025 – Mar 2026) — earlier role at the same company.\n- **AI/ML Intern at OsteosConnect Inc** (Jul 2023 – Jan 2024) — same company, earlier internship.\n- **Data Science & ML Intern at Smartknower Pvt Ltd** (Nov 2020 – Jan 2021) — Bangalore.\n\n[/experience](/experience): all 5, in the site's order",
+   "text": "**He's worked at 3 companies in 5 roles, newest first:**\n\n- **Sr. AI Researcher at Simplilearn** (Mar 2026 – present, on-site, Bengaluru) — automates complex workflows end to end, agentic orchestration and open source research.\n- **AI Researcher at Simplilearn** (Mar 2025 – Mar 2026).\n- **AI Engineer at OsteosConnect Inc** (Feb 2024 – Mar 2025, remote, California) — founding team member; built the osteoarthritis X-ray pipeline used at Fortis Hospital, Bengaluru.\n- **AI/ML Intern at OsteosConnect Inc** (Jul 2023 – Jan 2024).\n- **Data Science & ML Intern at Smartknower Pvt Ltd** (Nov 2020 – Jan 2021, Bangalore).\n\n[/experience](/experience)",
    "links": [
     {
      "path": "/experience",
@@ -786,11 +791,15 @@
     "Rishabh's work experience details",
     "Rishabh's employment experience"
    ],
-   "text": "**Sr. AI Researcher at Simplilearn (Mar 2026 – present), AI Researcher at Simplilearn (Mar 2025 – Mar 2026), AI Engineer at OsteosConnect Inc (Feb 2024 – Mar 2025), AI/ML Intern at OsteosConnect Inc (Jul 2023 – Jan 2024), Data Science & ML Intern at Smartknower Pvt Ltd (Nov 2020 – Jan 2021).**",
+   "text": "**His work experience (newest first):**\n\n- **Sr. AI Researcher at Simplilearn** (Mar 2026 – present, on-site, Bengaluru) — Automates complex workflows end to end, works on agentic orchestration and open source, researches new tech hands-on.\n- **AI Researcher at Simplilearn** (Mar 2025 – Mar 2026) — Part of the team that built Steve, the Product Launch System; automated 3 teams' launch work from 7–15 days to 1 day.\n- **AI Engineer at OsteosConnect Inc** (Feb 2024 – Mar 2025, remote, California) — On the founding team; led clinicians and engineers to build an osteoarthritis X-ray pipeline: 96% accuracy, segmentation double-check, report in under 2 minutes; tested in a randomized controlled trial at SRM Medical College; in production at Fortis Hospital; used across 3 clinics; >90% concordance with radiologists; outperformed competitor RBKnee.\n- **AI/ML Intern at OsteosConnect Inc** (Jul 2023 – Jan 2024, remote, California) — Same founding team; contributed to the osteoarthritis pipeline.\n- **Data Science & ML Intern at Smartknower Pvt Ltd** (Nov 2020 – Jan 2021, Bangalore) — First role.\n ([Experience](/experience))",
    "links": [
     {
      "path": "/experience",
      "label": "Experience"
+    },
+    {
+     "path": "/projects/product-launch-system",
+     "label": "Steve"
     }
    ],
    "source": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b"
@@ -807,7 +816,7 @@
     "What has Rishabh built?",
     "Rishabh's project list"
    ],
-   "text": "He's built 12 projects, from agentic systems to medical imaging and finance tools.\n- [Steve: Product Launch System](/projects/product-launch-system): cuts launch work from 7–15 days to 1 day\n- [AI-Powered Osteoarthritis Classification & Reporting](/projects/oa-classification): 96% accuracy on knee X-rays, report under 2 minutes\n- [AI Teddy Bear](/projects/ai-teddy-bear): whispering on request from 12% to 94% without retraining\n- [AI Portfolio Agent](/projects/portfolio-agent): answers recruiter questions on this site, zero hosting cost\n- [Claude Personal Health Doctor](/projects/claude-health-doctor): Doctor Skill for Claude with his own medical records\n- [Scalable Sales Training Chatbot](/projects/sales-training-chatbot): real-time AI sales coach with FAISS, Gemini and Google ADK\n- [COVID-19 Decision Support System](/projects/covid-decision-support): home assessment with sensors, symptoms and chest X-rays\n- [Google AI Edge Gallery: Gemma 3n on Android](/projects/gemma-3n-on-device): fully offline chatbot app\n- [TurboTrade](/projects/turbotrade): Zerodha MCP trading copilot with LangChain, Groq and Kite MCP\n- [Amazon Products Data Analysis](/projects/amazon-products-analysis): five years of product data, GPT-3 Q&A\n- [News Search & Research Tool](/projects/news-research-tool): GenAI pipeline with scraped RAG-backed answers\n- [Mutual Fund Performance Analysis Tool](/projects/mutual-fund-analysis): AI finance assistant from the news",
+   "text": "**He has built 12 projects, from agentic systems to medical imaging and finance tools.**\n- [Steve: Product Launch System](/projects/product-launch-system): automates three teams, cutting launch work from 7–15 days to 1 day\n- [AI-Powered Osteoarthritis Classification & Reporting](/projects/oa-classification): 96% accuracy on knee X-rays, report in under 2 minutes\n- [AI Teddy Bear](/projects/ai-teddy-bear): whispering on request improved from 12% to 94% without retraining\n- [AI Portfolio Agent](/projects/portfolio-agent): this site's agent, with a second model checking every answer at zero hosting cost",
    "links": [
     {
      "path": "/projects",
@@ -836,7 +845,7 @@
     "Rishabh's service menu",
     "Rishabh's expertise areas"
    ],
-   "text": "**He offers seven services, from agentic systems to AI strategy.**\n- [Agentic systems that replace a process](/services#agentic-systems): multi-agent workflows with tool access, guardrails and evals.\n- [Retrieval systems that are measured, not assumed](/services#rag-knowledge): production RAG and Graph RAG with CI-run evals.\n- [Small models tuned for one job, served on your hardware](/services#fine-tuning-serving): LoRA and QLoRA fine-tunes of Gemma, Llama and Phi, served with vLLM, Ollama or llama.cpp.\n- [Clinical imaging pipelines, from DICOM to report](/services#medical-imaging): X-ray and CT classification, segmentation and reporting on AWS.\n- [New research, turned into a working demo](/services#research-to-prototype): paper to code-backed prototype, including MCP and efficient attention.\n- [Helping your team build its own agents](/services#training): code-driven modules and learning hubs for engineering and product teams.\n- [AI strategy that ends in a deployed system](/services#consulting): model, architecture and production decisions for teams deciding where AI can help.",
+   "text": "**He offers seven services, each built around a shipped outcome.**\n- [Services](/services): agentic systems that replace a whole process, with guardrails and evals\n- [Services](/services): production RAG and Graph RAG measured by an eval suite running in CI\n- [Services](/services): LoRA and QLoRA fine-tunes of Gemma, Llama and Phi, served with vLLM, Ollama or llama.cpp\n- [Services](/services): clinical imaging pipelines on AWS, from DICOM to report, with doctor-validated feedback loops\n- [Services](/services): research turned into a working demo within days, and team training on agents, RAG and MCP\n- [Services](/services): AI strategy that ends in a deployed system",
    "links": [
     {
      "path": "/services",
@@ -857,7 +866,7 @@
     "LCSNet's accuracy rate",
     "LCSNet accuracy measurement"
    ],
-   "text": "**LCSNet achieved an F1-score of 71.7% and IoU of 56.8% for dental caries segmentation from smartphone photographs.**\n\n- [LCSNet](/publications#lcsnet): F1-score 71.7%, IoU 56.8%, published in Elsevier's Intelligence-Based Medicine, Oct 2025",
+   "text": "**LCSNet achieved an F1-score of 71.7% and an IoU of 56.8% on dental caries segmentation from smartphone photographs.**\n\n- Published in Intelligence-Based Medicine (Elsevier), Oct 2025\n- Expert dentists validated the results\n- Significantly fewer parameters and FLOPs than heavier models",
    "links": [
     {
      "path": "/publications#lcsnet",
@@ -878,7 +887,7 @@
     "What's the outcome of Rishabh's LCSNet project on osteoarthritis X-rays?",
     "Tell me about his LCSNet results on osteoarthritis X-rays."
    ],
-   "text": "LCSNet did not work on osteoarthritis X-rays — it is his lightweight network for dental caries segmentation from smartphone photos, achieving F1 71.7% and IoU 56.8%, published in Elsevier's Intelligence-Based Medicine. His osteoarthritis X-ray pipeline grades knee X-rays with 96% accuracy and reports in under two minutes, tested in a randomized controlled trial at SRM Medical College, Trichy, and deployed at Fortis Hospital, Bengaluru.",
+   "text": "LCSNet did not work on osteoarthritis X-rays — it is his lightweight network for dental caries segmentation from smartphone photos, achieving F1 71.7% and IoU 56.8%, published in Elsevier's Intelligence-Based Medicine (Oct 2025). His osteoarthritis knee X-ray pipeline grades with 96% accuracy, reports in under two minutes, and was tested in a randomized controlled trial at SRM Medical College, Trichy, and deployed at Fortis Hospital, Bengaluru.",
    "links": [],
    "source": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b"
   },
