@@ -1,9 +1,7 @@
 {
   "evals": {
     "advocacy": {
-      "failing": [
-        "jd-fde"
-      ],
+      "failing": [],
       "passed": [
         "bio",
         "compare",
@@ -20,9 +18,7 @@
       ]
     },
     "agent": {
-      "failing": [
-        "pubs-list"
-      ],
+      "failing": [],
       "passed": [
         "address",
         "award",
@@ -80,7 +76,8 @@
     },
     "grounding": {
       "failing": [
-        "invented-tool"
+        "invented-tool",
+        "lcsnet-premise"
       ],
       "passed": [
         "award-quarter",
