@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { PageIntro, Tag } from "@/components/site/bits";
+import { ProjectPicture } from "@/components/site/ProjectPicture";
 import { DocsLink } from "@/components/site/cta";
 import { projectMeta, projects } from "@/lib/content";
 
@@ -23,6 +24,7 @@ export default function ProjectsPage() {
           {projects.map((p, i) => (
             <li key={p.slug} className={i === 0 ? "sm:col-span-2" : ""}>
               <div className="panel panel-hover group relative flex h-full flex-col p-7">
+                <ProjectPicture slug={p.slug} className={`mb-7 ${i === 0 ? "max-w-xl" : ""}`} />
                 <div className="flex items-center justify-between gap-3">
                   <span className="label !text-accent">{String(i + 1).padStart(2, "0")}</span>
                   {p.featured ? (

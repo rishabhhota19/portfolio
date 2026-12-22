@@ -321,6 +321,39 @@ a.panel:hover,
 }
 }
 
+/* The project pictures (components/site/ProjectPicture.tsx): a scan passing down the X-ray, a question going through the
+   agent's steps. Distances are in the drawing's own units (480 x 300). */
+@keyframes scan {
+  to {
+    transform: translateY(346px);
+  }
+}
+.scan-line {
+  animation: scan 7s linear infinite;
+}
+@keyframes turn {
+  0%,
+  8% {
+    transform: none;
+  }
+  92%,
+  100% {
+    transform: translateX(356px);
+  }
+}
+.turn-pulse {
+  animation: turn 5s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scan-line,
+  .turn-pulse {
+    animation: none;
+  }
+  .scan-line {
+    opacity: 0;
+  }
+}
+
 /* A small settle as the page opens. Set --i on children for the stagger. It never fades: the words are readable at the
    first paint, because fading them in made a loaded page look as if it was still loading (about 0.9 s on a laptop). */
 @keyframes rise {

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArticleSkeleton, Tag } from "@/components/site/bits";
+import { ProjectPicture } from "@/components/site/ProjectPicture";
 import { AskAgentButton } from "@/components/chat/AskAgentButton";
 import { BookCall, DocsLink, SparkleIcon } from "@/components/site/cta";
 import { getProject, projectMeta, projects } from "@/lib/content";
@@ -56,6 +57,7 @@ async function Project({ params }: Pick<PageProps<"/projects/[slug]">, "params">
             {project.summary}
           </p>
           <DocsLink href={project.docs} project={project.title} className="mt-7" />
+          <ProjectPicture slug={slug} className="mt-10 max-w-2xl" />
           <div
             className="prose-journal reveal mt-10 max-w-2xl"
             style={{ ["--i" as string]: 3 }}
