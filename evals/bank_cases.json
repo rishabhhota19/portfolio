@@ -1,0 +1,85 @@
+{
+  "college": {
+    "exclude": ["\\b(Management|Master'?s|M\\.?\\s?Tech|MBA|BBA|Ph\\.?\\s?D)\\b"],
+    "false": ["He studied Electronics & Communication Engineering at B.E. level, and a Bachelor of Management Studies, both at B.M.S. College of Engineering, Bangalore, from 2019 to 2023."],
+    "true": ["**B.M.S. College of Engineering, Bangalore.** He took a B.E. in Electronics & Communication there (2019–2023).", "At BMS College of Engineering in Bangalore: a B.E. in Electronics & Communication."]
+  },
+  "internships": {
+    "include": ["Smartknower", "OsteosConnect"],
+    "exclude": ["\\b(three|3|four|4)\\s+(\\w+\\s+)?internships\\b", "\\bIntern\\b((?!Engineer)[^\\n])*\\bfounding team"],
+    "false": ["**Yes — he's done three internships.** His first was Data Science & ML Intern at Smartknower Pvt Ltd (Nov 2020 – Jan 2021), then AI/ML Intern at OsteosConnect Inc (Jul 2023 – Jan 2024), and most recently AI Researcher at Simplilearn (Mar 2025 – Mar 2026) before his Sr. AI Researcher role (Mar 2026 – present)."],
+    "true": ["Yes, two: Data Science & ML Intern at Smartknower (Nov 2020 – Jan 2021) and AI/ML Intern at OsteosConnect (Jul 2023 – Jan 2024).", "He did 2 internships. After the one at OsteosConnect he stayed on as an AI Engineer on the founding team; the first was at Smartknower."]
+  },
+  "springer": {
+    "include": ["DIDSS|Depression"],
+    "exclude": ["\\b(two|2)\\s+(\\w+\\s+)?(papers|chapters)\\s+(published\\s+)?(with|in|by)\\s+Springer\\b"],
+    "first": "/publications(#.*)?",
+    "false": ["Yes. He has two papers published with Springer, and one with IEEE.", "Yes. He has two chapters published with Springer, one of them on depression identification."],
+    "true": ["Yes: one published chapter, on depression identification (DIDSS), plus two papers submitted to or in revision with Springer Nature.", "**Yes.** DIDSS is a chapter in Springer's *Machine Learning for Real World Applications* (2024); a second chapter's abstract is accepted."]
+  },
+  "pubs-imaging": {
+    "exclude": ["(?m)^(?!.*\\b(submitted|under review)\\b).*(Chest CT|retinopathy).*$"],
+    "false": [
+      "**His medical imaging publications**\n- LCSNet: lightweight caries segmentation from smartphone photos, Oct 2025\n- [COVID-19 Classification with Chest CT](https://doi.org/10.5281/zenodo.21380802): submitted to an Inderscience journal (Scopus, ESCI)",
+      "**His medical imaging publications**\n- LCSNet: lightweight caries segmentation from smartphone photos, Oct 2025\n- [Attention-Enhanced Ensemble Deep Learning for Automated Diabetic Retinopathy Severity Classification](https://doi.org/10.1007/978-981-97-1900-6_4): Inderscience journal, submitted Jun 2026\n- COVID-19 from chest CT: submitted",
+      "**His medical imaging publications**\n- LCSNet: lightweight caries segmentation from smartphone photos, Oct 2025\n- COVID-19 Classification with Chest CT: Inderscience journal (Scopus, ESCI)"
+    ],
+    "true": ["LCSNet, on dental caries, is published in Elsevier's Intelligence-Based Medicine. His chest CT paper on COVID-19 and his diabetic retinopathy paper are submitted.", "**LCSNet** (dental caries) is published; [COVID-19 Classification with Chest CT](/publications#covid-ct) is submitted."]
+  },
+  "teddy": {
+    "false": [
+      "**AI Teddy Bear (MVP)** (page: /projects/ai-teddy-bear)\nAn AI Teddy Bear (MVP) that tells children personalized stories in its own voice.",
+      "It tells children stories.\n\n[project:ai-teddy-bear#1] AI Teddy Bear (MVP)\n- Seven automatic checks run on every take.",
+      "**AI Teddy Bear** tells children stories.\n\nWeight-space programming (WSP) is a new fine-tuning method I'm working with. I edit the model's weights directly, with no training run, to give a Hindi AI voice emotion."
+    ],
+    "true": ["A teddy bear that tells children stories in its own character voice. He edited the model's weights directly, with no training run, and whispering on request went from 12% to 94%."]
+  },
+  "mcp": {
+    "exclude": ["\\bMCP into (two|2|three|3)\\b", "\\bbacked by MCP\\b", "\\bAgentic systems\\b[^\\n]*\\bOAuth\\b"],
+    "false": [
+      "**Yes — he built MCP into two projects and offers it as a service.** TurboTrade is a Zerodha MCP trading copilot.",
+      "Yes: TurboTrade.\n- **RAG knowledge** (/services#rag-knowledge): a measured retrieval service backed by MCP, not assumed relevance.",
+      "Yes: TurboTrade.\n- **Agentic systems** (/services#agentic-systems): built on MCP, with OAuth scopes guarding capital, full logging and reversibility."
+    ],
+    "true": ["Yes: TurboTrade, a trading copilot over Zerodha's Kite MCP server. MCP keeps API keys out of prompts and OAuth scopes guard capital. He also offers agentic systems with MCP integrations as a service."]
+  },
+  "experience-all": {
+    "exclude": ["Mar 2025((?!\\bSr\\b|Senior|Collaterals)[^\\n])*\\bSteve\\b", "\\bIntern\\b((?!Engineer)[^\\n])*\\bfounding team"],
+    "false": [
+      "- **AI Researcher at Simplilearn** (Mar 2025 – Mar 2026) — Part of the team that built Steve, the Product Launch System.\n- AI Engineer at OsteosConnect",
+      "- Sr. AI Researcher at Simplilearn\n- **AI/ML Intern at OsteosConnect Inc** (Jul 2023 – Jan 2024, remote, California) — Same founding team; contributed to the osteoarthritis pipeline."
+    ],
+    "true": ["Sr. AI Researcher at Simplilearn (Mar 2026 – present), where he built Steve; AI Researcher there before that (Mar 2025 – Mar 2026), with the Collaterals Agent that grew into Steve; AI/ML Intern, then AI Engineer on the founding team, at OsteosConnect."]
+  },
+  "worked-where": {
+    "exclude": ["Mar 2025((?!\\bSr\\b|Senior|Collaterals)[^\\n])*\\bSteve\\b", "\\bIntern\\b((?!Engineer)[^\\n])*\\bfounding team"]
+  },
+  "research-any": {
+    "exclude": ["\\ball (10|ten),? (with|plus|and) (6|six) more\\b"],
+    "false": ["**Yes — 10 papers, 3 published.** LCSNet is one of them. The site lists all 10, with 6 more on the way."],
+    "true": ["Yes. He has 10 papers: 3 published, 1 presented and 6 more on the way."]
+  },
+  "pubs-list": {
+    "exclude": ["(?m)^(?!.*\\bpresented\\b).*\\b(submitted|accepted|ongoing)\\b.*curricul"],
+    "false": ["- LCSNet, published\n- QFPViT, in revision\n- Six more submitted, accepted or ongoing, including diabetic retinopathy and agentic AI for curricular design"],
+    "true": ["- LCSNet, published\n- QFPViT, in revision\n- Role of Agentic AI in Curricular Design, presented Dec 2025\n- Five more accepted, submitted or ongoing"]
+  },
+  "location": {
+    "first": "/experience(#01-simplilearn-sr-ai-researcher)?|/resume"
+  },
+  "cloud": {
+    "exclude": ["\\bGoogle ADK\\b[^.\\n]*\\b(this|the) site\\b"],
+    "false": ["**He's used AWS and Azure AI Foundry.** He also works with Google ADK and Cloudflare Workers AI on the site's own agent."],
+    "true": ["AWS, Azure AI Foundry, GCP, Firebase and Cloudflare. The agent on this site uses Cloudflare Workers AI."]
+  },
+  "osteos-remote": {
+    "exclude": ["\\bfully remote\\b"],
+    "false": ["**Yes — it was fully remote, based in California.**"],
+    "true": ["Yes. The company is in California and he worked for it remotely, from Feb 2024 to Mar 2025."]
+  },
+  "sales-bot": {
+    "exclude": ["\\[Book a call\\]\\(/"],
+    "false": ["It used FAISS, Gemini, Google ADK and Streamlit. Want to see how he built it? [Book a call](/services#consulting) below."],
+    "true": ["FAISS for the knowledge base, Gemini orchestrated through Google ADK, and a Streamlit interface. **Book a call** below to hear more."]
+  }
+}
