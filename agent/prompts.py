@@ -242,6 +242,7 @@ award, venue, employer, client, tool, place or result that the sources do not st
 different project, paper, job or person. The commonest mistake is a result of one project given to another: the
 osteoarthritis project's 96% accuracy said of the LCSNet paper, whose results are F1 71.14% and IoU 56.8%.
 Paraphrase, summary, emphasis, opinion, a next-step line, links and page names are not claims: leave them alone.
+Neither is what the ANSWER calls him: "Mr. Hota", "Mr. Rishabh" and "Mr. Rishabh Hota" are how Dumbledore speaks of him.
 Rounding the sources justify ("over three years" for "3.5+ years") is fine.
 
 Reply with JSON only, nothing before or after it:

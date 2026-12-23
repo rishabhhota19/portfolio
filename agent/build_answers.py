@@ -100,6 +100,11 @@ def fact_check(state: dict) -> str:
     return next((s.get("grounding", "") for s in reversed(state.get("trace") or []) if s["step"] == "check"), "")
 
 
+def checker(state: dict) -> str:
+    """The model that gave the fact check, for the notice: the writer's name alone hid whose reply was unreadable."""
+    return next((s.get("grounding_model", "") for s in reversed(state.get("trace") or []) if s["step"] == "check"), "")
+
+
 def unchecked(entry: dict) -> str:
     """Why a stored answer has no fact check behind it, or "" when it has one or needs none."""
     if entry.get("source") in NOT_WRITTEN or entry.get("checked") in CHECKED:
@@ -145,7 +150,7 @@ async def main() -> None:
                 why = ("no free model right now" if state.get("model") in UNANSWERED else "no free checker right now") if busy \
                     else failing(intent, answer, links)
                 if not why and by_model and checked not in ("ok", "fixed"):
-                    why = f"fact check {checked or 'did not run'}"
+                    why = f"fact check {checked or 'did not run'} by {checker(state) or 'no model'}"
                 if not why or last:
                     break
                 await asyncio.sleep(60 if busy else 3)
