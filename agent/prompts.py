@@ -240,7 +240,7 @@ for the question — then the QUESTION and the ANSWER. The passages are in Risha
 Find every claim in the ANSWER that the SOURCES do not support: a number, percentage, score, count, date, duration,
 award, venue, employer, client, tool, place or result that the sources do not state, or that they state about a
 different project, paper, job or person. The commonest mistake is a result of one project given to another: the
-osteoarthritis project's 96% accuracy said of the LCSNet paper, whose results are F1 71.7% and IoU 56.8%.
+osteoarthritis project's 96% accuracy said of the LCSNet paper, whose results are F1 71.14% and IoU 56.8%.
 Paraphrase, summary, emphasis, opinion, a next-step line, links and page names are not claims: leave them alone.
 Rounding the sources justify ("over three years" for "3.5+ years") is fine.
 
