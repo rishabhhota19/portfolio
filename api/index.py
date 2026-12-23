@@ -435,7 +435,7 @@ async def health(x_agent_secret: str | None = Header(None)):
     if (loaded := cache.bank()) is not None:  # probe: embed the first intent's own question; it must come back as a hit
         try:
             engine, vectors = await embeddings.embed([loaded[2][0]["q"]])
-            hit = cache.from_bank(None if vectors is None else vectors[0])
+            hit = cache.from_bank(loaded[2][0]["q"], None if vectors is None else vectors[0])
             bank["probe"] = f"hit, score {hit['score']}" if hit else "miss"
             bank["probe_engine"] = engine.name if engine else "none"
         except Exception as err:
