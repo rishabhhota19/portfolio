@@ -11,6 +11,9 @@ was tuned on choose; held_out was read once, after that.
 Gated, in both parts: no wrong hit, and at least MIN_SERVED of the paraphrases still answered (a bank that matches
 nothing would pass the first). A bank that is switched off as stale is still measured: matching depends on its
 phrasings, not on its answers.
+
+Reported, not gated: same_words, different questions made only of a stored question's own words, which the word check
+can't tell apart. Each got a wrong answer when it was listed, so the count can only show an improvement.
 """
 
 import asyncio
@@ -59,6 +62,9 @@ async def main() -> int:
               f"neighbouring questions and {asked} paraphrases; {served} paraphrases served, {share:.0%} (at least {MIN_SERVED:.0%})")
         for line in wrong:
             print(f"       {line}")
+    vectors = await embeddings.ENGINES[0].embed(DATA["same_words"])
+    known = sum(cache.from_bank(q, v) is not None for q, v in zip(DATA["same_words"], vectors))
+    print(f"note same_words: {known} of {len(DATA['same_words'])} known look-alike questions still get a stored answer (not gated)")
     return 1 if failed else 0
 
 

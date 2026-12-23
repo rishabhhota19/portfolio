@@ -1,5 +1,5 @@
 {
- "note": "Questions for evals/bank_match_eval.py. same: another way to ask that stored question, not among its stored phrasings. other: a neighbouring question (same employer, project or topic, different ask) that no stored answer answers. The thresholds in agent/cache.py were chosen on choose; held_out was read once, after the choice. same_answer: stored questions whose answers cover each other.",
+ "note": "Questions for evals/bank_match_eval.py. same: another way to ask that stored question, not among its stored phrasings. other: a neighbouring question (same employer, project or topic, different ask) that no stored answer answers. The thresholds in agent/cache.py were chosen on choose; held_out was read once, after the choice. same_answer: stored questions whose answers cover each other. same_words: different questions made only of a stored question's own words, which still get its answer (reported, not gated).",
  "same_answer": [
   ["What is Rishabh's current role?", "What does Rishabh do right now?"],
   ["What F1 score did LCSNet get?", "What accuracy did LCSNet get?"],
@@ -7,6 +7,20 @@
   ["where has he worked", "what is his work experience?"],
   ["What programming languages and ML frameworks does he use?", "What's his tech stack?"],
   ["What's the best email to reach him?", "How do I contact him?"]
+ ],
+ "same_words": [
+  "What was the sales training chatbot used for?",
+  "What did he use the sales training chatbot for?",
+  "Has Rishabh released his Product Launch System?",
+  "Has Rishabh shipped his Product Launch System?",
+  "Which award did Simplilearn win?",
+  "What award did Simplilearn receive?",
+  "Did Simplilearn win any award?",
+  "What was Smartknower like?",
+  "What projects did Smartknower do?",
+  "What projects did Smartknower have?",
+  "Does Ollama use vLLM?",
+  "Is Rishabh a Forward Deployed Engineer?"
  ],
  "choose": {
   "same": {

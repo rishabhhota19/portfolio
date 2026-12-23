@@ -113,6 +113,8 @@ MIN_LEAD = 0.05  # … and this much closer than any other intent
 # Measured 23 Dec 2026 (evals/bank_match_eval.py, questions kept aside until the choice was made): the scores alone gave
 # 18 of 161 neighbouring questions a wrong answer and served 49% of real paraphrases; with the words, 0 and 9%. No score
 # (0.98 still let one through in the choosing set) and no cut on the reranker's score did better at 0 wrong.
+# What it can't see: a different question made only of the stored one's words. "What was the sales training chatbot used
+# for?" gets the tools it was built with. The known ones are same_words in evals/bank_match.json, reported on every run.
 
 
 def bank_stale() -> bool | None:
