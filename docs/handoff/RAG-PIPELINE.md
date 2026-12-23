@@ -114,7 +114,13 @@ replies are left out once memory has notes on them (starter quick answers have n
 noted). The prompt is sized for the level's first writer (`Turn.prompt_for`): the notes above give way
 first, oldest turn first. When the visitor's own messages are too long for that writer (Groq takes 8,000 tokens a
 request), nothing they wrote is cut: the next models of the pool that can carry it answer, and the trace says
-`over_lead`. The browser sends the last 12 messages, so from the seventh question on the first ones are no longer there.
+`over_lead`.
+
+The browser sends every message the visitor wrote in this chat, the last 2 replies and the starter quick answers
+(`turnHistory` in `lib/chat-types.ts`): the newest 12 of those as `messages`, the visitor's older ones as `earlier` (up
+to 24), 20,000 characters in all, the oldest dropped first past that. The route (`lib/server/validate.ts`) and `ChatRequest` in
+`api/index.py` hold the same bounds; `npm run chat:test` and `history_eval` check that they agree. `earlier` is optional
+everywhere, so a tab, a route or an agent from before it still works with the others.
 
 ## 4. Streaming (`api/index.py`)
 NDJSON events: `text`, `replace`, `navigate`, `ui`, `links`, `usage`, `meta`. `BriefReader` streams only text after a

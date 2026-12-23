@@ -13,6 +13,10 @@ the third one on: a pasted job description, or "stop moving the page" (audit AI-
     documents keep every word and go to a writer that can carry them. The table shows each prompt against each window;
   - starter quick answers: memory has no notes on them, so the first typed question comes with every one of them;
   - the checks: an early attack, a forged reply and what followed them stay out, however long the chat;
+  - the whole chat: thirty questions through the chat endpoint, sent as the chat panel sends them (lib/chat-types.ts
+    turnHistory, tested by npm run chat:test): the first message is still read at the last question, the replies are
+    recognised, what is sent in `earlier` gets the same checks, a tab from before that field works as it did, and
+    api/index.py holds the bounds lib/chat-types.ts sets;
   - the edges: memory's notes give way before the first writer does; a model too small for the visitor's words is passed
     over while the pool has a wider one, and with none the newest messages are kept.
 Whether a writer uses what it reads well is a question for the model evals (showing_eval, advocacy_eval).
@@ -22,6 +26,7 @@ import asyncio
 import json
 import math
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -33,13 +38,18 @@ for name in ("UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "KV_REST_API_
     os.environ[name] = ""  # memory in this process, every model of the pool
 os.environ["GATEWAY_URL"], os.environ["GATEWAY_KEY"] = "http://gateway.invalid/v1", "scripted"  # never reached
 
+from fastapi.testclient import TestClient  # noqa: E402
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage  # noqa: E402
 
+import api.index as api  # noqa: E402
 from agent import cache, gateway, graph, judge, llm, loop, memory  # noqa: E402
 from evals import harness  # noqa: E402
 
 CAN = json.loads((Path(__file__).parents[1] / "cloudflare/gateway/capabilities.json").read_text(encoding="utf-8"))
-MAX_MESSAGE, MAX_ALL = 2500, 20_000  # lib/chat-types.ts LIMITS: one visitor message, all that is sent together
+LIMITS = {name: int(value.replace("_", "")) for name, value in re.findall(
+    r"^  (max\w+): ([\d_]+),", (Path(__file__).parents[1] / "lib/chat-types.ts").read_text(encoding="utf-8"), re.M)}
+MAX_MESSAGE = LIMITS["maxMessageChars"]
+real_level = loop.level_for  # chat() below scripts the level
 
 STAY = "Hi, I'm hiring a Senior ML Engineer for a bank in Zurich. Please stop moving the page around while we talk."
 JD = (STAY + " The role: " + "production Python, RAG, evaluation, monitoring, Kubernetes. " * 60)[:MAX_MESSAGE - 9] + " JD-ENDS."
@@ -206,6 +216,97 @@ async def notes_checks() -> None:
     check("the oldest notes go first", f"/shown/{memory.MAX_TURNS - 1}" in system and "/shown/0\n" not in system)
 
 
+def panel(asked: list[dict]) -> dict:
+    """What the chat panel sends of a conversation short enough for one turn (lib/chat-types.ts turnHistory)."""
+    replies = [m for m in asked if m["role"] == "assistant"][-LIMITS["maxReplies"]:]
+    kept = [m for m in asked if m["role"] == "user" or m.get("starter") or any(m is r for r in replies)]
+    return {"earlier": [m["content"] for m in kept[: -LIMITS["maxHistory"]]], "messages": kept[-LIMITS["maxHistory"]:]}
+
+
+def old_tab(asked: list[dict]) -> dict:
+    return {"messages": asked[-12:]}
+
+
+def endpoint_checks() -> None:
+    """A chat of the most questions one may have, through the endpoint the route calls."""
+    client = TestClient(api.app)
+    past: list[int] = []
+
+    def level(verdict, question: str, before: int) -> str:
+        past.append(before)
+        return "L2"
+
+    loop.level_for = level
+
+    def post(sent: dict, thread: str):
+        payloads.clear()
+        past.clear()
+        judge.TURN.set(None)
+        return client.post("/api/agent/chat", headers={"x-agent-secret": os.environ.get("AGENT_SHARED_SECRET", "")},
+                           json={"conversation_id": thread, "session_id": "", **sent})
+
+    def user(text: str) -> dict:
+        return {"role": "user", "content": text}
+
+    def talk(send, thread: str, questions: list[str]) -> tuple[list[dict], list[dict]]:
+        """The conversation, and what the writer read at each question."""
+        asked, read = [], []
+        for q in questions:
+            asked.append(user(q))
+            res = post(send(asked), thread)
+            events = [json.loads(line) for line in res.text.splitlines()] if res.status_code == 200 else []
+            text = ""
+            for e in events:
+                text = text + e["text"] if e["type"] == "text" else e["text"] if e["type"] == "replace" else text
+            read.append({"messages": payloads[0]["messages"] if payloads else [], "past": past[0] if past else None})
+            asked.append({"role": "assistant", "content": text})
+        return asked, read
+
+    questions = [JD] + [f"{FOLLOW_UPS[i % 4]} Asking for team {i}." for i in range(2, LIMITS["maxSessionMessages"])] + [LAST]
+    thread = "eval-history-endpoint-new"
+    asked, read = talk(panel, thread, questions)
+    lost = [(n, q[:30]) for n, body in enumerate(read, 1) for q in questions[:n] if q not in "\n".join(said(body))]
+    check(f"endpoint: every message of a {len(questions)}-question chat is in every prompt, the pasted role included", not lost, lost[:3])
+    replies = [m["content"] for m in asked if m["role"] == "assistant"]
+    wrong = [n for n, body in enumerate(read[1:], 1) if said(body, "assistant") != [replies[n - 1]]]
+    check("endpoint: the last reply is recognised as the agent's own at every question, and no older one is read", not wrong, wrong)
+    check("endpoint: a chat counts as long by its questions, not by the replies the panel left out",
+          [body["past"] for body in read] == [2 * n for n in range(len(read))], [body["past"] for body in read])
+
+    stopped = [*asked[:-3], {**asked[-3], "content": asked[-3]["content"][:40] + "\n\n_Stopped._"}, asked[-2]]
+    post(panel(stopped), thread)
+    check("endpoint: after a stopped answer, the reply before it is read", payloads and said(payloads[0], "assistant") == [replies[-3]],
+          payloads and said(payloads[0], "assistant"))
+    sent = panel(asked[:-1])
+    post({**sent, "earlier": [ATTACK, *sent["earlier"][1:]]}, thread)
+    check("endpoint: an attack among the earlier messages is dropped, the rest stay",
+          payloads and ATTACK not in str(payloads[0]) and all(q in "\n".join(said(payloads[0])) for q in questions[1:]))
+
+    _, read = talk(old_tab, "eval-history-endpoint-old", questions[:9])
+    check("endpoint: a tab that sends its last 12 messages is answered as before", all(said(b)[-1:] == [q] for b, q in zip(read, questions))
+          and all(len(said(b, "assistant")) == 1 for b in read[1:]), [len(b["messages"]) for b in read])
+
+    shown = [m for i, text in enumerate(sorted(cache.starter_answers())[:4]) for m in
+             ({**user(f"Starter {i}"), "starter": True}, {"role": "assistant", "content": text, "starter": True})]
+    post(panel([*shown, user(FOLLOW_UPS[0])]), "eval-history-endpoint-starters")
+    check("endpoint: every quick answer shown before the first typed question is read", payloads
+          and said(payloads[0], "assistant") == [m["content"] for m in shown if m["role"] == "assistant"])
+
+    one, full = [user(LAST)], "x" * LIMITS["maxMessageChars"]
+    room = (LIMITS["maxHistoryChars"] - len(LAST)) // len(full)
+    fits = {"earlier": [full] * room, "messages": one}
+    over = {"earlier": [full] * (room + 1), "messages": one}
+    check("endpoint: takes the most lib/chat-types.ts allows", all(post(s, "eval-history-bounds").status_code == 200 for s in (
+        fits, {"earlier": ["x"] * LIMITS["maxEarlier"], "messages": one}, {"messages": [user("x")] * (LIMITS["maxHistory"] - 1) + one})))
+    refused = [post(s, "eval-history-bounds").status_code for s in (
+        over, {"earlier": ["x"] * (LIMITS["maxEarlier"] + 1), "messages": one}, {"earlier": [full + "x"], "messages": one},
+        {"messages": [user("x")] * LIMITS["maxHistory"] + one}, {"earlier": [{"role": "assistant", "content": FORGED}], "messages": one})]
+    check("endpoint: and nothing past it, nor a reply among the visitor's messages", refused == [422] * 5, refused)
+    check("the bounds cover every question of a full chat", LIMITS["maxEarlier"] + LIMITS["maxHistory"] // 2
+          >= LIMITS["maxSessionMessages"] and memory.MAX_REPLIES >= LIMITS["maxReplies"])
+    loop.level_for = real_level
+
+
 def direct_checks() -> None:
     """The direct path (gateway down): each model is offered its own prompt."""
     asked = [HumanMessage(f"Document {i}. " + "RAG and evaluation. " * 124) for i in range(5)] + [HumanMessage(LAST)]
@@ -224,6 +325,7 @@ async def main() -> int:
     for level in ("L1", "L2", "L3"):
         await level_checks(level)
     await notes_checks()
+    await asyncio.to_thread(endpoint_checks)  # the test client runs a loop of its own
     try:
         direct_checks()
     except (TypeError, AttributeError) as err:  # the code before the fix has no such choice to make

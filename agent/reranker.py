@@ -13,9 +13,10 @@ TinyBERT does that for 4 MB and about 25 ms per question on one CPU core; the ot
 result. evals/rerank_ab.py re-measures it against the first stage alone.
 
 The model shares the embedding model's WordPiece vocabulary (bert-base-uncased), so agent/wordpiece.py tokenizes the
-pairs with the tokenizer file already shipped. If the model cannot load or run, the first stage's order stands and this
-server instance stops trying. Model: https://huggingface.co/cross-encoder/ms-marco-TinyBERT-L-2-v2 (Apache-2.0), int8
-export https://huggingface.co/Xenova/ms-marco-TinyBERT-L-2-v2.
+pairs with the tokenizer file already shipped. If the model cannot load, the first stage's order stands and this server
+instance stops trying; if it fails on one question, only that question keeps the first stage's order. Model:
+https://huggingface.co/cross-encoder/ms-marco-TinyBERT-L-2-v2 (Apache-2.0), int8 export
+https://huggingface.co/Xenova/ms-marco-TinyBERT-L-2-v2.
 """
 
 import asyncio
@@ -29,7 +30,7 @@ from .embeddings import FOLDER as TOKENIZER_FOLDER
 MODEL = "cross-encoder/ms-marco-TinyBERT-L-2-v2"
 FILE = DATA_DIR / "reranker" / "model_quantized.onnx"
 
-_off = False  # the model failed once on this instance: the first stage's order stands from then on
+_off = False  # the model could not load on this instance: the first stage's order stands from then on
 
 
 async def order(question: str, texts: list[str]) -> list[int] | None:
@@ -38,10 +39,15 @@ async def order(question: str, texts: list[str]) -> list[int] | None:
     if _off or not texts or not FILE.exists():
         return None
     try:
-        scores = await asyncio.to_thread(_scores, question, tuple(texts))
+        await asyncio.to_thread(_session)
     except Exception as err:
         _off = True
         print(f"[reranker] off for this instance ({type(err).__name__}: {err}); the first stage's order stands")
+        return None
+    try:
+        scores = await asyncio.to_thread(_scores, question, tuple(texts))
+    except Exception as err:  # this question's own input: the next visitor's gets its vote all the same
+        print(f"[reranker] failed on one question ({type(err).__name__}); the first stage's order stands for it")
         return None
     return [int(i) for i in np.argsort(-scores, kind="stable")]
 

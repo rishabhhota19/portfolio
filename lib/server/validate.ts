@@ -9,18 +9,20 @@ const message = z
   .refine((m) => m.role === "assistant" || m.content.length <= LIMITS.maxMessageChars, "message too long");
 const totalChars = (list: { content: string }[]) => list.reduce((n, m) => n + m.content.length, 0);
 
-export const chatRequest = z.object({
-  sessionId: z.uuid().optional(),
-  conversationId: z.uuid(),
-  token: z.string().max(200).optional(), // issued with the conversation's first answer (lib/server/request.ts)
-  page: z.string().max(200).default("/"),
-  messages: z
-    .array(message)
-    .min(1)
-    .max(LIMITS.maxHistory)
-    .refine((m) => m[m.length - 1].role === "user" && m[m.length - 1].content.trim().length > 0, "last message must be from the user")
-    .refine((m) => totalChars(m) <= LIMITS.maxHistoryChars, "history too long"),
-});
+export const chatRequest = z
+  .object({
+    sessionId: z.uuid().optional(),
+    conversationId: z.uuid(),
+    token: z.string().max(200).optional(), // issued with the conversation's first answer (lib/server/request.ts)
+    page: z.string().max(200).default("/"),
+    earlier: z.array(z.string().max(LIMITS.maxMessageChars)).max(LIMITS.maxEarlier).default([]), // an older tab sends none
+    messages: z
+      .array(message)
+      .min(1)
+      .max(LIMITS.maxHistory)
+      .refine((m) => m.at(-1)?.role === "user" && m.at(-1)!.content.trim().length > 0, "last message must be from the user"),
+  })
+  .refine((r) => totalChars(r.messages) + r.earlier.join("").length <= LIMITS.maxHistoryChars, "history too long");
 
 export const endRequest = z.object({
   sessionId: z.uuid().optional(),

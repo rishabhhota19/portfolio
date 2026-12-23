@@ -14,7 +14,7 @@ import re
 import sys
 import time
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 IMPORTS_BEGAN = time.perf_counter()  # the boot log says how long the imports below took (most of a cold start)
 sys.path.insert(0, str(Path(__file__).parent.parent))  # makes the `agent` package importable on Vercel
@@ -23,7 +23,7 @@ import sentry_sdk
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from agent import judge, memory as session_memory, usage
 from agent.config import env
@@ -94,10 +94,28 @@ class Message(BaseModel):
     starter: bool = False  # a starter quick answer the browser showed itself
 
 
+MAX_CHAT_CHARS = 20_000  # everything one turn sends
+
+
 class ChatRequest(BaseModel):
+    """One turn, in the gateway's own bounds (lib/chat-types.ts LIMITS, lib/server/validate.ts)."""
+
     conversation_id: str = ""
     session_id: str = Field("", max_length=64)  # the visit, so token totals add up per visit
+    # What the visitor wrote before `messages`, oldest first. A gateway or a tab from before this field sends none.
+    earlier: list[Annotated[str, Field(max_length=2500)]] = Field([], max_length=24)
     messages: list[Message] = Field(min_length=1, max_length=12)
+
+    @model_validator(mode="after")
+    def within_bounds(self) -> "ChatRequest":
+        if sum(map(len, self.earlier)) + sum(len(m.content) for m in self.messages) > MAX_CHAT_CHARS:
+            raise ValueError("history too long")
+        return self
+
+    def conversation(self) -> list[Message]:
+        """The whole of it, oldest first. The earlier messages are the browser's word like the rest: they get the same
+        checks (loop.verified)."""
+        return [*(Message(role="user", content=text) for text in self.earlier), *self.messages]
 
 
 class SummaryRequest(BaseModel):
@@ -243,11 +261,12 @@ async def chat(req: ChatRequest, x_agent_secret: str | None = Header(None), x_ca
     check_secret(x_agent_secret)
     usage.CALLER.set((x_caller or "")[:64])  # the visitor's network (hashed): fair shares and failure counting
     usage.DEADLINE.set(time.monotonic() + 45)  # the function is stopped at 60 s; leave time to finish the stream
-    turn = judge.begin([m.model_dump() for m in req.messages])  # None unless JUDGE=shadow; nothing is sent yet
+    sent = req.conversation()
+    turn = judge.begin([m.model_dump() for m in sent])  # None unless JUDGE=shadow; nothing is sent yet
     # Starter quick answers (shown by the browser, not written by the agent) are marked, so a question typed after
     # them still counts as the start of the conversation (loop._fresh).
     history = [(HumanMessage if m.role == "user" else AIMessage)(m.content, additional_kwargs={"starter": True} if m.starter else {})
-               for m in req.messages]
+               for m in sent]
     started = time.perf_counter()
     result: dict = {"trace": [], "cold": not loaded()}  # cold: this turn met an instance that hadn't loaded yet
     line = lambda event: json.dumps(event, ensure_ascii=False) + "\n"  # noqa: E731

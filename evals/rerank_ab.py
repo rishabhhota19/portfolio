@@ -8,7 +8,8 @@ question's level), compares the first stage alone (the vectors' order, rag.searc
   MRR   1 / rank of the first chunk from that page in the 6 kept — rewards putting it first
 and times the vote. Fails if the vote leaves the writer fewer hits than the first stage alone — the day the
 cross-encoder starts overruling a clear first stage, CI says so — or if the keyword fallback (BM25, what answers when
-nothing can embed the question) finds no page at all. MRR is reported, not enforced: the vote may swap two chunks the
+nothing can embed the question) finds no page at all, or if a question of any length goes without the vote or one that
+breaks the model takes the vote from the questions after it. MRR is reported, not enforced: the vote may swap two chunks the
 writer reads anyway.
 
 19 Nov 2026 (M1, 25 questions: 14 naming a page, 10 about a whole section, one LCSNet cross-check): first stage and vote
@@ -24,7 +25,7 @@ import sys
 import time
 from pathlib import Path
 
-from agent import embeddings, llm, rag
+from agent import embeddings, llm, rag, reranker
 from agent.difficulty import difficulty
 
 HERE = Path(__file__).parent
@@ -40,6 +41,30 @@ def rank_of(url: str, docs: list[dict]) -> int | None:
 
 async def _no_embedding(texts: list[str]):
     return None, None
+
+
+async def outlasts() -> list[str]:
+    """The vote outlasts any one question: a pasted job description, and an input the model fails on."""
+    docs, broken = rag.load()[0][:8], []
+    for words in (300, 509, 510, 511, 700):
+        if (await rag.rerank("engineer " * words, docs))[1] != "voted":
+            broken.append(f"a question of {words} word pieces gets no vote")
+    if (await rag.rerank("Has he used LangGraph?", docs))[1] != "voted":
+        broken.append("no vote for the question after them")
+    reranker._off, scores = False, reranker._scores
+
+    def fails(question: str, texts: tuple[str, ...]):
+        raise RuntimeError("scripted: this input breaks the model")
+
+    reranker._scores = fails
+    try:
+        if (await rag.rerank("the bad one", docs))[1] != "first-stage":
+            broken.append("a question the model fails on does not keep the first stage's order")
+    finally:
+        reranker._scores = scores
+    if (await rag.rerank("Has he used LangGraph?", docs))[1] != "voted":
+        broken.append("one bad input switched the vote off for the next question")
+    return broken
 
 
 async def main() -> int:
@@ -74,6 +99,11 @@ async def main() -> int:
         embeddings.embed = embed
     print(f"keyword fallback (BM25, nothing could embed the question): {fallback}/{len(rows)} at the writer's depth")
 
+    broken = await outlasts()
+    print("any one question: " + ("; ".join(broken) or "long ones get their vote, and one that breaks the model costs only its own"))
+    if broken:
+        print("::error::One question can take the second vote from others (agent/reranker.py, agent/wordpiece.py)")
+        return 1
     if hits(1) < hits(0):
         print("::error::The second vote leaves the writer fewer right chunks than the first stage alone — re-measure before shipping it (agent/reranker.py)")
         return 1

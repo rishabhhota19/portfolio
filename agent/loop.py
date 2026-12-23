@@ -436,7 +436,9 @@ async def respond(state: dict) -> dict:
     if gated := await gate(state, messages, started):
         return gated
     verdict = await judge.verdict(0)  # in by now, or not: never waited for twice
-    turn = Turn(state, messages, level_for(verdict, question, len(messages) - 1))
+    # The browser leaves older replies out (lib/chat-types.ts turnHistory), so a chat's length is counted in questions.
+    past = 2 * sum(m.type == "human" for m in messages[:-1])
+    turn = Turn(state, messages, level_for(verdict, question, past))
     why, show, intent = ("judge:rescued" if state.get("rescued") else ""), "", "question"
 
     answer = await turn.write(turn.level)
