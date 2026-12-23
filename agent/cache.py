@@ -161,7 +161,8 @@ def in_its_words(question: str, intent: dict) -> bool:
 
 
 def from_bank(question: str, vector: np.ndarray | None) -> dict | None:
-    """The bank's answer if the question is clearly one of its intents, else None."""
+    """The bank's answer if the question is clearly one of its intents, else None. An intent whose answer failed the
+    build's checks has no text: its questions are the writer's, not a neighbouring intent's."""
     loaded = bank()
     if vector is None or loaded is None:
         return None
@@ -170,6 +171,6 @@ def from_bank(question: str, vector: np.ndarray | None) -> dict | None:
     best = np.full(len(intents), -1.0)
     np.maximum.at(best, owner, sims)  # each intent's closest paraphrase
     first, second = np.argsort(-best)[:2]
-    if best[first] >= MIN_SCORE and best[first] - best[second] >= MIN_LEAD and in_its_words(question, intents[first]):
+    if intents[first].get("text") and best[first] >= MIN_SCORE and best[first] - best[second] >= MIN_LEAD and in_its_words(question, intents[first]):
         return {**intents[first], "score": round(float(best[first]), 3)}
     return None

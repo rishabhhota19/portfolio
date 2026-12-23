@@ -450,11 +450,13 @@ async def health(x_agent_secret: str | None = Header(None)):
     meta = cache.DATA_DIR / "answers.json"
     info = json.loads(meta.read_text(encoding="utf-8")) if meta.exists() else {}
     bank = {"status": "on" if cache.bank() is not None else "off", "stale": cache.bank_stale(), "built_for": info.get("version"), "site_content": cache.VERSION,
-            "model": info.get("model"), "intents": len(info.get("intents", [])), "disabled_by_env": env("ANSWER_BANK") == "off"}
-    if (loaded := cache.bank()) is not None:  # probe: embed the first intent's own question; it must come back as a hit
+            "model": info.get("model"), "intents": len(info.get("intents", [])),
+            "answers": sum(bool(i.get("text")) for i in info.get("intents", [])), "disabled_by_env": env("ANSWER_BANK") == "off"}
+    if (loaded := cache.bank()) is not None:  # probe: embed the first answered intent's own question; it must come back as a hit
         try:
-            engine, vectors = await embeddings.embed([loaded[2][0]["q"]])
-            hit = cache.from_bank(loaded[2][0]["q"], None if vectors is None else vectors[0])
+            asked = next(i["q"] for i in loaded[2] if i.get("text"))
+            engine, vectors = await embeddings.embed([asked])
+            hit = cache.from_bank(asked, None if vectors is None else vectors[0])
             bank["probe"] = f"hit, score {hit['score']}" if hit else "miss"
             bank["probe_engine"] = engine.name if engine else "none"
         except Exception as err:

@@ -171,6 +171,8 @@ has 45 s (`usage.DEADLINE`); Vercel stops the function at 60 s.
 - **Answer bank** (`agent/data/answers.*`, built by `python -m agent.build_answers` in CI): common questions with
   paraphrases, each answer written by the agent and kept only if it passes its eval checks. Same version hash.
   `ANSWER_BANK=off` turns it off.
+  A question whose answer fails its checks keeps its place without an answer: the writer answers it live and the next
+  build asks again. The build fails only when the models are out of quota or over a quarter of the answers fail.
 
 ## 6. The index (`agent/build_index.py`, CI only)
 `scripts/build-content.ts` writes `agent/data/knowledge.json` from `content/`: one document per project, paper, role,

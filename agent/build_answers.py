@@ -7,7 +7,9 @@
 2. Paraphrases: 8 ways a recruiter might ask each one, written once by a free LLM and kept in answers.json.
 3. Answers: each fact question is asked through the real agent (bank off). An answer is kept only if the grounding
    check read it and passed it (unchecked), and it passes that question's checks and the output guard (failing). A
-   checker that is out of quota counts as busy, never as a pass. Starters keep their own answers.
+   checker that is out of quota counts as busy, never as a pass. Starters keep their own answers. A question whose
+   answer fails keeps its place and its paraphrases without an answer: the writer answers it live, the next build asks
+   again. The bank only saves time, so a few empty places must not hold back the index, which carries the facts.
 4. Every intent and paraphrase is embedded → answers.npz. Answers are rebuilt when the content changes, and one that
    fails today's checks is asked again whatever its age. evals/bank_eval.py runs the same checks on the stored bank.
 """
@@ -33,6 +35,7 @@ ROOT = Path(__file__).parent.parent
 META, VECTORS = DATA_DIR / "answers.json", DATA_DIR / "answers.npz"
 SMART_QUOTES = str.maketrans("‘’“”", "''\"\"")
 CHECKED = ("ok", "fixed", "hand")  # what "checked" may say: the grounding check's outcome, or read by hand
+MAX_EMPTY = 0.25  # of the questions may have no stored answer: past this something is wrong with the build, not with an answer
 NOT_WRITTEN = ("router", "starter")  # our own fixed lines and the hand-written starters: no model, so nothing to check
 
 
@@ -122,7 +125,7 @@ async def main() -> None:
     new = [i["q"] for i in wanted if not known.get(i["q"], {}).get("paraphrases")]
     written = dict(zip(new, await paraphrase(new))) if new else {}
 
-    bank, left_out = [], 0
+    bank, busy_twice = [], 0
     for intent in wanted:
         before = known.get(intent["q"], {})
         entry = {"q": intent["q"], "paraphrases": written.get(intent["q"]) or before.get("paraphrases", [])}
@@ -154,20 +157,24 @@ async def main() -> None:
                 if not why or last:
                     break
                 await asyncio.sleep(60 if busy else 3)
-            if why:  # left out now, written by the next build. A notice: the run page shows it without a sign-in
-                print(f"::notice::answer bank: skipped '{intent['q'][:60]}' — {why} ({state.get('model', '')}): {' '.join(answer.split())[:140]!r}")
-                left_out += 1
-                if left_out > 1:  # it can't be written any more (below): stop spending the day's quota on it
+            if why:  # no answer for now, asked again by the next build. A notice: the run page shows it without a sign-in
+                print(f"::notice::answer bank: no answer stored for '{intent['q'][:60]}' — {why} ({state.get('model', '')}): {' '.join(answer.split())[:140]!r}")
+                busy_twice += busy
+                if busy_twice > 1:  # the models are out of quota: every question after this one would end the same way
                     break
-                continue
-            entry |= {"text": answer, "links": links, "source": state.get("model", ""), **({"checked": checked} if by_model else {})}
+            else:
+                entry |= {"text": answer, "links": links, "source": state.get("model", ""), **({"checked": checked} if by_model else {})}
             await asyncio.sleep(3)  # stay inside the free per-minute limits
         bank.append(entry)
 
-    if left_out > 1:  # a bank missing more than one answer isn't written: it once shrank to 33 unnoticed
-        print(f"::error::Answer bank: {left_out} of {len(wanted)} intents left out so far (models out of quota or answers "
-              "failing their checks): keeping the old bank. Re-run when the models are back.")
+    empty = [e["q"] for e in bank if not e.get("text")]
+    if busy_twice > 1 or len(empty) > MAX_EMPTY * len(wanted):
+        why = "the models are out of quota: re-run when they are back" if busy_twice > 1 else \
+            f"{len(empty)} of {len(wanted)} answers failed their checks (at most {MAX_EMPTY:.0%}): the notices above say why"
+        print(f"::error::Answer bank: {why}. The old bank is kept.")
         sys.exit(1)
+    if empty:  # said out loud: the bank once shrank to 33 unnoticed
+        print(f"::warning::answer bank: {len(empty)} of {len(wanted)} questions have no stored answer, the writer answers them: {'; '.join(empty)}")
     if bank == old["intents"] and old["version"] == VERSION and old.get("model") == TAG and VECTORS.exists():
         print(f"Answer bank already up to date ({len(bank)} intents).")
         return
@@ -182,7 +189,7 @@ async def main() -> None:
         np.savez(VECTORS, vectors=vectors, intent=np.array([n for n, _ in phrasings(bank)], dtype="int16"))
     META.write_text(json.dumps({"version": VERSION, "model": TAG, "intents": bank}, indent=1, ensure_ascii=False) + "\n",
                     encoding="utf-8")
-    print(f"Answer bank: {len(bank)} intents, {len(phrasings(bank))} phrasings (content version {VERSION}) -> {META.name}")
+    print(f"Answer bank: {len(bank) - len(empty)} answers for {len(bank)} intents, {len(phrasings(bank))} phrasings (content version {VERSION}) -> {META.name}")
 
 
 if __name__ == "__main__":

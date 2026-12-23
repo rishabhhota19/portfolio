@@ -38,7 +38,7 @@ async def main() -> int:
         loaded = data["vectors"], data["intent"], info["intents"]
     cache.bank = lambda: loaded
     phrasings = {" ".join(cache._words(p)) for i in info["intents"] for p in (i["q"], *i["paraphrases"])}
-    stored = {i["q"] for i in info["intents"]}
+    stored = {i["q"] for i in info["intents"] if i.get("text")}  # one without an answer has nothing to serve
     same_answer = {q: set(group) for group in DATA["same_answer"] for q in group}
     if missing := sorted(stored - set(DATA["choose"]["same"])):
         print(f"::notice::answer bank: no matching cases for {missing} (evals/bank_match.json)")
