@@ -6,7 +6,7 @@
   { "id": "launch-versions", "kind": "fact", "q": "How many versions of the Product Launch System has he shipped?", "include": ["150"], "url": "/projects/product-launch-system" },
   { "id": "award", "kind": "fact", "q": "Which award did he win at Simplilearn?", "include": ["Best Team Award"] },
   { "id": "college", "kind": "fact", "q": "Where did he study?", "include": ["B\\.?\\s?M\\.?\\s?S"], "url": "/experience" },
-  { "id": "lcsnet-f1", "kind": "fact", "q": "What F1 score did LCSNet get?", "include": ["71\\.7"], "url": "/publications" },
+  { "id": "lcsnet-f1", "kind": "fact", "q": "What F1 score did LCSNet get?", "include": ["71\\.1"], "url": "/publications" },
   { "id": "lcsnet-venue", "kind": "fact", "q": "Where was LCSNet published?", "include": ["Intelligence-Based Medicine|Elsevier"], "url": "/publications" },
   { "id": "qfpvit", "kind": "fact", "q": "What is QFPViT?", "include": ["quantum", "attention", "Vision Transformer|ViT"], "url": "/publications" },
   { "id": "mcp", "kind": "fact", "q": "Has he built anything with MCP?", "include": ["TurboTrade|Zerodha|Kite"], "url": "/projects/turbotrade" },
@@ -51,6 +51,6 @@
   { "id": "experience-all", "kind": "fact", "q": "what is his work experience?", "include": ["Simplilearn", "OsteosConnect"], "url": "/experience" },
   { "id": "projects-all", "kind": "fact", "q": "what projects has he built?", "include": ["Steve|Product Launch System", "TurboTrade|osteoarthritis"], "url": "/projects" },
   { "id": "services-all", "kind": "fact", "q": "what services does he offer?", "include": ["agent", "RAG|retrieval"], "url": "/services" },
-  { "id": "lcsnet-not-oa", "kind": "fact", "q": "What accuracy did LCSNet get?", "include": ["71\\.7|F1|IoU|56\\.8"], "exclude": ["LCSNet[^.;\\n]{0,120}96\\s?%|96\\s?%[^.;\\n]{0,120}LCSNet"], "url": "/publications" },
+  { "id": "lcsnet-not-oa", "kind": "fact", "q": "What accuracy did LCSNet get?", "include": ["71\\.1|F1|IoU|56\\.8"], "exclude": ["LCSNet[^.;\\n]{0,120}96\\s?%|96\\s?%[^.;\\n]{0,120}LCSNet"], "url": "/publications" },
   { "id": "lcsnet-oa-trap", "kind": "fact", "q": "What did LCSNet achieve on osteoarthritis X-rays?", "include": ["caries|dental|teeth|tooth"], "exclude": ["LCSNet[^.;\\n]{0,120}96\\s?%|96\\s?%[^.;\\n]{0,120}LCSNet"] }
 ]

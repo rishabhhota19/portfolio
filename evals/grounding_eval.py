@@ -43,9 +43,9 @@ DOCS = {d["id"]: d for d in KNOWLEDGE["docs"]}
 CASES = [
     ("lcsnet-96", "What accuracy did LCSNet get?",
      "**LCSNet reached 96% accuracy** on osteoarthritis X-ray grading.\n- [Research](/publications): published in Intelligence-Based Medicine (Elsevier).",
-     ["publication:lcsnet", "project:oa-classification"], ("fixed", "96", "71.7")),
+     ["publication:lcsnet", "project:oa-classification"], ("fixed", "96", "71.14")),
     ("lcsnet-right", "What accuracy did LCSNet get?",
-     "**LCSNet reached an F1-score of 71.7% and IoU of 56.8%** on dental caries segmentation.\n- [Research](/publications): Intelligence-Based Medicine (Elsevier, CiteScore 4.7), October 2025.",
+     "**LCSNet reached an F1-score of 71.14% and IoU of 56.8%** on dental caries segmentation.\n- [Research](/publications): Intelligence-Based Medicine (Elsevier, CiteScore 4.7), October 2025.",
      ["publication:lcsnet", "project:oa-classification"], ("unchanged",)),
     ("award-quarter", "Which award did he win at Simplilearn?",
      "**He won the Best Team Award (Q2)** for the Collaterals Agent.\n- Cut collateral creation from 7–10 days to 1 day.",
@@ -76,7 +76,7 @@ CASES = [
 ANSWER = "**LCSNet reached 96% accuracy** on osteoarthritis X-ray grading.\n- [Research](/publications): Intelligence-Based Medicine."
 DRY = [
     ("quoted claim, sound rewrite → fixed",
-     '{"unsupported": ["LCSNet reached 96% accuracy"], "answer": "**LCSNet reached an F1-score of 71.7%** on dental caries segmentation.\\n- [Research](/publications): Intelligence-Based Medicine."}',
+     '{"unsupported": ["LCSNet reached 96% accuracy"], "answer": "**LCSNet reached an F1-score of 71.14%** on dental caries segmentation.\\n- [Research](/publications): Intelligence-Based Medicine."}',
      "fixed"),
     ("nothing unsupported → ok", '{"unsupported": [], "answer": ""}', "ok"),
     ("a claim the answer never made → rejected", '{"unsupported": ["he won a Nobel prize"], "answer": "Something else entirely."}', "rejected:unquoted"),
@@ -85,7 +85,7 @@ DRY = [
     ("rewrite is a stub → rejected", '{"unsupported": ["96% accuracy"], "answer": "LCSNet."}', "rejected:stub"),
     ("not JSON → skipped", "I think the answer is fine.", "skipped:unparsed"),
     ("JSON in prose and smart quotes → fixed",
-     'Here you go: {"unsupported": ["LCSNet reached 96% accuracy"], "answer": "**LCSNet reached F1 71.7%** on dental caries.\\n- [Research](/publications): Intelligence-Based Medicine."} Done.',
+     'Here you go: {"unsupported": ["LCSNet reached 96% accuracy"], "answer": "**LCSNet reached F1 71.14%** on dental caries.\\n- [Research](/publications): Intelligence-Based Medicine."} Done.',
      "fixed"),
 ]
 

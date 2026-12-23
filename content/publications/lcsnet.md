@@ -11,5 +11,5 @@ skills: ["Segmentation Models", "Deep Learning", "Computer Vision", "CNNs", "Res
 ---
 
 - Built a dataset of smartphone images with varying resolution and illumination.
-- Proposed a novel lightweight **LCSNet** architecture, achieving an **F1-score of 71.7% and IoU of 56.8%** with significantly fewer parameters and FLOPs.
+- Proposed a novel lightweight **LCSNet** architecture, achieving an **F1-score of 71.14% and IoU of 56.8%** with significantly fewer parameters and FLOPs.
 - Results validated by expert dentists.

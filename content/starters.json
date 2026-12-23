@@ -17,7 +17,7 @@
   },
   {
     "q": "Tell me about his research",
-    "a": "He has 10 papers: 3 published, 1 presented and 6 more on the way.\n- **LCSNet** (Elsevier *Intelligence-Based Medicine*, Oct 2025): a lightweight network that segments dental caries from smartphone photos (F1 71.7%, IoU 56.8%).\n- **Quantum attention:** QFPViT, a quantum self-attention operator for Vision Transformers (in revision for *EPJ Quantum Technology*), and a matched-budget study of quantum-inspired feature maps (submitted to Springer Nature).\n- **Also published:** a Springer chapter on depression identification (DIDSS), and COVIS-Health, an explainable-AI system for identifying COVID-19 (IEEE).",
+    "a": "He has 10 papers: 3 published, 1 presented and 6 more on the way.\n- **LCSNet** (Elsevier *Intelligence-Based Medicine*, Oct 2025): a lightweight network that segments dental caries from smartphone photos (F1 71.14%, IoU 56.8%).\n- **Quantum attention:** QFPViT, a quantum self-attention operator for Vision Transformers (in revision for *EPJ Quantum Technology*), and a matched-budget study of quantum-inspired feature maps (submitted to Springer Nature).\n- **Also published:** a Springer chapter on depression identification (DIDSS), and COVIS-Health, an explainable-AI system for identifying COVID-19 (IEEE).",
     "show": {
       "path": "/publications#lcsnet",
       "label": "LCSNet"
