@@ -71,10 +71,22 @@ jobs:
       - name: Rebuild knowledge, search index, scope bank and answer bank (each skips itself if nothing changed)
         id: build
         continue-on-error: ${{ github.ref != 'refs/heads/main' }}  # main stops here: no eval runs on data that failed to build
-        env:  # the answer bank's writers, direct (agent/build_answers.py)
+        # The answer bank is written and fact-checked through the gateway, like a visitor's answer: with NVIDIA's key alone
+        # no checker model was in reach, so nothing in the bank was checked (agent/build_answers.py now refuses that).
+        # The direct keys write the paraphrases of a new question.
+        env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY_CI }}
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_KEY: ${{ secrets.GATEWAY_KEY }}
         run: npm run content && python -m agent.build_index && python -m agent.build_answers
+
+      - name: Answer bank (every stored answer passes its checks and has a fact check on record; no API calls)
+        id: bank
+        continue-on-error: true  # every gate runs and reports; the report job fails the run if any of them failed
+        run: python -m evals.bank_eval
 
       - name: Difficulty levels (rules, no API calls)
         id: difficulty
