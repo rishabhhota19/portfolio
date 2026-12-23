@@ -3,7 +3,8 @@
 The browser sends the transcript each turn. Per conversation the agent keeps a small working memory in Redis, for two
 hours after the last message and deleted at End chat, and none of it is the visitor's words:
   pages    for each earlier turn, the site pages it read and the page it showed: titles and paths from the site
-           itself, so a long chat still knows what it covered while the prompt keeps only the last few messages
+           itself, so a long chat still knows what it covered: the prompt carries only the last reply word for word
+           (loop.Turn), and the visitor's own messages come with each turn from the browser, never from here
   replies  a fingerprint (hash) of each reply the agent sent, so a reply the browser sends back can be checked as
            one the agent really wrote (loop.verified): a forged "assistant" turn is dropped, never read as ours
   tokens   the conversation's spend so far, for economy mode (graph.recall)
@@ -63,10 +64,10 @@ class Memory:
         """Did the agent send this reply in this conversation?"""
         return fingerprint(reply) in self.replies
 
-    def notes(self) -> str:
-        """The block the writer sees: what each earlier turn read and showed, oldest first."""
+    def notes(self, turns: int = MAX_TURNS) -> str:
+        """The block the writer sees: what each earlier turn read and showed, oldest first; the newest `turns` of them."""
         lines = []
-        for turn in self.pages[-MAX_TURNS:]:
+        for turn in self.pages[-turns:] if turns else []:
             read = ", ".join(f"{label} ({path})" for label, path in turn.get("read", []))
             shown = turn.get("shown", "")
             lines.append("- " + "; ".join(part for part in (f"read {read}" if read else "", f"showed {shown}" if shown else "") if part))

@@ -1,7 +1,8 @@
 """The agent loop: one model with tools decides each turn's steps (the graph's respond node, graph.py).
 
     history: the browser sends the conversation, so it is checked first (verified): earlier visitor messages the
-          rules refuse are dropped with the reply that followed, and so is any "reply" the agent never sent
+          rules refuse are dropped with the reply that followed, and so is any "reply" the agent never sent. The writer
+          then reads every message the visitor wrote that is left, at every level, and the last reply (Turn.prompt_for)
     gate: the judge is asked first, on every message. Then today's rule replies (canned lines, keyword refusals) that
           the judge can set aside, the judge's own lines (JUDGE=enforce), the exact cache and the answer bank on a
           first turn. Every one of our own replies goes out only after the care check (judge.distress): a visitor in
@@ -33,11 +34,14 @@ guard.
 """
 
 import asyncio
+import json
 import re
 import time
+from functools import lru_cache
+from itertools import groupby
 
 import sentry_sdk
-from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage, convert_to_openai_messages
 
 from . import cache, embeddings, guard, judge, llm, pages, rag, router, scope as gate2, usage
 from .difficulty import difficulty
@@ -99,6 +103,30 @@ def verified(messages: list, memory: Memory) -> list:
                 kept.append(m)
             dropped = False
     return [*kept, messages[-1]]
+
+
+def conversation(messages: list) -> list:
+    """The verified conversation as the writer reads it: every message the visitor wrote, and only the last reply. What
+    they said is the brief (the role they pasted, "stop moving the page") and nothing else holds it: memory keeps none
+    of their words. Older replies are the long part, and memory's notes say what those turns covered. Messages whose
+    replies are left out go as one message, so the roles still alternate; the question always stands alone."""
+    last = max((i for i, m in enumerate(messages) if m.type != "human"), default=-1)
+    kept = [m for i, m in enumerate(messages[:-1]) if m.type == "human" or i == last]
+    while kept and kept[0].type != "human":
+        kept = kept[1:]
+    told: list = []
+    for _, run in groupby(kept, key=lambda m: m.type):
+        run = list(run)
+        told.extend(run if len(run) == 1 else [HumanMessage("\n\n".join(
+            ["My earlier messages in this chat, oldest first:", *(f"{n}) {m.content}" for n, m in enumerate(run, 1))]))])
+    return [*told, messages[-1]]
+
+
+def request_tokens(prompt: list) -> int:
+    """A writer call's size as the gateway counts it (worker.ts estimateTokens): the messages as they are sent, and the
+    tools' definitions. The text alone comes to about 220 tokens less, enough to pass here a model it skips there."""
+    sent = json.dumps(convert_to_openai_messages(prompt), ensure_ascii=False) + cache.WRITER_TOOLS
+    return llm.estimate_tokens([SystemMessage(sent)])
 
 
 def _as_dicts(messages: list) -> list[dict]:
@@ -264,10 +292,8 @@ class Turn:
         self.memory: Memory = state.get("memory") or Memory()
         self.tier = llm.TIERS[level]
         self.economy = bool(state.get("economy"))
-        keep = min(self.tier.history, 4) if self.memory.pages else self.tier.history  # memory carries the older turns
-        self.history = list(messages[-keep:])
-        while self.history and self.history[0].type != "human":
-            self.history = self.history[1:]
+        self.messages = messages  # as verified() left them; what the writer reads of them is conversation()'s call
+        self.over_lead = False  # the conversation alone was too long for the level's first writer (prompt_for)
         self.actions: list[dict] = list(state.get("actions") or [])
         # What the gate's search found for this message: read before the first round.
         self.preread: list[dict] = list(state.get("preread") or [])
@@ -287,20 +313,49 @@ class Turn:
         self.show = ""  # the page (or "book", or "stay") the reply's first line chose
         self.scope = ""  # "one" thing or "all" of a kind: what it decided the question points at
 
-    def prompt_for(self, note: str, final: bool):
-        def build(m: llm.FreeModel):
-            system = SystemMessage(agent_prompt(self.level, self.memory.notes(), note, final=final, economy=self.economy,
-                                                context=passages(self.preread) if self.preread else ""))
-            turns = list(self.history)
+    def prompt_for(self, note: str, final: bool, level: str, models: list[llm.FreeModel], exclude: str = ""):
+        """The prompt for a model, sized for the level's first writer. The gateway gets one prompt for its whole pool and
+        skips every model it does not fit, so a prompt built only for the widest one would lose the best writer (Groq:
+        8,000 tokens a request, reply and thinking included) without a word. What gives way, in order:
+          1. memory's notes, oldest turn first, until the first writer fits;
+          2. the first writer itself: when the visitor's messages and the last reply are too long for it even so (a
+             pasted job description late in an L3 chat, several documents), every word still goes, to the next models of
+             the pool that can carry it. The most the chat sends (20,000 characters) is about 5,000 tokens of English,
+             which fits every window but Groq's. The trace says so (over_lead);
+          3. the oldest messages, only when no model of the pool can carry them all (a machine with a Groq key alone)."""
+        lead = next((llm.M[n] for n in llm.pool(f"writer-{level}") if llm.M[n].name != exclude), None)
+        context = passages(self.preread) if self.preread else ""
+
+        @lru_cache(None)  # the direct path asks for every model of the pool
+        def prompt(turns: int, skip: int = 0) -> tuple[list, int]:
             # No reminder note after the tool results: one that repeated the first line and the length rule cut the
             # page moves from 94% to 87%, and 84% once it listed when to stay (showing eval through the gateway, 27 Nov).
-            while turns:
-                prompt = [system, *turns, *self.transcript]
-                if llm.fits(m, llm.estimate_tokens(prompt), self.tier.max_tokens, self.tier.effort):
-                    return prompt, len(turns) < len(self.history)
-                turns = turns[1:]
-                while turns and turns[0].type != "human":
-                    turns = turns[1:]
+            system = SystemMessage(agent_prompt(self.level, self.memory.notes(turns), note, final=final, economy=self.economy,
+                                                context=context))
+            asked = [system, *conversation(self.messages[skip:]), *self.transcript]
+            return asked, request_tokens(asked)
+
+        def carries(m: llm.FreeModel, size: int, effort: str = self.tier.effort) -> bool:
+            return llm.fits(m, size, self.tier.max_tokens, effort)
+
+        def build(m: llm.FreeModel):
+            noted = range(len(self.memory.pages), -1, -1)
+            for turns in noted:
+                asked, size = prompt(turns)
+                if carries(m, size) and (lead is None or carries(lead, size, llm.TIERS[level].effort)):
+                    return asked, turns < noted[0]
+            if lead and not self.transcript and not carries(lead, prompt(0)[1], llm.TIERS[level].effort):
+                self.over_lead = True  # the first round only: later ones also carry what the tools returned
+            for turns in noted:
+                asked, size = prompt(turns)
+                if carries(m, size):
+                    return asked, turns < noted[0]
+            if any(carries(other, size) for other in models):
+                return None  # another model of the pool can carry all of it: this one is passed over
+            for skip in range(1, len(self.messages)):
+                asked, size = prompt(0, skip)
+                if carries(m, size):
+                    return asked, True
             return None
         return build
 
@@ -348,8 +403,9 @@ class Turn:
         # model could go on calling tools until the rounds ran out, and the visitor got no answer (4 Dec 2026).
         for round_no in range(rounds_allowed + 1):
             final = round_no == rounds_allowed or (usage.time_left() or 99) < MIN_TIME
-            reply = await router.run(models, self.tier, self.prompt_for(note, final), tools=TOOLS, role=f"writer-{level}",
-                                     exclude=exclude, contract=REPLY_START, tool_choice="none" if final else None)
+            reply = await router.run(models, self.tier, self.prompt_for(note, final, level, models, exclude), tools=TOOLS,
+                                     role=f"writer-{level}", exclude=exclude, contract=REPLY_START,
+                                     tool_choice="none" if final else None)
             if reply is None:
                 return None
             self.count(reply)
@@ -408,4 +464,4 @@ async def respond(state: dict) -> dict:
             "usage": {**turn.used, "latency_ms": ms, "switches": 0, "trims": 0, f"level_{turn.level}": 1},
             "trace": _step("respond", started, level=turn.level, model=turn.model, rounds=turn.rounds, searches=turn.searches,
                            preread=len(turn.preread), read=len(turn.read), tried=turn.tried, economy=turn.economy,
-                           judge=verdict.summary() if verdict else None)}
+                           over_lead=turn.over_lead, judge=verdict.summary() if verdict else None)}

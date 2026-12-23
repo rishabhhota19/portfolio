@@ -108,6 +108,13 @@ It keeps none of the visitor's words: no question text, no search words. Memory 
 `summary` with question text and `points` with search words; `_parse` ignores both and the next save drops them.
 Without Redis the agent keeps memory in its own process, and with none it answers from the visitor's messages only.
 
+What the visitor said reaches the writer from the browser's history, not from here: after `loop.verified`, every
+message they wrote is in the prompt at every level, with the last reply word for word (`loop.conversation`); older
+replies are left out. The prompt is sized for the level's first writer (`Turn.prompt_for`): the notes above give way
+first, oldest turn first. When the visitor's own messages are too long for that writer (Groq takes 8,000 tokens a
+request), nothing they wrote is cut: the next models of the pool that can carry it answer, and the trace says
+`over_lead`. The browser sends the last 12 messages, so from the seventh question on the first ones are no longer there.
+
 ## 4. Streaming (`api/index.py`)
 NDJSON events: `text`, `replace`, `navigate`, `ui`, `links`, `usage`, `meta`. `BriefReader` streams only text after a
 BRIEF line, so a decline, the care mark or a tool round's aside never streams; the final reply is sent whole instead.
