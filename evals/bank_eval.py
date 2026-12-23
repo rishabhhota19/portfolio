@@ -100,7 +100,9 @@ def output_guard() -> None:
     ct, quantum = "COVID-19 Classification with Chest CT", "https://doi.org/10.5281/zenodo.21380802"
     check("a link to another paper's DOI goes to the named paper", guard.clean(f"[{ct}]({quantum})") == f"[{ct}](/publications#covid-ct)")
     check("…and so does one to another paper's place on the page", guard.clean("[LCSNet](/publications#qfpvit)") == "[LCSNet](/publications#lcsnet)")
-    for right in (f"[Quantum-Inspired Feature Maps Dequantize in Vision Transformer Attention]({quantum})", f"[read the paper]({quantum})",
+    check("…also when the title is shortened", guard.clean("[Role of Agentic AI in Curricular Design](https://doi.org/10.1007/978-981-97-1900-6_4)") ==
+          "[Role of Agentic AI in Curricular Design](/publications#agentic-curriculum)")
+    for right in (f"[Decision Support System for depression]({quantum})", f"[Quantum-Inspired Feature Maps Dequantize in Vision Transformer Attention]({quantum})", f"[read the paper]({quantum})",
                   "[LCSNet](https://www.sciencedirect.com/science/article/pii/S2666521225001085)", "[LCSNet](/publications)",
                   "Tagged [project: a new one] and (page: 4), with [Projects](/projects)."):
         check(f"left alone: {right[:60]}", guard.clean(right) == right, guard.clean(right))

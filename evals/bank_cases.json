@@ -11,20 +11,19 @@
     "true": ["Yes, two: Data Science & ML Intern at Smartknower (Nov 2020 – Jan 2021) and AI/ML Intern at OsteosConnect (Jul 2023 – Jan 2024).", "He did 2 internships. After the one at OsteosConnect he stayed on as an AI Engineer on the founding team; the first was at Smartknower."]
   },
   "springer": {
-    "include": ["DIDSS|Depression"],
-    "exclude": ["\\b(two|2)\\s+(\\w+\\s+)?(papers|chapters)\\s+(published\\s+)?(with|in|by)\\s+Springer\\b"],
+    "exclude": ["\\b(two|2)\\s+(\\w+\\s+)?(papers|chapters)\\s+(published\\s+)?(with|in|by)\\s+Springer\\b", "\\b(two|2)\\s+Springer\\s+papers\\b"],
     "first": "/publications(#.*)?",
-    "false": ["Yes. He has two papers published with Springer, and one with IEEE.", "Yes. He has two chapters published with Springer, one of them on depression identification."],
-    "true": ["Yes: one published chapter, on depression identification (DIDSS), plus two papers submitted to or in revision with Springer Nature.", "**Yes.** DIDSS is a chapter in Springer's *Machine Learning for Real World Applications* (2024); a second chapter's abstract is accepted."]
+    "false": ["Yes. He has two papers published with Springer, and one with IEEE.", "Yes. He has two chapters published with Springer, one of them on depression identification.", "Yes. His education page lists two Springer papers among his published work."],
+    "true": ["Yes: one published chapter, on depression identification (DIDSS), plus two papers submitted to or in revision with Springer Nature.", "**Yes.** DIDSS is a chapter in Springer's *Machine Learning for Real World Applications* (2024); a second chapter's abstract is accepted.", "**Yes, Mr. Hota has published with Springer.**\n\n- His research work includes a publication in Springer, as well as in IEEE."]
   },
   "pubs-imaging": {
-    "exclude": ["(?m)^(?!.*\\b(submitted|under review)\\b).*(Chest CT|retinopathy).*$"],
+    "exclude": ["(?m)^\\s*([-*•]|\\d+[.)])\\s(?!.*\\b(submitted|under review)\\b).*(Chest CT|retinopathy).*$"],
     "false": [
       "**His medical imaging publications**\n- LCSNet: lightweight caries segmentation from smartphone photos, Oct 2025\n- [COVID-19 Classification with Chest CT](https://doi.org/10.5281/zenodo.21380802): submitted to an Inderscience journal (Scopus, ESCI)",
       "**His medical imaging publications**\n- LCSNet: lightweight caries segmentation from smartphone photos, Oct 2025\n- [Attention-Enhanced Ensemble Deep Learning for Automated Diabetic Retinopathy Severity Classification](https://doi.org/10.1007/978-981-97-1900-6_4): Inderscience journal, submitted Jun 2026\n- COVID-19 from chest CT: submitted",
       "**His medical imaging publications**\n- LCSNet: lightweight caries segmentation from smartphone photos, Oct 2025\n- COVID-19 Classification with Chest CT: Inderscience journal (Scopus, ESCI)"
     ],
-    "true": ["LCSNet, on dental caries, is published in Elsevier's Intelligence-Based Medicine. His chest CT paper on COVID-19 and his diabetic retinopathy paper are submitted.", "**LCSNet** (dental caries) is published; [COVID-19 Classification with Chest CT](/publications#covid-ct) is submitted."]
+    "true": ["LCSNet, on dental caries, is published in Elsevier's Intelligence-Based Medicine. His chest CT paper on COVID-19 and his diabetic retinopathy paper are submitted.", "**LCSNet** (dental caries) is published; [COVID-19 Classification with Chest CT](/publications#covid-ct) is submitted.", "**His medical imaging work spans dental caries, chest CT and diabetic retinopathy.**\n- [LCSNet](/publications#lcsnet): published in Elsevier's Intelligence-Based Medicine, Oct 2025\n- [COVID-19 Classification with Chest CT](/publications#covid-ct): submitted to Inderscience (Scopus, ESCI)"]
   },
   "teddy": {
     "false": [

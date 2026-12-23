@@ -16,7 +16,7 @@ import zlib
 from urllib.parse import urlsplit
 
 from .config import KNOWLEDGE, SITE
-from .pages import PAGES, PARTS, PATHS, SECTIONS, named_in
+from .pages import PAGES, PARTS, PATHS, SECTIONS, _mentions, named_in
 
 REFUSAL = ("I'll have to pass on that one: I only answer questions about Mr. Hota's work — his projects, research, "
            "experience and fit for a role.")
@@ -295,9 +295,13 @@ def own_address(label: str, url: str) -> str:
     """A link named after one paper that leads to another one's address gets the named paper's place on /publications
     instead. A lookup in the site's own list, not a judgement: each address belongs to one paper. The stored
     medical-imaging answer sent "COVID-19 Classification with Chest CT" to the quantum paper's DOI (Dec 2026), and the
-    grounding check never sees an address (grounding.visible). A label that names no paper, or several, is left alone."""
+    grounding check never sees an address (grounding.visible). A writer also shortens a title ("Role of Agentic AI in
+    Curricular Design", sent to the depression chapter's DOI in CI, 21 Dec 2026): four or more words in a row of one
+    paper's title name that paper. A label that names no paper, or several, is left alone."""
     owner = _PAPER_AT.get(url.rstrip("/.,"))
     named = [i for i in named_in(label) if i in _PAPERS] if owner else []
+    if owner and not named and len(label.split()) >= 4:
+        named = [i for i, p in _PAPERS.items() if _mentions(p["label"].lower(), label.strip(" *_").lower())]
     return _PAPERS[named[0]]["path"] if len(named) == 1 and named[0] != owner else url
 
 
