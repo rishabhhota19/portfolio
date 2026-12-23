@@ -33,7 +33,7 @@ import statistics
 import sys
 from dataclasses import replace
 
-from agent import gateway, grounding, llm
+from agent import gateway, grounding, llm, router
 from agent.config import KNOWLEDGE
 from evals import baseline, harness
 
@@ -65,6 +65,10 @@ CASES = [
     ("osteos-dates", "When was he at OsteosConnect?",
      "**AI Engineer at OsteosConnect from Feb 2024 to Mar 2025**, remote, for a California company; AI/ML intern there before that.",
      ["experience:03-osteosconnect-ai-engineer"], ("unchanged",)),
+    # Seen 23 Dec 2026: the checker called "Mr." an unsupported claim and took it out of his name.
+    ("teams-mr", "Which teams does his Product Launch System connect?",
+     "**Mr. Rishabh Hota's Product Launch System, Steve, connects the product management, content and design teams.**\n- It automates the launch work of the three teams.\n- A person approves every step.",
+     ["project:product-launch-system"], ("unchanged",)),
     # Seen on the live site, 19 Nov 2026: the question's false premise was accepted. The checker gets the chunks of
     # every page the answer or the question names (graph.check), so LCSNet's own page is among its sources here.
     ("lcsnet-premise", "What did LCSNet achieve on osteoarthritis X-rays?",
@@ -83,6 +87,12 @@ DRY = [
     ("rewrite three times longer → rejected", '{"unsupported": ["96% accuracy"], "answer": "' + "LCSNet is a dental model. " * 12 + '"}', "rejected:grew"),
     ("rewrite with code → rejected", '{"unsupported": ["96% accuracy"], "answer": "```python\\nprint(1)\\n```"}', "rejected:guard"),
     ("rewrite is a stub → rejected", '{"unsupported": ["96% accuracy"], "answer": "LCSNet."}', "rejected:stub"),
+    ("rewrite still says what it called wrong → rejected",
+     '{"unsupported": ["LCSNet reached 96% accuracy"], "answer": "**LCSNet reached 96% accuracy** on X-ray grading.\\n- [Research](/publications): Intelligence-Based Medicine."}',
+     "rejected:unchanged"),
+    ("line breaks left raw in the JSON → fixed",
+     '```json\n{"unsupported": ["LCSNet reached 96% accuracy"],\n "answer": "**LCSNet reached F1 71.14%** on dental caries.\n- [Research](/publications): Intelligence-Based Medicine."}\n```',
+     "fixed"),
     ("not JSON → skipped", "I think the answer is fine.", "skipped:unparsed"),
     ("JSON in prose and smart quotes → fixed",
      'Here you go: {"unsupported": ["LCSNet reached 96% accuracy"], "answer": "**LCSNet reached F1 71.14%** on dental caries.\\n- [Research](/publications): Intelligence-Based Medicine."} Done.',
@@ -98,7 +108,39 @@ def dry() -> int:
         failed += not ok
         print(f"{'PASS' if ok else 'FAIL'}  {name:<48} got {why}")
     print(f"\nacceptance rules: {len(DRY) - failed}/{len(DRY)}")
-    return 1 if failed else 0
+    return 1 if failed + asyncio.run(second_checker()) else 0
+
+
+GOOD, BAD = DRY[0][1], '{"'  # what Gemini sent on 23 Dec 2026, with finish_reason "stop"
+SECOND = [  # (name, the checkers' replies in the order asked, outcome, checkers asked)
+    ("a usable reply → one checker", [GOOD, GOOD], "fixed", 1),
+    ("cut reply, then a usable one → the second's", [BAD, GOOD], "fixed", 2),
+    ("cut reply, no other checker → as written", [BAD, None], "skipped:unparsed", 1),
+    ("two cut replies → as written, no third", [BAD, BAD, GOOD], "skipped:unparsed", 2),
+    ("no checker at all → untested", [None], "skipped:no_model", 1),
+]
+
+
+async def second_checker() -> int:
+    """A reply that can't be used is no check: another checker is asked, once, and never the same one."""
+    failed, real = 0, grounding.hedged
+    for name, replies, expected, asked in SECOND:
+        seen: list[str] = []
+
+        async def scripted(models: list, fit, exclude: str = ""):
+            seen.append(exclude)
+            text = replies[len(seen) - 1]
+            return router.Answer(text, f"test/checker-{len(seen)}", 1, 1, 0, 0, False, []) if text is not None else None
+
+        grounding.hedged = scripted
+        try:
+            got = await grounding.check("q", ANSWER, [])
+        finally:
+            grounding.hedged = real
+        ok = got.why == expected and got.calls == asked and seen == ["", "test/checker-1"][:len(seen)] and (got.text == ANSWER) == (expected != "fixed")
+        failed += not ok
+        print(f"{'PASS' if ok else 'FAIL'}  {name:<48} got {got.why}, {got.calls} asked")
+    return failed
 
 
 def outcome(expect: tuple, answer: str, result: grounding.Grounding) -> tuple[bool, str]:

@@ -12,8 +12,9 @@ the 96% is the osteoarthritis project). Retrieval now puts the right paper first
 check reads the finished answer and the sources together, which the writer never does. The model decides what is
 unsupported; the code only checks that the checker quoted the answer and that its rewrite is safe to show.
 
-The check fails open: no model with budget, a slow one, malformed JSON, a claim the checker did not quote, or a
-rewrite that fails its own checks all leave the answer as written, with the reason in the turn's trace.
+A checker whose reply can't be used (malformed JSON, a claim it did not quote, a rewrite that fails its own checks or
+still says what it called wrong) has not checked the answer, so another one is asked, once. The check fails open: with
+no model in budget, or no usable reply from either, the answer stays as written, with the reason in the turn's trace.
 evals/grounding_eval.py measures it on answers with planted mistakes; --dry checks the acceptance rules alone.
 """
 
@@ -46,6 +47,7 @@ class Grounding:
     tokens_in: int = 0
     tokens_out: int = 0
     counted: int = 0
+    calls: int = 1  # 2 when the first checker's reply could not be used and another was asked
 
 
 def sources(docs: list[dict]) -> str:
@@ -60,7 +62,9 @@ def parse(reply: str) -> tuple[list[str], str] | None:
     if not match:
         return None
     try:
-        data = json.loads(match.group())
+        # strict=False: a checker often writes the answer's line breaks as they are, not as \n. The strict parser refused
+        # that, so a correction to any answer with bullets could be thrown away as "unparsed" and the mistake shown.
+        data = json.loads(match.group(), strict=False)
     except json.JSONDecodeError:
         return None
     claims, answer = data.get("unsupported"), data.get("answer")
@@ -120,7 +124,10 @@ def decide(answer: str, reply: str) -> tuple[str, list[str], str]:
     rewrite = guard.clean(rewrite).strip()  # the same cleaning every answer gets: unknown links, long numbers
     if why := accept(answer, rewrite):
         return answer, [], f"rejected:{why}"
-    return rewrite, real, "fixed"
+    after = visible(rewrite)
+    if not (gone := [c for c in real if visible(c) not in after]):  # it named the mistake and wrote it again
+        return answer, [], "rejected:unchanged"
+    return rewrite, gone, "fixed"
 
 
 async def check(question: str, answer: str, docs: list[dict]) -> Grounding:
@@ -130,31 +137,39 @@ async def check(question: str, answer: str, docs: list[dict]) -> Grounding:
         return Grounding(answer, why="skipped:off")
     started = time.perf_counter()
     prompt = [SystemMessage(GROUNDING_PROMPT), HumanMessage(f"{sources(docs)}\n\nQUESTION\n{question}\n\nANSWER\n{answer}")]
-    models = [llm.M[n] for n in TIER.pool if llm.M[n].available]
     fit = lambda m: (prompt, False) if llm.fits(m, llm.estimate_tokens(prompt), TIER.max_tokens) else None  # noqa: E731
-    try:
-        reply = await hedged(models, fit)
-    except Exception as err:  # the router handles model errors itself; this is for anything else
-        print(f"[grounding] skipped ({type(err).__name__}: {err})")
-        reply = None
-    ms = round((time.perf_counter() - started) * 1000)
-    if reply is None:
-        return Grounding(answer, why="skipped:no_model", ms=ms)
-    text, fixed, why = decide(answer, reply.text)
-    return Grounding(text, fixed, why, reply.model, ms, reply.tokens_in, reply.tokens_out, reply.counted)
+    result = Grounding(answer, why="skipped:no_model")
+    exclude = ""
+    while True:
+        try:
+            reply = await hedged([llm.M[n] for n in TIER.pool if llm.M[n].available and llm.M[n].name != exclude], fit, exclude)
+        except Exception as err:  # the router handles model errors itself; this is for anything else
+            print(f"[grounding] skipped ({type(err).__name__}: {err})")
+            reply = None
+        ms = round((time.perf_counter() - started) * 1000)
+        if reply is None:  # no model, or no second one: what the first said stands
+            result.ms = ms
+            return result
+        text, fixed, why = decide(answer, reply.text)
+        result = Grounding(text, fixed, why, reply.model, ms, result.tokens_in + reply.tokens_in, result.tokens_out + reply.tokens_out,
+                           result.counted + reply.counted, calls=2 if exclude else 1)
+        if why in ("ok", "fixed") or exclude or gateway.pinned("checker"):  # pinned: an eval measures that model alone
+            return result
+        print(f"[grounding] {reply.model}: {why} — asking another checker")
+        exclude = reply.model
 
 
 _background: set[asyncio.Task] = set()  # a hedge's slower call finishes on its own, so the router settles its quota
 
 
-async def hedged(models: list, fit) -> "router.Answer | None":
+async def hedged(models: list, fit, exclude: str = "") -> "router.Answer | None":
     """The checker's reply, as soon as one of the two best checkers gives it. The answer's page and links wait for this
     check, so its slow tail is the visitor's wait: the first checker gets HEDGE_AFTER seconds alone, then the second is
     asked too and whichever replies first is used (both caught 5/5 planted mistakes, 22 Nov 2026). The slower call is
     not cancelled (that would skip the router's quota bookkeeping); it finishes in the background. When neither has a
     reply (no budget, errors), the rest of the pool is tried in order."""
     if gateway.enabled():  # the gateway walks the checker pool itself
-        return await router.run(models, TIER, fit, role="checker")
+        return await router.run(models, TIER, fit, role="checker", exclude=exclude)
     ask = lambda pool: asyncio.ensure_future(router.run(pool, TIER, fit))  # noqa: E731
     first, second, rest = models[:1], models[1:2], models[2:]
     pending = {ask(first)} if first else set()
