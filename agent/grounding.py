@@ -26,12 +26,13 @@ from dataclasses import dataclass, field
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from . import gateway, guard, llm, router
+from . import gateway, guard, llm, router, usage
 from .config import env
 from .prompts import GROUNDING_PROMPT, KNOWLEDGE
 
 TIER = llm.Tier(chunks=0, history=0, max_tokens=700, effort="low", timeout=10, pool=llm.GROUNDING_POOL)
 HEDGE_AFTER = 1.5  # seconds: the first checker gets this long alone, then the second is asked too and the first reply wins
+SECOND_WITHIN = 10  # seconds a visitor may still wait for a second checker; a run with no deadline (the bank build) waits as for the first
 MAX_GROWTH = 1.35  # a rewrite may not grow past this times the answer (plus a few words): a correction swaps or removes
 MIN_KEPT = 0.35  # nor shrink below this share of it: a one-line stub is not a corrected answer
 SMART = str.maketrans("‘’“”", "''\"\"")
@@ -41,7 +42,7 @@ SMART = str.maketrans("‘’“”", "''\"\"")
 class Grounding:
     text: str  # the answer as it stands after the check
     fixed: list[str] = field(default_factory=list)  # the claims corrected, as the checker quoted them
-    why: str = "ok"  # ok | fixed | skipped:<reason> | rejected:<reason>
+    why: str = "ok"  # ok | fixed | skipped:<reason> | rejected:<reason> | disputed (one named a mistake, the next found none)
     model: str = ""
     ms: int = 0
     tokens_in: int = 0
@@ -110,6 +111,18 @@ def accept(answer: str, rewrite: str) -> str | None:
     return None
 
 
+def repeated(claim: str, answer: str, rewrite: str) -> bool:
+    """Does the rewrite still say this claim? A value may rightly stay ("96%" moves to the project it belongs to, one
+    "three" of two is corrected), so a claim said fewer times is gone, and so is one whose sentence no longer leads to it
+    in the same words."""
+    said, before, after = visible(claim), visible(answer), visible(rewrite)
+    if after.count(said) < before.count(said):
+        return False
+    sentences = [s for line in answer.splitlines() for s in re.split(r"(?<=[.!?])\s+", visible(line))]
+    led = [s[:s.index(said)] + said for s in sentences if said in s] or [said]  # none: the claim spans two sentences
+    return all(words in after for words in led)
+
+
 def decide(answer: str, reply: str) -> tuple[str, list[str], str]:
     """(the answer to show, the claims fixed, why) from the checker's reply. Pure: evals/grounding_eval.py --dry."""
     parsed = parse(reply)
@@ -124,8 +137,7 @@ def decide(answer: str, reply: str) -> tuple[str, list[str], str]:
     rewrite = guard.clean(rewrite).strip()  # the same cleaning every answer gets: unknown links, long numbers
     if why := accept(answer, rewrite):
         return answer, [], f"rejected:{why}"
-    after = visible(rewrite)
-    if not (gone := [c for c in real if visible(c) not in after]):  # it named the mistake and wrote it again
+    if not (gone := [c for c in real if not repeated(c, answer, rewrite)]):  # it named the mistake and wrote it again
         return answer, [], "rejected:unchanged"
     return rewrite, gone, "fixed"
 
@@ -141,19 +153,26 @@ async def check(question: str, answer: str, docs: list[dict]) -> Grounding:
     result = Grounding(answer, why="skipped:no_model")
     exclude = ""
     while True:
+        left = usage.time_left()
+        capped = usage.DEADLINE.set(time.monotonic() + min(left, SECOND_WITHIN)) if exclude and left is not None else None
         try:
             reply = await hedged([llm.M[n] for n in TIER.pool if llm.M[n].available and llm.M[n].name != exclude], fit, exclude)
         except Exception as err:  # the router handles model errors itself; this is for anything else
             print(f"[grounding] skipped ({type(err).__name__}: {err})")
             reply = None
+        finally:
+            if capped:
+                usage.DEADLINE.reset(capped)
         ms = round((time.perf_counter() - started) * 1000)
         if reply is None:  # no model, or no second one: what the first said stands
             result.ms = ms
             return result
         text, fixed, why = decide(answer, reply.text)
+        if why == "ok" and result.why.startswith("rejected:") and result.why != "rejected:unquoted":
+            why = "disputed"  # the first quoted a real claim and could not correct it: shown as written, never banked
         result = Grounding(text, fixed, why, reply.model, ms, result.tokens_in + reply.tokens_in, result.tokens_out + reply.tokens_out,
                            result.counted + reply.counted, calls=2 if exclude else 1)
-        if why in ("ok", "fixed") or exclude or gateway.pinned("checker"):  # pinned: an eval measures that model alone
+        if exclude or why in ("ok", "fixed") or gateway.pinned("checker"):  # pinned: an eval measures that model alone
             return result
         print(f"[grounding] {reply.model}: {why} — asking another checker")
         exclude = reply.model
