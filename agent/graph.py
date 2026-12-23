@@ -148,7 +148,7 @@ async def check(state: State) -> dict:
                                   **({"grounding_ms": grounded.ms, "grounding_model": grounded.model} if grounded and grounded.model else {}))}
     if grounded and grounded.model:  # the checker's tokens count towards the turn
         spent = dict(state.get("usage") or {})
-        for key, n in (("calls", 1), ("tokens_in", grounded.tokens_in), ("tokens_out", grounded.tokens_out), ("tokens_counted", grounded.counted)):
+        for key, n in (("calls", grounded.calls), ("tokens_in", grounded.tokens_in), ("tokens_out", grounded.tokens_out), ("tokens_counted", grounded.counted)):
             spent[key] = spent.get(key, 0) + n
         update["usage"] = spent
     if safe != text:

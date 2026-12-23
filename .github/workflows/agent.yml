@@ -12,7 +12,7 @@ on:
     # audit-fixes: the audit's fix branch is evaluated the same way; only main's data and baseline are ever committed
     branches: [main, audit-fixes]
     # Everything on the chat's path, not only the agent: the gateway worker, its routes and the agent client are part of it.
-    paths: ["content/**", "agent/**", "evals/**", "api/**", "lib/server/**", "app/api/**", "cloudflare/**",
+    paths: ["content/**", "agent/**", "evals/**", "api/**", "lib/server/**", "lib/chat-types.ts", "app/api/**", "cloudflare/**",
             "scripts/build-content.ts", "requirements*.txt", ".github/workflows/agent.yml"]
   workflow_dispatch:
   schedule:
@@ -88,6 +88,11 @@ jobs:
         continue-on-error: true  # every gate runs and reports; the report job fails the run if any of them failed
         run: python -m evals.bank_eval
 
+      - name: Answer bank matching (a stored answer goes only to the question it answers; no API calls)
+        id: bank_match
+        continue-on-error: true
+        run: python -m evals.bank_match_eval
+
       - name: Difficulty levels (rules, no API calls)
         id: difficulty
         continue-on-error: true  # every gate runs and reports; the report job fails the run if any of them failed
@@ -112,6 +117,11 @@ jobs:
         id: history
         continue-on-error: true
         run: python -m evals.history_eval
+
+      - name: What the chat panel sends (its history, the route's bounds; no network)
+        id: chat_test
+        continue-on-error: true
+        run: npm run chat:test
 
       - name: Gateway routes exported from the agent match the worker's, and the worker type-checks
         id: gateway_check

@@ -52,6 +52,8 @@ def stored() -> None:
     bad = []
     for entry in info["intents"]:
         intent = INTENTS.get(entry["q"])
+        if intent is not None and not entry.get("text"):
+            continue  # its answer failed the build's checks: nothing is stored, the writer answers
         why = "not a question of the bank any more" if intent is None else \
             build.unchecked(entry) or build.failing(intent, entry["text"], entry["links"])
         if why:
@@ -61,7 +63,9 @@ def stored() -> None:
         print(f"::notice::answer bank: built for other content or another prompt, so it is switched off and not gated; {len(bad)} "
               f"of its answers would fail today's checks{': ' + '; '.join(bad)[:600] if bad else ''}")
         return
-    check(f"every stored answer ({len(info['intents'])}) passes its checks", not bad, "")
+    answers = sum(bool(e.get("text")) for e in info["intents"])
+    check(f"every stored answer ({answers} of {len(info['intents'])} questions have one) passes its checks", not bad, "")
+    check("few questions have no stored answer", len(info["intents"]) - answers <= build.MAX_EMPTY * len(info["intents"]), answers)
     for line in bad:
         print(f"       {line}")
     with np.load(build.VECTORS) as data:
@@ -111,7 +115,7 @@ def output_guard() -> None:
 # ── the build, with a scripted agent ────────────────────────────────────────
 
 ASK = [{"q": "one", "include": ["alpha"], "exclude": ["beta"]}, {"q": "two", "include": ["alpha"], "exclude": []},
-       {"q": "three", "include": ["alpha"], "exclude": []}]
+       {"q": "three", "include": ["alpha"], "exclude": []}, {"q": "four", "include": ["alpha"], "exclude": []}]
 
 
 def reply(text: str, grounding: str | None = "ok", model: str = "scripted") -> dict:
@@ -120,7 +124,7 @@ def reply(text: str, grounding: str | None = "ok", model: str = "scripted") -> d
     return {"messages": [AIMessage(text)], "model": model, "trace": trace, "actions": []}
 
 
-async def built(replies: dict[str, list[dict]], old: list[dict] | None = None) -> tuple[dict[str, dict], dict[str, int], list[float], int]:
+async def built(replies: dict[str, list[dict]], old: list[dict] | None = None, ask: list[dict] = ASK) -> tuple[dict[str, dict], dict[str, int], list[float], int]:
     """Runs the real build with these replies per question (the last one repeats). Returns the bank written, how often
     each question was asked, the waits, and the exit code (the bank is then the old one)."""
     asked: dict[str, int] = {}
@@ -147,8 +151,8 @@ async def built(replies: dict[str, list[dict]], old: list[dict] | None = None) -
         meta = Path(folder) / "answers.json"
         before = {e["q"]: e for e in old or []}
         meta.write_text(json.dumps({"version": cache.VERSION, "model": cache.TAG, "intents": [
-            before.get(i["q"], {"q": i["q"], "paraphrases": ["p"]}) for i in ASK]}), encoding="utf-8")
-        swaps = [(build, "META", meta), (build, "VECTORS", Path(folder) / "answers.npz"), (build, "intents", lambda: ASK),
+            before.get(i["q"], {"q": i["q"], "paraphrases": ["p"]}) for i in ask]}), encoding="utf-8")
+        swaps = [(build, "META", meta), (build, "VECTORS", Path(folder) / "answers.npz"), (build, "intents", lambda: ask),
                  (build, "ENGINES", [Engine]), (graph, "agent", Agent()), (asyncio, "sleep", sleep)]
         kept = [(where, name, getattr(where, name)) for where, name, _ in swaps]
         for where, name, value in swaps:
@@ -165,22 +169,27 @@ async def built(replies: dict[str, list[dict]], old: list[dict] | None = None) -
         return {e["q"]: e for e in json.loads(meta.read_text(encoding="utf-8"))["intents"]}, asked, waits, code
 
 
+def empty(bank: dict[str, dict]) -> bool:
+    """The question kept its place in the bank, without an answer."""
+    return "one" in bank and not bank["one"].get("text")
+
+
 async def building() -> None:
     bank, _, _, code = await built({})
     check("an answer the grounding check passed goes in, with its outcome", code == 0 and bank["one"].get("checked") == "ok", bank)
 
     bank, asked, waits, code = await built({"one": [reply("alpha", "skipped:no_model")]})
-    check("an answer no checker could read is left out", code == 0 and "one" not in bank and "two" in bank, bank)
+    check("an answer no checker could read is left out", code == 0 and empty(bank) and "two" in bank, bank)
     check("…after waiting for the minute and asking once more", asked["one"] == 2 and 60 in waits, (asked, waits))
 
     bank, _, _, _ = await built({"one": [reply("alpha", "skipped:no_model"), reply("alpha", "fixed")]})
     check("a checker that is back in the next minute saves it", bank.get("one", {}).get("checked") == "fixed", bank)
 
-    for outcome in ("skipped:unparsed", "skipped:off", "rejected:unquoted", ""):
+    for outcome in ("skipped:unparsed", "skipped:off", "rejected:unquoted", "disputed", ""):
         bank, _, waits, _ = await built({"one": [reply("alpha", outcome)]})
-        check(f"a check that ended '{outcome}' is not a pass", "one" not in bank and 60 not in waits, (bank, waits))
+        check(f"a check that ended '{outcome}' is not a pass", empty(bank) and 60 not in waits, (bank, waits))
     bank, _, _, _ = await built({"one": [reply("alpha", None)]})
-    check("a model's answer with no check step at all is not a pass", "one" not in bank, bank)
+    check("a model's answer with no check step at all is not a pass", empty(bank), bank)
 
     bank, asked, _, _ = await built({"one": [reply("alpha, by email", None, "router")]})
     check("our own fixed line goes in without one", bank["one"]["source"] == "router" and "checked" not in bank["one"] and asked["one"] == 1, bank)
@@ -191,13 +200,32 @@ async def building() -> None:
     bank, asked, _, _ = await built({}, stored_one("alpha and beta", checked="ok"))
     check("a stored answer that fails today's checks is asked again", bank["one"]["text"] == "alpha" and asked["one"] == 1, (bank, asked))
     bank, asked, _, _ = await built({"one": [reply("beta")]}, stored_one("alpha and beta", checked="ok"))
-    check("…and leaves the bank when the new one fails too", "one" not in bank, bank)
+    check("…and leaves the bank when the new one fails too", empty(bank), bank)
     bank, asked, _, _ = await built({}, stored_one("alpha as stored"))
     check("a stored answer with no fact check on record is asked again", bank["one"]["text"] == "alpha" and asked["one"] == 1, (bank, asked))
 
     nobody = [reply("alpha", "skipped:no_model")]
     _, asked, _, code = await built({"one": nobody, "two": nobody, "three": nobody})
-    check("two left out: the build fails and stops asking", code == 1 and "three" not in asked, (code, asked))
+    check("no quota for two questions in a row: the build fails and stops asking", code == 1 and "three" not in asked, (code, asked))
+    many = [{"q": q, "include": ["alpha"], "exclude": []} for q in ("one", "two", "three", "four", "five", "six", "seven", "eight")]
+    bank, asked, _, code = await built({"one": nobody, "three": nobody}, ask=many)
+    check("…and two full minutes with an answer between them are not that", code == 0 and empty(bank) and "eight" in asked, (code, asked))
+
+    wrong = [reply("beta", "ok")]
+    bank, asked, _, code = await built({"one": wrong})
+    check("a wrong answer leaves its place empty, paraphrases kept", code == 0 and empty(bank) and bank["one"]["paraphrases"] == ["p"] and asked["one"] == 2, (bank, asked))
+    bank, asked, _, code = await built({}, [{"q": "one", "paraphrases": ["p"]}])
+    check("an empty place is asked again by the next build", code == 0 and bank["one"].get("text") == "alpha" and asked["one"] == 1, (bank, asked))
+    bank, asked, _, code = await built({"one": wrong, "two": wrong})
+    check("too many wrong answers: the build fails, after asking them all", code == 1 and "four" in asked, (code, asked))
+
+    # Served: a question of the empty place goes to the writer, not to the answered question next to it.
+    axes, slots = np.eye(2, dtype="float32"), [{"q": "one", "paraphrases": []}, {"q": "two", "paraphrases": [], "text": "alpha", "links": []}]
+    real, cache.bank = cache.bank, lambda: (axes, np.array([0, 1]), slots)
+    try:
+        check("an empty place serves nothing", cache.from_bank("one", axes[0]) is None and cache.from_bank("two", axes[1])["text"] == "alpha", slots)
+    finally:
+        cache.bank = real
 
 
 def main() -> int:

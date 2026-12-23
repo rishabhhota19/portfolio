@@ -24,6 +24,7 @@
     "media:deploy": "npx --yes wrangler@4 deploy --config cloudflare/media/wrangler.jsonc",
     "analytics:deploy": "npx --yes wrangler@4 deploy --config cloudflare/analytics/wrangler.jsonc",
     "warm:deploy": "npx --yes wrangler@4 deploy --config cloudflare/warm/wrangler.jsonc",
+    "chat:test": "tsx --conditions=react-server --test lib/chat-history.test.ts",
     "gateway:routes": "python -m agent.export_routes",
     "gateway:check": "python -m agent.export_routes --check && tsc -p cloudflare/gateway",
     "gateway:test": "tsx --test cloudflare/gateway/worker.test.ts",

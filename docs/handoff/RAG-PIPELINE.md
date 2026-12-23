@@ -49,7 +49,8 @@ tokens. Economy means one tool round and a shorter reply.
      off-topic alone and joined to the previous question.
    - With `JUDGE=enforce`, a sure judge answers small talk and plainly off-topic messages with our own lines.
    - Off-topic by meaning and not rescued: our refusal. First question and a close answer-bank match
-     (`cache.from_bank`: score 0.90 or more, 0.05 ahead of the next intent): the bank's answer.
+     (`cache.from_bank`: score 0.90 or more, 0.05 ahead of the next intent, no word that
+     intent's phrasings don't use): the bank's answer.
    - **Care check before every one of our own replies** (`loop._ours` → `judge.distress`). A canned line, a rules or
      meaning refusal, a cached answer and a bank answer all go out only after it. It uses the judge's verdict when it
      arrives; with none, one cheap model answers one yes/no question (`prompts.CARE_CHECK`, gateway role `care`,
@@ -87,8 +88,11 @@ tokens. Economy means one tool round and a shorter reply.
 - The grounding check (`agent/grounding.py`): a cheap model (`llm.GROUNDING_POOL`, never Groq; two are asked, the
   second after 1.5 s, first reply wins) reads the answer against the passages the writer read plus the pages the answer
   or question names. It returns the unsupported claims, quoted, and a corrected answer. The correction is kept only if
-  each quote is in the answer, the rewrite passes Gate 4, and its size stays within 0.35 to 1.35 times the original.
-  Otherwise the answer stands. It fails open. Skipped for the fallback and for `NOT_ON_SITE`.
+  a quote is in the answer, the rewrite no longer says it, passes Gate 4, and stays within 0.35 to 1.35 times the
+  original's size. A reply that can't be used (broken JSON, or a correction refused by these rules) is no check: one
+  different checker is asked, once, and a visitor waits at most 10 s more for it (`SECOND_WITHIN`). If that fails too,
+  the answer stands: the check fails open. If the first named a real claim and the second finds nothing wrong, the
+  outcome is `disputed`: the answer is shown but kept out of the answer bank. Skipped for the fallback and for `NOT_ON_SITE`.
 - A hiring question (role, fit, hire…) always ends with a next step.
 - SHOW becomes the page move (`pages.shown_page`); pages the answer names become up to two "take me there" buttons
   (`pages.links_for`).
@@ -114,7 +118,13 @@ replies are left out once memory has notes on them (starter quick answers have n
 noted). The prompt is sized for the level's first writer (`Turn.prompt_for`): the notes above give way
 first, oldest turn first. When the visitor's own messages are too long for that writer (Groq takes 8,000 tokens a
 request), nothing they wrote is cut: the next models of the pool that can carry it answer, and the trace says
-`over_lead`. The browser sends the last 12 messages, so from the seventh question on the first ones are no longer there.
+`over_lead`.
+
+The browser sends every message the visitor wrote in this chat, the last 2 replies and the starter quick answers
+(`turnHistory` in `lib/chat-types.ts`): the newest 12 of those as `messages`, the visitor's older ones as `earlier` (up
+to 24), 20,000 characters in all, the oldest dropped first past that. The route (`lib/server/validate.ts`) and `ChatRequest` in
+`api/index.py` hold the same bounds; `npm run chat:test` and `history_eval` check that they agree. `earlier` is optional
+everywhere, so a tab, a route or an agent from before it still works with the others.
 
 ## 4. Streaming (`api/index.py`)
 NDJSON events: `text`, `replace`, `navigate`, `ui`, `links`, `usage`, `meta`. `BriefReader` streams only text after a
@@ -161,6 +171,8 @@ has 45 s (`usage.DEADLINE`); Vercel stops the function at 60 s.
 - **Answer bank** (`agent/data/answers.*`, built by `python -m agent.build_answers` in CI): common questions with
   paraphrases, each answer written by the agent and kept only if it passes its eval checks. Same version hash.
   `ANSWER_BANK=off` turns it off.
+  A question whose answer fails its checks keeps its place without an answer: the writer answers it live and the next
+  build asks again. The build fails only when the models are out of quota (two questions in a row) or over a quarter of the answers fail.
 
 ## 6. The index (`agent/build_index.py`, CI only)
 `scripts/build-content.ts` writes `agent/data/knowledge.json` from `content/`: one document per project, paper, role,

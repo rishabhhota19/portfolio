@@ -36,9 +36,9 @@ export default function PrivacyPage() {
 
         <h2>If you chat with the agent (Dumbledore)</h2>
         <p>
-          Your words stay in your browser tab, which sends the recent conversation with each new question so the agent
-          can follow it. To answer, the agent turns your question into numbers on its own server (Cloudflare Workers AI
-          is the backup) to find the relevant parts of this site, a small Cloudflare model may read the message to tell
+          Your words stay in your browser tab, which sends your messages from this chat and the agent&apos;s last replies
+          with each new question so the agent can follow it. To answer, the agent turns your question into numbers on its
+          own server (Cloudflare Workers AI is the backup) to find the relevant parts of this site, a small Cloudflare model may read the message to tell
           what kind of question it is, and one free AI model writes the answer — on Groq, NVIDIA&apos;s API catalog,
           Google Gemini, Cloudflare Workers AI, OpenRouter or SambaNova, chosen by a small service of mine on
           Cloudflare. Another of these models may check the answer against the site&apos;s pages. This site doesn&apos;t

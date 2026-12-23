@@ -34,7 +34,7 @@ export async function POST(req: Request) {
 
   const parsed = chatRequest.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return json({ error: "bad_request", message: "That message couldn't be read." }, 400);
-  const { conversationId, messages, token } = parsed.data;
+  const { conversationId, earlier, messages, token } = parsed.data;
   const sessionId = parsed.data.sessionId ?? conversationId; // older tabs don't send a visit id yet
   const ip = ipHash(req);
 
@@ -69,7 +69,7 @@ export async function POST(req: Request) {
   }
   const refund = () => Promise.all([refundDailyBudget(), refundDailyBudget(share)]);
 
-  const answer = await askAgent(req, conversationId, sessionId, messages);
+  const answer = await askAgent(req, conversationId, sessionId, { earlier, messages });
   if ("miss" in answer) {
     if (answer.miss === "aborted") return json({ error: "cancelled" }, 499); // nobody is waiting; the models may have run
     await refund();

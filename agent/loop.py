@@ -216,7 +216,7 @@ async def gate(state: dict, messages: list, started: float) -> dict | None:
             return _say(guard.decline(kind, question), "refused", started, why=f"judge:{kind}", actions=[])
     if not in_scope and not rescued:
         return await _ours(guard.REFUSAL, "refused", question, started, why=f"scope:{gap}")
-    if _fresh(state) and vector is not None and (hit := cache.from_bank(vector)):
+    if _fresh(state) and vector is not None and (hit := cache.from_bank(question, vector)):
         return await _ours(hit["text"], "bank", question, started, model="bank", actions=_links(hit))
     state["rescued"] = rescued
     # The pre-read: the search the gate already ran, put through the second vote, is what the model reads first.
@@ -436,7 +436,9 @@ async def respond(state: dict) -> dict:
     if gated := await gate(state, messages, started):
         return gated
     verdict = await judge.verdict(0)  # in by now, or not: never waited for twice
-    turn = Turn(state, messages, level_for(verdict, question, len(messages) - 1))
+    # The browser leaves older replies out (lib/chat-types.ts turnHistory), so a chat's length is counted in questions.
+    past = 2 * sum(m.type == "human" for m in messages[:-1])
+    turn = Turn(state, messages, level_for(verdict, question, past))
     why, show, intent = ("judge:rescued" if state.get("rescued") else ""), "", "question"
 
     answer = await turn.write(turn.level)

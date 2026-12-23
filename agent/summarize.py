@@ -38,6 +38,6 @@ async def summarize(messages: list[dict], session_id: str = "", shared_details: 
     await usage.add_to_session(session_id, {"summary_tokens": answer.tokens_in + answer.tokens_out})
     match = re.search(r"\{.*\}", answer.text, re.S)
     try:
-        return {**json.loads(match.group()), "model": answer.model} if match else NO_SUMMARY
+        return {**json.loads(match.group(), strict=False), "model": answer.model} if match else NO_SUMMARY
     except json.JSONDecodeError:
         return NO_SUMMARY  # malformed JSON

@@ -5,8 +5,9 @@
     here (graph.check, Gate 5), so a bad answer can't be repeated to the next visitor. It belongs to the deployed site:
     evals and local runs neither read it (they test the live pipeline) nor write it (no visitor is served their answers).
   - answer bank (agent/data/answers.*, built by `python -m agent.build_answers`): common questions asked any way at
-    all. Each canonical question has paraphrases; a new question whose embedding is clearly nearest one intent gets
-    its answer — written by the agent and checked against the evals before it went in.
+    all. Each canonical question has paraphrases; a new question whose embedding is clearly nearest one intent, and
+    which says nothing that intent's phrasings don't, gets its answer — written by the agent and checked against the
+    evals before it went in. No model reads the question first, so anything else goes to the writer.
 
 Both are keyed to a hash of the site's content and of everything fixed the live writer reads (its prompt and its tools),
 so editing any of them retires old answers automatically.
@@ -53,11 +54,14 @@ _memory: dict[str, tuple[str, float]] = {}
 MAX_CACHED = 160  # characters: the site's suggested questions are all shorter; long ones are too specific to repeat
 
 
-def _key(question: str) -> str:
+def _words(text: str) -> list[str]:
     # "Where did he study??" = "where did he study". Letters of every script count, so text in another language can't
     # vanish from the key and make an edited question look like a common one.
-    words = " ".join(re.sub(r"[\W_]+", " ", unicodedata.normalize("NFKC", question).casefold()).split())
-    return f"ans:v3:{VERSION}:{hashlib.sha1(words.encode()).hexdigest()[:16]}"
+    return re.sub(r"[\W_]+", " ", unicodedata.normalize("NFKC", text).casefold()).split()
+
+
+def _key(question: str) -> str:
+    return f"ans:v3:{VERSION}:{hashlib.sha1(' '.join(_words(question)).encode()).hexdigest()[:16]}"
 
 
 def cacheable(question: str) -> bool:
@@ -102,7 +106,15 @@ async def put(question: str, text: str, links: list[dict]) -> None:
 # ── answer bank ─────────────────────────────────────────────────────────────
 
 MIN_SCORE = 0.90  # nearest paraphrase must be this similar (cosine) …
-MIN_LEAD = 0.05  # … and this much closer than any other intent (bge-small: 56% of unseen paraphrases served, 0 wrong)
+MIN_LEAD = 0.05  # … and this much closer than any other intent
+# Alone, the two let a neighbouring question through: "Who gave him the award at Simplilearn?" is 0.98 from "Which award
+# did he win at Simplilearn?", closer than most real paraphrases. So every word of the question must also be one that
+# intent's phrasings use (in_its_words): a question that brings anything new is the writer's.
+# Measured 23 Dec 2026 (evals/bank_match_eval.py, questions kept aside until the choice was made): the scores alone gave
+# 18 of 161 neighbouring questions a wrong answer and served 49% of real paraphrases; with the words, 0 and 9%. No score
+# (0.98 still let one through in the choosing set) and no cut on the reranker's score did better at 0 wrong.
+# What it can't see: a different question made only of the stored one's words. "What was the sales training chatbot used
+# for?" gets the tools it was built with. The known ones are same_words in evals/bank_match.json, reported on every run.
 
 
 def bank_stale() -> bool | None:
@@ -142,8 +154,15 @@ def bank() -> tuple[np.ndarray, np.ndarray, list[dict]] | None:
         return data["vectors"], data["intent"], info["intents"]
 
 
-def from_bank(vector: np.ndarray | None) -> dict | None:
-    """The bank's answer if the question is clearly one of its intents, else None."""
+def in_its_words(question: str, intent: dict) -> bool:
+    """Does the question use only words that this intent's stored phrasings use?"""
+    known = {word for phrasing in (intent["q"], *intent["paraphrases"]) for word in _words(phrasing)}
+    return known.issuperset(_words(question))
+
+
+def from_bank(question: str, vector: np.ndarray | None) -> dict | None:
+    """The bank's answer if the question is clearly one of its intents, else None. An intent whose answer failed the
+    build's checks has no text: its questions are the writer's, not a neighbouring intent's."""
     loaded = bank()
     if vector is None or loaded is None:
         return None
@@ -152,6 +171,6 @@ def from_bank(vector: np.ndarray | None) -> dict | None:
     best = np.full(len(intents), -1.0)
     np.maximum.at(best, owner, sims)  # each intent's closest paraphrase
     first, second = np.argsort(-best)[:2]
-    if best[first] >= MIN_SCORE and best[first] - best[second] >= MIN_LEAD:
+    if intents[first].get("text") and best[first] >= MIN_SCORE and best[first] - best[second] >= MIN_LEAD and in_its_words(question, intents[first]):
         return {**intents[first], "score": round(float(best[first]), 3)}
     return None

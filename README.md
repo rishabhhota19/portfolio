@@ -114,8 +114,11 @@ what is collected and where it goes is on `/privacy`.
 - **Answering instantly.** Two layers with no model: an exact cache for repeated first questions (Redis, a day, only on
   the deployed site), and an **answer bank**: common questions with ~8 paraphrases each, answered by the agent and kept
   only if the answer passes that question's eval checks. A new question is served from the bank only if its embedding
-  is clearly nearest one intent (score ≥ 0.90 and 0.05 ahead of the next): 56% of held-out paraphrases served, 0 wrong
-  (measured 1 Nov 2026).
+  is clearly nearest one intent (score ≥ 0.90 and 0.05 ahead of the next) and it uses only words that intent's
+  phrasings use; anything new in it goes to the writer. On held-out questions: 0 of 161 neighbouring questions got a
+  wrong answer (18 on the scores alone) and 9% of real paraphrases were served (49%); a miss only means the writer
+  answers (measured 23 Dec 2026, `evals/bank_match_eval.py`). It can't catch a different question made only of a stored
+  question's own words; the known ones are listed and counted in that eval.
   Both retire their answers when the content, the writer's prompt or its tools change.
 - **Free models by difficulty.** The judge reads how much an answer needs and picks a level; with no verdict, rules in
   `agent/difficulty.py` decide (0 tokens). **L1** one fact (short answers, small fast models), **L2** the usual
