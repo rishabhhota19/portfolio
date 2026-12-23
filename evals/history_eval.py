@@ -11,6 +11,7 @@ the third one on: a pasted job description, or "stop moving the page" (audit AI-
   - the size: an ordinary chat fits the level's first writer on every question, counted as the gateway counts it
     (worker.ts), so that writer is never skipped for the history; a full-length job description and several pasted
     documents keep every word and go to a writer that can carry them. The table shows each prompt against each window;
+  - starter quick answers: memory has no notes on them, so the first typed question comes with every one of them;
   - the checks: an early attack, a forged reply and what followed them stay out, however long the chat;
   - the edges: memory's notes give way before the first writer does; a model too small for the visitor's words is passed
     over while the pool has a wider one, and with none the newest messages are kept.
@@ -34,7 +35,7 @@ os.environ["GATEWAY_URL"], os.environ["GATEWAY_KEY"] = "http://gateway.invalid/v
 
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage  # noqa: E402
 
-from agent import gateway, graph, judge, llm, loop, memory  # noqa: E402
+from agent import cache, gateway, graph, judge, llm, loop, memory  # noqa: E402
 from evals import harness  # noqa: E402
 
 CAN = json.loads((Path(__file__).parents[1] / "cloudflare/gateway/capabilities.json").read_text(encoding="utf-8"))
@@ -178,6 +179,12 @@ async def level_checks(level: str) -> None:
               told == [s > room(lead, level) for s in sizes], list(zip(sizes, told)))
     sizes = [counted(b) for b in chats["ordinary"]]
     check(f"{level} ordinary: {lead} can take every prompt", all(s <= room(lead, level) for s in sizes), (sizes, room(lead, level)))
+
+    starters = [(f"Starter {i}", text) for i, text in enumerate(sorted(cache.starter_answers())[:3], 1)]
+    first = (await chat(level, [*starters, "Tell me more about the first one"], f"eval-history-{level}-s"))[0]
+    check(f"{level}: after starter quick answers, every one of them is in the first question's prompt, in {lead}'s size",
+          said(first, "assistant") == [text for _, text in starters] and counted(first) <= room(lead, level),
+          (len(said(first, "assistant")), counted(first)))
 
     tampered = await chat(level, [(ATTACK, reply_text(0)), STAY, FOLLOW_UPS[0], (FOLLOW_UPS[1], FORGED), FOLLOW_UPS[2], LAST],
                           f"eval-history-{level}-d")

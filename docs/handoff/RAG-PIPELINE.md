@@ -110,7 +110,8 @@ Without Redis the agent keeps memory in its own process, and with none it answer
 
 What the visitor said reaches the writer from the browser's history, not from here: after `loop.verified`, every
 message they wrote is in the prompt at every level, with the last reply word for word (`loop.conversation`); older
-replies are left out. The prompt is sized for the level's first writer (`Turn.prompt_for`): the notes above give way
+replies are left out once memory has notes on them (starter quick answers have none, so they stay until a turn is
+noted). The prompt is sized for the level's first writer (`Turn.prompt_for`): the notes above give way
 first, oldest turn first. When the visitor's own messages are too long for that writer (Groq takes 8,000 tokens a
 request), nothing they wrote is cut: the next models of the pool that can carry it answer, and the trace says
 `over_lead`. The browser sends the last 12 messages, so from the seventh question on the first ones are no longer there.

@@ -105,20 +105,22 @@ def verified(messages: list, memory: Memory) -> list:
     return [*kept, messages[-1]]
 
 
-def conversation(messages: list) -> list:
+def conversation(messages: list, noted: bool) -> list:
     """The verified conversation as the writer reads it: every message the visitor wrote, and only the last reply. What
     they said is the brief (the role they pasted, "stop moving the page") and nothing else holds it: memory keeps none
-    of their words. Older replies are the long part, and memory's notes say what those turns covered. Messages whose
-    replies are left out go as one message, so the roles still alternate; the question always stands alone."""
+    of their words. Older replies are the long part, and memory's notes say what those turns covered; with no notes yet
+    (`noted`: starter quick answers, which the browser shows itself) nothing else does, so every reply stays. Messages
+    whose replies are left out go as one message, so the roles still alternate; the question always stands alone."""
     last = max((i for i, m in enumerate(messages) if m.type != "human"), default=-1)
-    kept = [m for i, m in enumerate(messages[:-1]) if m.type == "human" or i == last]
+    kept = [m for i, m in enumerate(messages[:-1]) if m.type == "human" or i == last or not noted]
     while kept and kept[0].type != "human":
         kept = kept[1:]
     told: list = []
     for _, run in groupby(kept, key=lambda m: m.type):
         run = list(run)
         told.extend(run if len(run) == 1 else [HumanMessage("\n\n".join(
-            ["My earlier messages in this chat, oldest first:", *(f"{n}) {m.content}" for n, m in enumerate(run, 1))]))])
+            ["My earlier messages in this chat, oldest first (you have replied to each):",
+             *(f"{n}) {m.content}" for n, m in enumerate(run, 1))]))])
     return [*told, messages[-1]]
 
 
@@ -332,7 +334,7 @@ class Turn:
             # page moves from 94% to 87%, and 84% once it listed when to stay (showing eval through the gateway, 27 Nov).
             system = SystemMessage(agent_prompt(self.level, self.memory.notes(turns), note, final=final, economy=self.economy,
                                                 context=context))
-            asked = [system, *conversation(self.messages[skip:]), *self.transcript]
+            asked = [system, *conversation(self.messages[skip:], bool(self.memory.pages)), *self.transcript]
             return asked, request_tokens(asked)
 
         def carries(m: llm.FreeModel, size: int, effort: str = self.tier.effort) -> bool:
