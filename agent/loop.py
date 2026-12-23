@@ -216,7 +216,7 @@ async def gate(state: dict, messages: list, started: float) -> dict | None:
             return _say(guard.decline(kind, question), "refused", started, why=f"judge:{kind}", actions=[])
     if not in_scope and not rescued:
         return await _ours(guard.REFUSAL, "refused", question, started, why=f"scope:{gap}")
-    if _fresh(state) and vector is not None and (hit := cache.from_bank(vector)):
+    if _fresh(state) and vector is not None and (hit := cache.from_bank(question, vector)):
         return await _ours(hit["text"], "bank", question, started, model="bank", actions=_links(hit))
     state["rescued"] = rescued
     # The pre-read: the search the gate already ran, put through the second vote, is what the model reads first.

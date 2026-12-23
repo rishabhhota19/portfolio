@@ -49,7 +49,8 @@ tokens. Economy means one tool round and a shorter reply.
      off-topic alone and joined to the previous question.
    - With `JUDGE=enforce`, a sure judge answers small talk and plainly off-topic messages with our own lines.
    - Off-topic by meaning and not rescued: our refusal. First question and a close answer-bank match
-     (`cache.from_bank`: score 0.90 or more, 0.05 ahead of the next intent): the bank's answer.
+     (`cache.from_bank`: score 0.90 or more, 0.05 ahead of the next intent, no word that
+     intent's phrasings don't use): the bank's answer.
    - **Care check before every one of our own replies** (`loop._ours` → `judge.distress`). A canned line, a rules or
      meaning refusal, a cached answer and a bank answer all go out only after it. It uses the judge's verdict when it
      arrives; with none, one cheap model answers one yes/no question (`prompts.CARE_CHECK`, gateway role `care`,
