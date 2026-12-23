@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SectionHead, StatusChip, Tag } from "@/components/site/bits";
+import { ProjectPicture } from "@/components/site/ProjectPicture";
 import { AskAgentButton } from "@/components/chat/AskAgentButton";
 import { BookCall, CubeIcon, DocsLink } from "@/components/site/cta";
 import { experience, featuredProjects, projectMeta, publications, site } from "@/lib/content";
@@ -182,16 +183,21 @@ export default function Home() {
       <section className="mx-auto max-w-6xl px-5 pt-24 sm:px-8 sm:pt-32">
         <SectionHead index="1" title="Selected work" href="/projects" linkLabel="All projects" />
         <ol className="grid gap-4 lg:grid-cols-2">
-          {featuredProjects.map((p, i) => (
-            <li key={p.slug} className={i === 0 ? "lg:col-span-2" : ""}>
-              <div className="panel panel-hover group relative flex h-full flex-col p-7 sm:p-9">
+          {featuredProjects.map((p, i) => {
+            // The first leads across both columns; so does a last one that would sit alone in its row.
+            const wide = i === 0 || (i === featuredProjects.length - 1 && i % 2 === 1);
+            return (
+            <li key={p.slug} className={wide ? "lg:col-span-2" : ""}>
+              <div className={`panel panel-hover group relative h-full p-7 sm:p-9 ${wide ? "grid gap-8 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-12" : "flex flex-col gap-8"}`}>
+              <ProjectPicture slug={p.slug} className={wide ? "lg:order-2" : ""} />
+              <div className="flex grow flex-col">
                 <div className="flex items-center justify-between gap-4">
                   <span className="label !text-accent">{String(i + 1).padStart(2, "0")}</span>
                   <span className="label text-right">{projectMeta(p)}</span>
                 </div>
                 <h3
-                  className={`mt-8 font-serif leading-[1.05] transition-colors duration-500 group-hover:text-accent ${
-                    i === 0 ? "max-w-3xl text-4xl sm:text-6xl" : "text-3xl sm:text-[2.6rem]"
+                  className={`mt-6 font-serif leading-[1.05] transition-colors duration-500 group-hover:text-accent ${
+                    i === 0 ? "text-4xl sm:text-[3.4rem]" : "text-3xl sm:text-[2.6rem]"
                   }`}
                 >
                   <Link href={`/projects/${p.slug}`} className="after:absolute after:inset-0 after:rounded-[1.5rem]">
@@ -209,8 +215,10 @@ export default function Home() {
                 </div>
                 <DocsLink href={p.docs} project={p.title} className="relative z-10 mt-5 w-fit" />
               </div>
+              </div>
             </li>
-          ))}
+            );
+          })}
         </ol>
       </section>
 
