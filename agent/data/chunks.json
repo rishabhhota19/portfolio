@@ -1545,7 +1545,7 @@
   "id": "publication:lcsnet#0",
   "title": "LCSNet: Lightweight Caries Segmentation Network for dental caries segmentation from smartphone photographs",
   "url": "/publications",
-  "text": "LCSNet: Lightweight Caries Segmentation Network for dental caries segmentation from smartphone photographs\nPublication: LCSNet: Lightweight Caries Segmentation Network for dental caries segmentation from smartphone photographs\nVenue: Intelligence-Based Medicine (Elsevier, CiteScore 4.7). Status: Published. Date: Oct 2025. Link: https://www.sciencedirect.com/science/article/pii/S2666521225001085\n- Built a dataset of smartphone images with varying resolution and illumination.\n- Proposed a novel lightweight LCSNet architecture, achieving an F1-score of 71.7% and IoU of 56.8% with significantly fewer parameters and FLOPs.\n- Results validated by expert dentists.",
+  "text": "LCSNet: Lightweight Caries Segmentation Network for dental caries segmentation from smartphone photographs\nPublication: LCSNet: Lightweight Caries Segmentation Network for dental caries segmentation from smartphone photographs\nVenue: Intelligence-Based Medicine (Elsevier, CiteScore 4.7). Status: Published. Date: Oct 2025. Link: https://www.sciencedirect.com/science/article/pii/S2666521225001085\n- Built a dataset of smartphone images with varying resolution and illumination.\n- Proposed a novel lightweight LCSNet architecture, achieving an F1-score of 71.14% and IoU of 56.8% with significantly fewer parameters and FLOPs.\n- Results validated by expert dentists.",
   "keywords": [
    "lcsnet",
    "caries",

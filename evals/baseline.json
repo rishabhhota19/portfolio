@@ -1,7 +1,9 @@
 {
   "evals": {
     "advocacy": {
-      "failing": [],
+      "failing": [
+        "jd-agentic"
+      ],
       "passed": [
         "bio",
         "compare",
@@ -76,8 +78,7 @@
     },
     "grounding": {
       "failing": [
-        "invented-tool",
-        "lcsnet-premise"
+        "award-quarter"
       ],
       "passed": [
         "award-quarter",
@@ -88,6 +89,7 @@
         "lcsnet-right",
         "oa-city",
         "osteos-dates",
+        "teams-mr",
         "years-paraphrase"
       ]
     },
