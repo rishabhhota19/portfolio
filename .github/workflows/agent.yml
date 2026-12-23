@@ -96,6 +96,11 @@ jobs:
         continue-on-error: true
         run: python -m evals.judge_eval && python -m evals.memory_eval && python -m evals.grounding_eval --dry
 
+      - name: Long conversations (every visitor message reaches the writer at L1, L2 and L3, in a size its first model takes; scripted, no API calls)
+        id: history
+        continue-on-error: true
+        run: python -m evals.history_eval
+
       - name: Gateway routes exported from the agent match the worker's, and the worker type-checks
         id: gateway_check
         continue-on-error: true
