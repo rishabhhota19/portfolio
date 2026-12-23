@@ -1,7 +1,7 @@
 import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import starters from "@/content/starters.json";
-import type { ChatMessage } from "@/lib/chat-types";
+import type { ChatMessage, ChatRequest } from "@/lib/chat-types";
 import { ipHash, ownOrigin } from "@/lib/server/request";
 import type { SessionRow } from "@/lib/server/sheets";
 
@@ -48,13 +48,13 @@ export async function askAgent(
   req: Request,
   conversationId: string,
   sessionId: string,
-  messages: ChatMessage[],
+  history: Pick<ChatRequest, "earlier" | "messages">,
 ): Promise<{ body: ReadableStream<Uint8Array> } | { miss: AgentMiss }> {
   try {
     const res = await fetch(agentUrl("chat"), {
       method: "POST",
       headers: agentHeaders(req),
-      body: JSON.stringify({ conversation_id: conversationId, session_id: sessionId, messages }),
+      body: JSON.stringify({ conversation_id: conversationId, session_id: sessionId, ...history }),
       signal: AbortSignal.any([req.signal, AbortSignal.timeout(CHAT_TIMEOUT_MS)]),
     });
     if (!res.ok || !res.body) {

@@ -9,6 +9,9 @@ Every text is tokenized both ways and the ids and attention masks must be equal,
 answer bank's phrasings, hand-picked hard cases, and generated strings from many scripts and character classes
 (a fixed seed, so a failure can be run again). One difference fails the run: a different token means a different
 vector, and the index, the scope bank and the answer bank were all built with this tokenizer.
+
+A cross-encoder's pairs (WordPiece.pairs) are the library's too while the question leaves the passage half of the model's
+window; a longer question is cut to its half (both its ends stay), so no pair is ever longer than the window.
 """
 
 import json
@@ -121,6 +124,31 @@ def classes() -> dict[str, list[list[int]]]:
     return found
 
 
+def pairs_wrong(ours: WordPiece) -> list[str]:
+    """What is wrong with the cross-encoder's pairs, for questions of 0 to 700 word pieces."""
+    reference = Tokenizer.from_file(str(FOLDER / "tokenizer.json"))
+    reference.enable_truncation(MAX_TOKENS, strategy="only_second")
+    reference.enable_padding()
+    passages = ["short", "he built agents in production, " * 20, "word " * 600]
+    wrong = []
+    for size in [*range(0, 260, 7), 253, 254, 255, 256, *range(500, 520), 700]:
+        question = "word " * size
+        ids, mask, segments = ours.pairs(question, passages)
+        if max(len(row) for row in ids) > MAX_TOKENS:
+            wrong.append(f"{size} pieces: a pair of {max(len(row) for row in ids)} tokens")
+        if any(sum(row) < 2 for row in segments):
+            wrong.append(f"{size} pieces: no room for the passage")
+        if size <= MAX_TOKENS // 2 - 2:
+            encoded = reference.encode_batch([(question, passage) for passage in passages])
+            if (ids, mask, segments) != ([e.ids for e in encoded], [e.attention_mask for e in encoded], [e.type_ids for e in encoded]):
+                wrong.append(f"{size} pieces: not the library's pair")
+    start, end = ours.ids("has he used rust")[1:-1], ours.ids("where did he study")[1:-1]
+    row = ours.pairs("has he used rust " + "word " * 700 + "where did he study", passages)[0][0]
+    if row[1 : 1 + len(start)] != start or row[MAX_TOKENS // 2 - 1 - len(end) : MAX_TOKENS // 2 - 1] != end:
+        wrong.append("a long question loses its start or its end")
+    return wrong
+
+
 def main() -> int:
     table = FOLDER / CLASSES
     if "--write" in sys.argv:
@@ -152,8 +180,10 @@ def main() -> int:
         if ids != [e.ids for e in encoded] or mask != [e.attention_mask for e in encoded]:
             batches += 1
     print(f"{'ok  ' if not batches else 'FAIL'} batches: {len(everything) // 7 + 1} batches of 7, {batches} padded or masked differently")
+    pairs = pairs_wrong(ours)
+    print(f"{'ok  ' if not pairs else 'FAIL'} pairs: always within {MAX_TOKENS} tokens, with room for the passage{'; '.join(['', *pairs[:5]])}")
     print(f"\ntokenizer: {'identical on every text' if not wrong and not batches else 'DIFFERENT'}")
-    return 1 if wrong or batches else 0
+    return 1 if wrong or batches or pairs else 0
 
 
 if __name__ == "__main__":

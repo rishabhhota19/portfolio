@@ -18,6 +18,7 @@ export type ChatRequest = {
   sessionId: string; // the visit (one browser tab on the site) — token totals add up per visit
   conversationId: string;
   token?: string; // the chat token the first answer's header carried (CHAT_TOKEN_HEADER); none on the first message
+  earlier?: string[]; // what the visitor wrote before `messages`, oldest first (turnHistory); an older tab sends none
   messages: ChatMessage[];
   page: string;
 };
@@ -57,7 +58,10 @@ export const LIMITS = {
   // near the limit and says so when a paste was cut.
   maxMessageChars: 2500,
   maxAnswerChars: 3000, // an answer as sent back as history (the longest real answer is ~600 tokens)
-  maxHistory: 12, // messages sent to the model per turn
+  // One turn's history (turnHistory). The agent holds the same bounds: api/index.py ChatRequest.
+  maxHistory: 12, // the newest messages, as they were sent
+  maxReplies: 2, // of them, what the agent wrote: it reads the last one it can recognise, and a stopped answer isn't one
+  maxEarlier: 24, // the visitor's older messages: with the 6 or more above, every question of a full chat
   maxHistoryChars: 20_000, // all of them together
   maxSessionMessages: 30, // user messages per conversation
   maxLoggedMessages: 40,
@@ -80,6 +84,18 @@ export function newestWithin<T extends { content: string }>(list: T[], maxChars:
   let start = list.length;
   while (start > 0 && total + list[start - 1].content.length <= maxChars) total += list[--start].content.length;
   return list.slice(start);
+}
+
+/** What a turn sends of the conversation so far (it ends with the question): every message the visitor wrote, which the
+ * agent keeps nowhere, and only the replies it uses: its last ones, and the quick answers, which it has no notes on.
+ * Until Dec 2026 it was the last 12 messages, so a pasted job description was gone from the seventh question on. The
+ * visitor's older messages go in a field of their own: a server that doesn't know it yet still reads `messages` as
+ * before. Too long for one turn, the oldest go first. */
+export function turnHistory(asked: ChatMessage[]): Required<Pick<ChatRequest, "earlier" | "messages">> {
+  const replies = asked.filter((m) => m.role === "assistant").slice(-LIMITS.maxReplies);
+  const kept = newestWithin(asked.filter((m) => m.role === "user" || m.starter || replies.includes(m)), LIMITS.maxHistoryChars);
+  const older = kept.slice(0, -LIMITS.maxHistory).filter((m) => m.role === "user");
+  return { earlier: older.slice(-LIMITS.maxEarlier).map((m) => m.content), messages: kept.slice(-LIMITS.maxHistory) };
 }
 
 export const CHAT_TOKEN_HEADER = "x-chat-token";

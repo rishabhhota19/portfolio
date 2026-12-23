@@ -11,6 +11,7 @@ import {
   LIMITS,
   clip,
   newestWithin,
+  turnHistory,
   type ChatMessage,
   type ChatRequest,
   type EndReason,
@@ -313,7 +314,6 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
       const asked = retryOf
         ? transcript(messagesRef.current.slice(0, failedAt))
         : [...transcript(messagesRef.current), { role: "user" as const, content: text }];
-      const history = newestWithin(asked.slice(-LIMITS.maxHistory), LIMITS.maxHistoryChars);
       let questionId: string | undefined;
       if (retryOf) {
         track("chat_retry");
@@ -343,7 +343,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
             sessionId: sessionId(),
             conversationId: currentConversation().id,
             token: token.current ?? undefined,
-            messages: history,
+            ...turnHistory(asked),
             page: currentPage(),
           } satisfies ChatRequest),
           signal: controller.signal,

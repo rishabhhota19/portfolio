@@ -24,7 +24,7 @@ from .usage import _client as redis_client
 TTL = 7_200  # seconds a conversation's memory lives after its last turn
 MAX_TURNS = 16  # earlier turns kept, one line each
 MAX_PAGES = 4  # pages kept per turn
-MAX_REPLIES = 16  # fingerprints kept: the browser sends at most the last 12 messages back
+MAX_REPLIES = 16  # fingerprints kept: the browser sends the last 2 replies back, a tab opened before 24 Dec 2026 up to 6
 ECONOMY_TOKENS = 60_000  # a conversation past this spend runs in economy mode: one tool round, shorter answers
 
 

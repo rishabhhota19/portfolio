@@ -108,8 +108,8 @@ class WordPiece:
             start = end
         return ids
 
-    def ids(self, text: str) -> list[int]:
-        """One text as token ids, [CLS] … [SEP], at most MAX_TOKENS of them."""
+    def _tokens(self, text: str) -> list[int]:
+        """Every token id of one text, however many."""
         ids: list[int] = []
         for part in self._special.split(text):
             if part in SPECIAL:
@@ -117,7 +117,11 @@ class WordPiece:
             else:
                 for word in self.words(self.normalize(part)):
                     ids.extend(self._pieces(word))
-        return [self.cls, *ids[: MAX_TOKENS - 2], self.sep]
+        return ids
+
+    def ids(self, text: str) -> list[int]:
+        """One text as token ids, [CLS] … [SEP], at most MAX_TOKENS of them."""
+        return [self.cls, *self._tokens(text)[: MAX_TOKENS - 2], self.sep]
 
     def batch(self, texts: list[str]) -> tuple[list[list[int]], list[list[int]]]:
         """(ids, attention mask) for each text, padded on the right to the longest."""
@@ -128,10 +132,18 @@ class WordPiece:
 
     def pairs(self, first: str, seconds: list[str]) -> tuple[list[list[int]], list[list[int]], list[list[int]]]:
         """(ids, attention mask, segment ids) for one text paired with each of the others — a cross-encoder's input
-        (reranker.py): [CLS] first [SEP] second [SEP], segment 0 up to the first [SEP] and 1 after it, the second text
-        cut so the pair fits MAX_TOKENS, padded on the right to the longest pair."""
-        head = self.ids(first)  # [CLS] … [SEP]
-        room = max(MAX_TOKENS - len(head) - 1, 0)
+        (reranker.py): [CLS] first [SEP] second [SEP], segment 0 up to the first [SEP] and 1 after it, padded on the
+        right to the longest pair. The first text gets at most half of MAX_TOKENS and the second is cut to what is
+        left, so the pair always fits: a pasted job description used to fill the window alone, one token too long.
+        What goes is the middle of the first text, because the question sits before or after what was pasted
+        (loop.gate joins a follow-up to the message before it). Measured 23 Dec 2026 on rerank_ab's questions with a
+        job description of 256 to 640 pieces before or after them: 26 of 27 pages at the writer's depth, as the first
+        stage alone; keeping only the start lost one, and 0.09 of the MRR, when the question came last."""
+        head, half = self._tokens(first), MAX_TOKENS // 2 - 2
+        if len(head) > half:
+            head = head[: half // 2] + head[-(half // 2):]
+        head = [self.cls, *head, self.sep]
+        room = MAX_TOKENS - len(head) - 1
         rows = [head + self.ids(second)[1:-1][:room] + [self.sep] for second in seconds]
         width = max((len(row) for row in rows), default=0)
         return ([row + [self.pad] * (width - len(row)) for row in rows],
