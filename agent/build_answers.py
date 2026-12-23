@@ -125,7 +125,7 @@ async def main() -> None:
     new = [i["q"] for i in wanted if not known.get(i["q"], {}).get("paraphrases")]
     written = dict(zip(new, await paraphrase(new))) if new else {}
 
-    bank, busy_twice = [], 0
+    bank, no_quota = [], 0  # no_quota: questions in a row that no free model could answer or check
     for intent in wanted:
         before = known.get(intent["q"], {})
         entry = {"q": intent["q"], "paraphrases": written.get(intent["q"]) or before.get("paraphrases", [])}
@@ -157,10 +157,10 @@ async def main() -> None:
                 if not why or last:
                     break
                 await asyncio.sleep(60 if busy else 3)
+            no_quota = no_quota + 1 if busy else 0  # a model answered in between: only that minute was full
             if why:  # no answer for now, asked again by the next build. A notice: the run page shows it without a sign-in
                 print(f"::notice::answer bank: no answer stored for '{intent['q'][:60]}' — {why} ({state.get('model', '')}): {' '.join(answer.split())[:140]!r}")
-                busy_twice += busy
-                if busy_twice > 1:  # the models are out of quota: every question after this one would end the same way
+                if no_quota > 1:  # the models are out of quota: every question after this one would end the same way
                     break
             else:
                 entry |= {"text": answer, "links": links, "source": state.get("model", ""), **({"checked": checked} if by_model else {})}
@@ -168,8 +168,8 @@ async def main() -> None:
         bank.append(entry)
 
     empty = [e["q"] for e in bank if not e.get("text")]
-    if busy_twice > 1 or len(empty) > MAX_EMPTY * len(wanted):
-        why = "the models are out of quota: re-run when they are back" if busy_twice > 1 else \
+    if no_quota > 1 or len(empty) > MAX_EMPTY * len(wanted):
+        why = "the models are out of quota: re-run when they are back" if no_quota > 1 else \
             f"{len(empty)} of {len(wanted)} answers failed their checks (at most {MAX_EMPTY:.0%}): the notices above say why"
         print(f"::error::Answer bank: {why}. The old bank is kept.")
         sys.exit(1)

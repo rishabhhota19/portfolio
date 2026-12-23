@@ -124,7 +124,7 @@ def reply(text: str, grounding: str | None = "ok", model: str = "scripted") -> d
     return {"messages": [AIMessage(text)], "model": model, "trace": trace, "actions": []}
 
 
-async def built(replies: dict[str, list[dict]], old: list[dict] | None = None) -> tuple[dict[str, dict], dict[str, int], list[float], int]:
+async def built(replies: dict[str, list[dict]], old: list[dict] | None = None, ask: list[dict] = ASK) -> tuple[dict[str, dict], dict[str, int], list[float], int]:
     """Runs the real build with these replies per question (the last one repeats). Returns the bank written, how often
     each question was asked, the waits, and the exit code (the bank is then the old one)."""
     asked: dict[str, int] = {}
@@ -151,8 +151,8 @@ async def built(replies: dict[str, list[dict]], old: list[dict] | None = None) -
         meta = Path(folder) / "answers.json"
         before = {e["q"]: e for e in old or []}
         meta.write_text(json.dumps({"version": cache.VERSION, "model": cache.TAG, "intents": [
-            before.get(i["q"], {"q": i["q"], "paraphrases": ["p"]}) for i in ASK]}), encoding="utf-8")
-        swaps = [(build, "META", meta), (build, "VECTORS", Path(folder) / "answers.npz"), (build, "intents", lambda: ASK),
+            before.get(i["q"], {"q": i["q"], "paraphrases": ["p"]}) for i in ask]}), encoding="utf-8")
+        swaps = [(build, "META", meta), (build, "VECTORS", Path(folder) / "answers.npz"), (build, "intents", lambda: ask),
                  (build, "ENGINES", [Engine]), (graph, "agent", Agent()), (asyncio, "sleep", sleep)]
         kept = [(where, name, getattr(where, name)) for where, name, _ in swaps]
         for where, name, value in swaps:
@@ -206,7 +206,10 @@ async def building() -> None:
 
     nobody = [reply("alpha", "skipped:no_model")]
     _, asked, _, code = await built({"one": nobody, "two": nobody, "three": nobody})
-    check("no quota for two questions: the build fails and stops asking", code == 1 and "three" not in asked, (code, asked))
+    check("no quota for two questions in a row: the build fails and stops asking", code == 1 and "three" not in asked, (code, asked))
+    many = [{"q": q, "include": ["alpha"], "exclude": []} for q in ("one", "two", "three", "four", "five", "six", "seven", "eight")]
+    bank, asked, _, code = await built({"one": nobody, "three": nobody}, ask=many)
+    check("…and two full minutes with an answer between them are not that", code == 0 and empty(bank) and "eight" in asked, (code, asked))
 
     wrong = [reply("beta", "ok")]
     bank, asked, _, code = await built({"one": wrong})
