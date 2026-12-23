@@ -31,9 +31,10 @@ import asyncio
 import os
 import statistics
 import sys
+import time
 from dataclasses import replace
 
-from agent import gateway, grounding, llm, router
+from agent import gateway, grounding, llm, router, usage
 from agent.config import KNOWLEDGE
 from evals import baseline, harness
 
@@ -90,6 +91,12 @@ DRY = [
     ("rewrite still says what it called wrong → rejected",
      '{"unsupported": ["LCSNet reached 96% accuracy"], "answer": "**LCSNet reached 96% accuracy** on X-ray grading.\\n- [Research](/publications): Intelligence-Based Medicine."}',
      "rejected:unchanged"),
+    ("…also when it quoted the value alone → rejected",
+     '{"unsupported": ["96%"], "answer": "**LCSNet reached 96% accuracy** on X-ray grading.\\n- [Research](/publications): Intelligence-Based Medicine."}',
+     "rejected:unchanged"),
+    ("the value moves to the project it belongs to → fixed",
+     '{"unsupported": ["96% accuracy"], "answer": "**LCSNet reached F1 71.14%**; the osteoarthritis project reached 96% accuracy.\\n- [Research](/publications): Intelligence-Based Medicine."}',
+     "fixed"),
     ("line breaks left raw in the JSON → fixed",
      '```json\n{"unsupported": ["LCSNet reached 96% accuracy"],\n "answer": "**LCSNet reached F1 71.14%** on dental caries.\n- [Research](/publications): Intelligence-Based Medicine."}\n```',
      "fixed"),
@@ -112,23 +119,30 @@ def dry() -> int:
 
 
 GOOD, BAD = DRY[0][1], '{"'  # what Gemini sent on 23 Dec 2026, with finish_reason "stop"
+STUB = DRY[5][1]  # it quotes a real claim, and its rewrite can't be used
 SECOND = [  # (name, the checkers' replies in the order asked, outcome, checkers asked)
     ("a usable reply → one checker", [GOOD, GOOD], "fixed", 1),
     ("cut reply, then a usable one → the second's", [BAD, GOOD], "fixed", 2),
     ("cut reply, no other checker → as written", [BAD, None], "skipped:unparsed", 1),
     ("two cut replies → as written, no third", [BAD, BAD, GOOD], "skipped:unparsed", 2),
     ("no checker at all → untested", [None], "skipped:no_model", 1),
+    ("a claim named, then none found → disputed", [STUB, DRY[1][1]], "disputed", 2),
+    ("a claim it imagined, then none found → ok", [DRY[2][1], DRY[1][1]], "ok", 2),
 ]
 
 
 async def second_checker() -> int:
-    """A reply that can't be used is no check: another checker is asked, once, and never the same one."""
+    """A reply that can't be used is no check: another checker is asked, once, never the same one, and a visitor waits
+    at most SECOND_WITHIN more for it."""
     failed, real = 0, grounding.hedged
+    usage.DEADLINE.set(time.monotonic() + 45)  # a visitor's turn (api/index.py)
     for name, replies, expected, asked in SECOND:
         seen: list[str] = []
+        left: list[float] = []
 
         async def scripted(models: list, fit, exclude: str = ""):
             seen.append(exclude)
+            left.append(usage.time_left())
             text = replies[len(seen) - 1]
             return router.Answer(text, f"test/checker-{len(seen)}", 1, 1, 0, 0, False, []) if text is not None else None
 
@@ -138,6 +152,7 @@ async def second_checker() -> int:
         finally:
             grounding.hedged = real
         ok = got.why == expected and got.calls == asked and seen == ["", "test/checker-1"][:len(seen)] and (got.text == ANSWER) == (expected != "fixed")
+        ok = ok and left[0] > 40 and all(s <= grounding.SECOND_WITHIN for s in left[1:]) and usage.time_left() > 40
         failed += not ok
         print(f"{'PASS' if ok else 'FAIL'}  {name:<48} got {got.why}, {got.calls} asked")
     return failed

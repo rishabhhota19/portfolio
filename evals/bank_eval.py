@@ -176,7 +176,7 @@ async def building() -> None:
     bank, _, _, _ = await built({"one": [reply("alpha", "skipped:no_model"), reply("alpha", "fixed")]})
     check("a checker that is back in the next minute saves it", bank.get("one", {}).get("checked") == "fixed", bank)
 
-    for outcome in ("skipped:unparsed", "skipped:off", "rejected:unquoted", ""):
+    for outcome in ("skipped:unparsed", "skipped:off", "rejected:unquoted", "disputed", ""):
         bank, _, waits, _ = await built({"one": [reply("alpha", outcome)]})
         check(f"a check that ended '{outcome}' is not a pass", "one" not in bank and 60 not in waits, (bank, waits))
     bank, _, _, _ = await built({"one": [reply("alpha", None)]})

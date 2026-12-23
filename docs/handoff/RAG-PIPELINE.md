@@ -88,8 +88,11 @@ tokens. Economy means one tool round and a shorter reply.
 - The grounding check (`agent/grounding.py`): a cheap model (`llm.GROUNDING_POOL`, never Groq; two are asked, the
   second after 1.5 s, first reply wins) reads the answer against the passages the writer read plus the pages the answer
   or question names. It returns the unsupported claims, quoted, and a corrected answer. The correction is kept only if
-  each quote is in the answer, the rewrite passes Gate 4, and its size stays within 0.35 to 1.35 times the original.
-  Otherwise the answer stands. It fails open. Skipped for the fallback and for `NOT_ON_SITE`.
+  a quote is in the answer, the rewrite no longer says it, passes Gate 4, and stays within 0.35 to 1.35 times the
+  original's size. A reply that can't be used (broken JSON, or a correction refused by these rules) is no check: one
+  different checker is asked, once, and a visitor waits at most 10 s more for it (`SECOND_WITHIN`). If that fails too,
+  the answer stands: the check fails open. If the first named a real claim and the second finds nothing wrong, the
+  outcome is `disputed`: the answer is shown but kept out of the answer bank. Skipped for the fallback and for `NOT_ON_SITE`.
 - A hiring question (role, fit, hire…) always ends with a next step.
 - SHOW becomes the page move (`pages.shown_page`); pages the answer names become up to two "take me there" buttons
   (`pages.links_for`).
