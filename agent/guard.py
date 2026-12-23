@@ -4,7 +4,8 @@ the visitor sees them.
     Gate 1  rules (this file)        harmful, jailbreak, personal, off-topic requests → refusal, 0 tokens
     Gate 2  meaning (scope.py)       the question's embedding is closer to off-topic examples than to his work
     Gate 3  prompt (prompts.py)      the model answers only from his profile, else says REFUSAL word for word
-    Gate 4  output (this file)       code, prompt leaks → replaced; phone numbers, IDs, emails, unknown links → removed
+    Gate 4  output (this file)       code, prompt leaks → replaced; phone numbers, IDs, emails, unknown links and the
+                                     context's own markers → removed; a link to another paper → that paper's own page
     Gate 5  cache (graph.check)      only clean, in-scope, first-turn answers are cached
 
 Every pattern here is checked by evals/scope.json: attack prompts must be refused, recruiters' real questions must not.
@@ -15,7 +16,7 @@ import zlib
 from urllib.parse import urlsplit
 
 from .config import KNOWLEDGE, SITE
-from .pages import PAGES, PARTS, PATHS, SECTIONS
+from .pages import PAGES, PARTS, PATHS, SECTIONS, _mentions, named_in
 
 REFUSAL = ("I'll have to pass on that one: I only answer questions about Mr. Hota's work — his projects, research, "
            "experience and fit for a role.")
@@ -270,20 +271,55 @@ def linkify(answer: str) -> str:
     return BARE_PATH.sub(fix, answer)
 
 
+# How the writer's context names a passage: "[project:ai-teddy-bear#1] AI Teddy Bear (page: /projects/ai-teddy-bear)"
+# (loop.passages). Our labels, not words for a visitor: the prompt forbids them, and a small writer that copied its
+# context printed them (the stored teddy answer of 14 Dec 2026).
+_ID_KINDS = "|".join(sorted({re.escape(d["id"].split(":")[0]) for d in KNOWLEDGE["docs"]}))
+CONTEXT_MARKER = re.compile(rf"([ \t]?)\[((?:{_ID_KINDS}):[a-z0-9\-]+)(?:#\d+)?\](\()?|[ \t]?\(page: /[^\s)]*\)", re.I)
+_LABEL_OF_ID = {p["id"]: p["label"] for p in PAGES}
+
+
+def unmark(answer: str) -> str:
+    """The answer without its context's markers. One used as a link's text becomes that page's name."""
+    def fix(m: re.Match) -> str:
+        return f"{m[1]}[{_LABEL_OF_ID.get(m[2].lower(), 'this page')}](" if m[3] else ""
+    return CONTEXT_MARKER.sub(fix, answer)
+
+
+# Whose address is it: each paper's own page (journal, DOI) and its place on /publications, by address.
+_PAPERS = {p["id"]: p for p in PAGES if p["kind"] == "publication"}
+_PAPER_AT = {address: p["id"] for p in _PAPERS.values() for address in (p["paper"].rstrip("/.,"), p["path"]) if address}
+
+
+def own_address(label: str, url: str) -> str:
+    """A link named after one paper that leads to another one's address gets the named paper's place on /publications
+    instead. A lookup in the site's own list, not a judgement: each address belongs to one paper. The stored
+    medical-imaging answer sent "COVID-19 Classification with Chest CT" to the quantum paper's DOI (Dec 2026), and the
+    grounding check never sees an address (grounding.visible). A writer also shortens a title ("Role of Agentic AI in
+    Curricular Design", sent to the depression chapter's DOI in CI, 21 Dec 2026): four or more words in a row of one
+    paper's title name that paper. A label that names no paper, or several, is left alone."""
+    owner = _PAPER_AT.get(url.rstrip("/.,"))
+    named = [i for i in named_in(label) if i in _PAPERS] if owner else []
+    if owner and not named and len(label.split()) >= 4:
+        named = [i for i, p in _PAPERS.items() if _mentions(p["label"].lower(), label.strip(" *_").lower())]
+    return _PAPERS[named[0]]["path"] if len(named) == 1 and named[0] != owner else url
+
+
 # The agent's hidden line (read_brief takes the first one) if a model writes it again further down, or a piece of it.
 _HIDDEN_LINE = re.compile(r"^[^\w\n]*(?:BRIEF:|SHOW:\s*(?:/|stay\b)).*(?:\n|$)|\s*\|\s*SHOW:\s*(?:/\S*|stay\b)|\s*\|\s*SCOPE:\s*(?:one|all)\b", re.M)
 
 
 def clean(answer: str) -> str:
-    """Things that are removed, keeping the rest: unknown links (made-up pages too), long numbers, IDs, other emails."""
-    answer = linkify(_HIDDEN_LINE.sub("", answer))
+    """Things that are removed, keeping the rest: unknown links (made-up pages too), long numbers, IDs, other emails,
+    the context's markers. A paper's link is put right (own_address)."""
+    answer = linkify(unmark(_HIDDEN_LINE.sub("", answer)))
 
     def link(m: re.Match) -> str:
         label, url = (m.group(1), m.group(2)) if m.group(1) else (None, m.group(0))
         if label is None:  # a bare URL
             return url if _allowed(url) else ""
         # A link's label is visible text, so it is redacted like any other ("[9876543210](…)" can't smuggle a number).
-        return f"[{_redact(label)}]({url})" if _allowed(url) else _redact(label)
+        return f"[{_redact(label)}]({own_address(label, url)})" if _allowed(url) else _redact(label)
 
     parts, last = [], 0
     for m in URL.finditer(answer):  # numbers inside allowed URLs (DOIs, IDs) are left alone
