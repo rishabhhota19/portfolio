@@ -3,7 +3,7 @@
     python -m evals.rerank_ab
 
 For every question in questions.json with an expected page, at the depth the writer reads (2 / 4 / 6 chunks by the
-question's level), compares the first stage alone (the vectors' order, rag.search) with the vote (rag.rerank):
+question's level), compares the first stage alone (vectors and BM25 fused, rag.search) with the vote (rag.rerank):
   hit   is a chunk from the expected page among the chunks the writer reads? (the rule run_evals uses)
   MRR   1 / rank of the first chunk from that page in the 6 kept — rewards putting it first
 and times the vote. Fails if the vote leaves the writer fewer hits than the first stage alone — the day the
@@ -16,6 +16,9 @@ writer reads anyway.
 both 25/25 at the writer's depth; MRR@6 0.933 and 0.913 — the vote put the research-to-prototype service above the
 publications page on "what papers has he published", both of which the writer reads; 37 ms a question; keyword
 fallback 21/25.
+24 Dec 2026 (27 questions), the vectors alone as the first stage → vectors and BM25 fused: 26/27 → 26/27 at the writer's
+depth, before and after the vote; MRR@6 with the vote 0.870 → 0.864; keyword fallback 22/27 → 21/27. These questions are
+too easy to tell the two apart: evals/retrieval_eval.py is the set that does.
 """
 
 import asyncio
@@ -72,7 +75,7 @@ async def main() -> int:
     rows, times = [], []
     for case in cases:
         question, n = case["q"], depth(case["q"])
-        first, _ = await rag.search(question)  # the vectors' order, 8 chunks
+        first, _ = await rag.search(question)  # the fused order, 8 chunks
         started = time.perf_counter()
         voted, how = await rag.rerank(question, first)
         times.append((time.perf_counter() - started) * 1000)

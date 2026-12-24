@@ -15,7 +15,7 @@
           from memory of the profile alone (CI, 19 Nov 2026: a writer that skipped the search gave the teddy bear no
           stories and Smartknower no Power BI).
     ─► round: the model reads persona + PAGES + PROFILE + memory + FROM HIS SITE + the chat, and calls tools or writes
-         search_site(query)  the best passages of his site for one topic (vectors, the vote)
+         search_site(query)  the best passages of his site for one topic (vectors + BM25, the vote)
          open_page(path)     a page in full (or one item of it, by its #anchor)
     ─► … up to MAX_ROUNDS rounds, MAX_SEARCHES searches, the request's deadline; economy mode: one round. Then it must
          write: the tools stay in its prompt, and tool_choice="none" keeps it from calling them. A round that

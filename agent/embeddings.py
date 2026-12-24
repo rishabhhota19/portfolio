@@ -2,7 +2,7 @@
 
     question ─► BAAI/bge-small-en-v1.5 on this function's CPU (int8 ONNX from Hugging Face: ~3 ms, no key, no quota)
              ─► the same model on Cloudflare Workers AI, if the local copy can't run
-             ─► keyword search (BM25) only, if both are down
+             ─► keyword search (BM25) alone, if both are down
 
 Vectors only compare within one model, so serving one model from two places means one index, one scope bank and one
 answer bank behind every route (agent/data/embeddings/, built by `python -m agent.build_index`). Both routes use the
