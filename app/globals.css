@@ -80,6 +80,9 @@
 @custom-variant sm (@container site (min-width: 40rem));
 @custom-variant md (@container site (min-width: 48rem));
 @custom-variant lg (@container site (min-width: 64rem));
+/* The header's own two steps, measured: four links need 830 px, every link with his name and "Ask Dumbledore" 1,248 px. */
+@custom-variant bar-links (@container site (min-width: 52rem));
+@custom-variant bar-full (@container site (min-width: 78rem));
 @custom-variant vp-sm (@media (min-width: 40rem));
 @custom-variant vp-lg (@media (min-width: 64rem));
 

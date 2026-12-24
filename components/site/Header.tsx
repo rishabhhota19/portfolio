@@ -12,9 +12,10 @@ import { BookCall, CubeIcon, SparkleIcon } from "./cta";
 
 // One list of sections for the nav, the sitemap and the agent's navigation: content/site.json.
 const links = site.sections.filter((s) => "nav" in s && s.nav).map((s) => ({ href: s.path, label: s.label }));
-// The header has room for every link once the site's column is 64rem; from 48rem it shows these, the rest are in the
-// hero and the footer (Writing) or a click away (Résumé is in the hero and the footer too).
-const tablet = new Set(["/projects", "/publications", "/services", "/experience"]);
+// The header has room for every link once the site's column is 64rem (his name and the words "Ask Dumbledore" join them
+// at 78rem); from 48rem it shows these, and Services from 52rem. The rest are in the hero and the footer (Writing) or
+// a click away (Résumé is in the hero and the footer too).
+const tablet = new Map([["/projects", ""], ["/publications", ""], ["/experience", ""], ["/services", "hidden bar-links:block"]]);
 
 /**
  * The site's header, on every page: who (the RH mark and name), where (the sections and the 3D tour), and the two
@@ -81,13 +82,13 @@ export function Header() {
           <span className="grid size-10 place-items-center rounded-xl bg-accent text-[0.95rem] font-bold text-accent-ink" aria-hidden>
             RH
           </span>
-          <span className="font-serif text-xl leading-none md:hidden lg:inline">{site.name}</span>
+          <span className="font-serif text-xl leading-none md:hidden bar-full:inline">{site.name}</span>
         </Link>
 
         <nav aria-label="Main" className="mx-auto hidden md:block">
           <ul className="flex items-center gap-0.5 rounded-full border border-rule bg-surface/60 p-1">
             {links.map((l) => (
-              <li key={l.href} className={tablet.has(l.href) ? "" : "hidden lg:block"}>
+              <li key={l.href} className={tablet.get(l.href) ?? "hidden lg:block"}>
                 <Link
                   href={l.href}
                   aria-current={isActive(l.href) ? "page" : undefined}
@@ -128,11 +129,11 @@ export function Header() {
               data-agent-toggle
               data-umami-event="ask_open"
               data-umami-event-from="header"
-              className="btn-ghost !border-transparent !px-3 lg:!px-4"
+              className="btn-ghost !border-transparent !px-3 bar-full:!px-4"
               aria-label={agentOpen ? "Close Dumbledore" : "Ask Dumbledore, my AI concierge"}
             >
               <SparkleIcon className="size-[1.15em]" />
-              <span className="hidden lg:inline">{agentOpen ? "Close Dumbledore" : "Ask Dumbledore"}</span>
+              <span className="hidden bar-full:inline">{agentOpen ? "Close Dumbledore" : "Ask Dumbledore"}</span>
             </button>
           ) : null}
           <BookCall from="header" className="hidden !px-4 md:inline-flex" />
