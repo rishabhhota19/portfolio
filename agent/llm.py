@@ -319,12 +319,6 @@ TIERS = {
                                           "or-ultra", "gemini-lite-3.5", "gemini-flash-3.8"]),
 }
 
-# The agent loop's planner (research.py): models that make real tool calls when streaming (checked Nov 2026: Nemotron
-# 3.5 Super, Qwen and Gemini Lite search every point in one go — Super in 0.9 s with no daily cap, so it leads; the
-# gpt-oss models and Nemotron Lightning one call a round; Llama 3.3 70B writes the call as text and Mistral's stream
-# breaks). The L3 writer's own model comes last so the two don't share Groq's 8,000 tokens a minute.
-RESEARCH = Tier(0, 4, 400, "low", 12, ["nv-nemotron-super", "groq-qwen", "gemini-lite-3.1", "nv-nemotron-lightning", "groq-120b", "cf-120b"])
-
 # If a level's whole pool is busy, try the neighbours: easy questions move up, hard ones move down.
 SPILL = {"L1": ["L1", "L2", "L3"], "L2": ["L2", "L3", "L1"], "L3": ["L3", "L2", "L1"]}
 
@@ -391,7 +385,7 @@ def fits(m: FreeModel, prompt_tokens: int, max_tokens: int, effort: str = "low")
 
 def pool(role: str) -> list[str]:
     """The models a gateway role walks, best first (cloudflare/gateway/routes.json is exported from this): a writer
-    level spills into its neighbours as the direct path does (SPILL); the planner, checker, care check and summary have one pool each."""
+    level spills into its neighbours as the direct path does (SPILL); the checker, care check and summary have one pool each."""
     if role.startswith("writer-"):
         return list(dict.fromkeys(name for level in SPILL[role.removeprefix("writer-")] for name in TIERS[level].pool))
-    return list({"planner": RESEARCH.pool, "checker": GROUNDING_POOL, "care": CARE_POOL, "summary": SUMMARY_POOL}[role])
+    return list({"checker": GROUNDING_POOL, "care": CARE_POOL, "summary": SUMMARY_POOL}[role])

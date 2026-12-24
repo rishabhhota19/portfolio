@@ -1,5 +1,5 @@
 {
- "version": "ad0bc739ca8e",
+ "version": "f8d439f11ab4",
  "providers": {
   "groq": {
    "url": "https://api.groq.com/openai/v1",
@@ -504,19 +504,6 @@
     "cf-20b",
     "cf-scout",
     "gemini-gemma-26b"
-   ]
-  },
-  "planner": {
-   "max_tokens": 400,
-   "effort": "low",
-   "timeout": 12,
-   "pool": [
-    "nv-nemotron-super",
-    "groq-qwen",
-    "gemini-lite-3.1",
-    "nv-nemotron-lightning",
-    "groq-120b",
-    "cf-120b"
    ]
   },
   "checker": {

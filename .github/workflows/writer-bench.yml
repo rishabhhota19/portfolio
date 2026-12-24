@@ -34,6 +34,6 @@ jobs:
       - name: Bench the models as the writer
         env: # here and not on the job: the installs above run other people's code
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }} # the research planner's lead model, as in production
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }} # the NVIDIA writers, as in production
           MODELS: ${{ inputs.models || 'groq-qwen groq-120b' }}
         run: python -m evals.writer_bench $MODELS

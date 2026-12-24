@@ -10,12 +10,12 @@ The gateway (cloudflare/gateway/worker.ts) is the one place that calls the free 
 that says which models exist, what their free limits are, and which pool each role draws on, best first; usage.py the
 one place that says how a call is booked (the Redis scripts, the fair share, the pace, the margins, when an outage
 pauses a model). This file turns those into the routing table, so the two sides can never disagree: re-run it after
-changing either, and the check in CI fails while the committed table is stale. The table's version (a hash of its
-content) is on the gateway's /health, so what is deployed can be compared with what is committed.
+changing either, or the Worker's own code, and the check in CI fails while the committed table is stale. The version (a
+hash of the table and of that code) is on the gateway's /health, so what is deployed can be compared with what is
+committed.
 
 Roles the agent asks for (OpenAI "model" field "dumbledore/<role>"):
     writer-L1, writer-L2, writer-L3   the writers, by how hard the question is, each spilling into its neighbours (SPILL)
-    planner                           the research planner (tool calls)
     checker                           the grounding check (grounding.TIER)
     care                              the care check, one word (judge.CARE_TIER)
     summary                           the end-of-chat summary (summarize.TIER)
@@ -32,6 +32,7 @@ from pathlib import Path
 from . import grounding, judge, llm, summarize, usage
 
 OUT = Path(__file__).resolve().parent.parent / "cloudflare" / "gateway" / "routes.json"
+CODE = ("worker.ts", "budget.ts")  # what the Worker runs, beside the table
 
 
 def tier(t: llm.Tier, role: str) -> dict:
@@ -40,7 +41,6 @@ def tier(t: llm.Tier, role: str) -> dict:
 
 def routes() -> dict:
     roles = {f"writer-{level}": tier(t, f"writer-{level}") for level, t in llm.TIERS.items()}
-    roles["planner"] = tier(llm.RESEARCH, "planner")
     roles["checker"] = tier(grounding.TIER, "checker")
     roles["care"] = tier(judge.CARE_TIER, "care")
     roles["summary"] = tier(summarize.TIER, "summary")
@@ -63,7 +63,10 @@ def routes() -> dict:
         "breaker": {"networks": usage.BREAKER_NETWORKS, "pause": usage.BREAKER_PAUSE},
     }
     data = {"providers": providers, "models": models, "roles": roles, "budget": budget}
-    version = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()[:12]
+    # The Worker's code counts too: on 24 Dec 2026 the live gateway ran the care check of the day before, under the same
+    # version as the repo. Line endings don't: a checkout on Windows is the same code.
+    code = b"".join((OUT.parent / name).read_bytes().replace(b"\r\n", b"\n") for name in CODE)
+    version = hashlib.sha256(json.dumps(data, sort_keys=True).encode() + code).hexdigest()[:12]
     return {"version": version, **data}
 
 
@@ -85,9 +88,9 @@ def deployed(version: str) -> None:
         print(f"::warning::the gateway did not answer /health ({type(err).__name__})")
         return
     if live == version:
-        print(f"the deployed gateway runs this commit's routes ({version})")
+        print(f"the deployed gateway is this commit's ({version})")
     else:
-        print(f"::warning::the deployed gateway runs routes {live or 'unknown'}, this commit has {version}: run npm run gateway:deploy")
+        print(f"::warning::the deployed gateway is version {live or 'unknown'}, this commit's is {version}: run npm run gateway:deploy")
 
 
 def main() -> int:
@@ -98,7 +101,7 @@ def main() -> int:
     if "--check" in sys.argv:
         current = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
         if current != text():
-            print(f"{OUT} is stale: it is not what agent/llm.py and agent/usage.py export (version {data['version']}). "
+            print(f"{OUT} is stale: it is not what agent/llm.py, agent/usage.py and the Worker's code make it (version {data['version']}). "
                   "Run `npm run gateway:routes`, commit it, and redeploy the gateway.")
             return 1
         print(f"routes.json is current (version {data['version']})")

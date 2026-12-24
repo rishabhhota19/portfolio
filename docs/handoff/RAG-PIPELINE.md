@@ -137,9 +137,8 @@ has 45 s (`usage.DEADLINE`); Vercel stops the function at 60 s.
 
 ## 5. Models, budgets and the two caches
 - **Roles, not models.** The agent asks for a role: `writer-L1`, `writer-L2`, `writer-L3`, `checker` (grounding),
-  `care` (the care check), `summary` (the chat summary at End chat). `planner` is still exported to `routes.json` but the agent
-  no longer calls it. Pools live in `agent/llm.py`: `TIERS` (L1 to L3, with spill-over to the neighbours, `SPILL`),
-  `GROUNDING_POOL`, `CARE_POOL`, `SUMMARY_POOL`. 26 models are registered and 23 are in a pool, across Groq, NVIDIA, Gemini,
+  `care` (the care check), `summary` (the chat summary at End chat). Pools live in `agent/llm.py`: `TIERS` (L1 to L3,
+  with spill-over to the neighbours, `SPILL`), `GROUNDING_POOL`, `CARE_POOL`, `SUMMARY_POOL`. 26 models are registered and 23 are in a pool, across Groq, NVIDIA, Gemini,
   Cloudflare Workers AI, OpenRouter and SambaNova (21 without the optional SambaNova key).
 - **The model gateway** (`cloudflare/gateway/`, Worker `rishabh-gateway`). With `GATEWAY_URL` and `GATEWAY_KEY` set,
   `router.run` hands every role call to it (`router.via_gateway`, client in `agent/gateway.py`). The gateway walks the
@@ -148,7 +147,7 @@ has 45 s (`usage.DEADLINE`); Vercel stops the function at 60 s.
   `x-contract-first-line`, refuses a tool call written as text, and falls through to the next model. Headers the agent
   sends: `x-deadline-ms`, `x-caller`, `x-exclude-model`, `x-contract-first-line`, and in CI or evals `x-budget-share`
   and `x-only-model` (from `GATEWAY_SHARE`, `GATEWAY_WRITER`, `GATEWAY_CHECKER`). The CI key (`GATEWAY_CI_KEY` on the
-  Worker) is capped at a 0.4 share inside the Worker. `/health` reports status, the routes version and where the
+  Worker) is capped at a 0.4 share inside the Worker. `/health` reports status, the version (a hash of the routing table and the Worker's code) and where the
   budget is counted.
 - **When the gateway fails** (`gateway.fault`): unreachable, or its own 5xx: this instance calls providers directly
   for 60 s. A 4xx is a configuration error: reported to Sentry, raised in CI (`gateway.Misconfigured`), never switched
