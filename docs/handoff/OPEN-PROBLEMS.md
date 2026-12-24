@@ -12,13 +12,11 @@ is in the git history and in the pull requests.
   it, some questions written in Hinglish are refused: `evals/scope.json` marks two as `known`, and every run shows them.
 - **Search is weaker on questions that avoid the words on the pages** (17 of 23, held-out set of 24 Dec), and a long
   pasted job description can drown the question asked with it.
-- **The planner role** in `agent/llm.py` and the gateway's routes is unused since the agent loop. It costs nothing;
-  remove it together with the next gateway deploy, because it changes the routes version.
 
 ## Operations
-- **The gateway, warm and analytics Workers are deployed by hand.** Every CI run says in a note whether the deployed
-  gateway has this commit's routing table. That compares the table, not `worker.ts` itself: after changing the Worker's
-  code, deploy it (`npm run gateway:deploy`).
+- **The gateway, warm and analytics Workers are deployed by hand** (`npm run gateway:deploy`, `warm:deploy`,
+  `analytics:deploy`). Every CI run says in a note whether the deployed gateway is this commit's, its routing table and
+  its code.
 - **Gateway CPU:** the free plan allows 10 ms a request; the 90th percentile was 13.9 ms on 3 Dec. Look at it in the
   Cloudflare dashboard now and then.
 - **The CSP allows `unsafe-eval`** for the bot check (`next.config.ts` explains it).

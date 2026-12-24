@@ -33,7 +33,7 @@ POOLS = {level: list(tier.pool) for level, tier in llm.TIERS.items()}
 
 
 def write_with(name: str | None) -> None:
-    """Every level's answer pool becomes this one model (None: the real pools again). The planner's pool is untouched."""
+    """Every level's answer pool becomes this one model (None: the real pools again)."""
     for level, tier in llm.TIERS.items():
         tier.pool[:] = [name] if name else POOLS[level]
 

@@ -307,8 +307,11 @@ TIERS = {
     # "What tools does he use?" and "his full skill set" (CV of 4 Dec, a long skills list): Lightning 53-211 words, 3 of
     # 12 over the eval's 125; gemini-lite-3.1 60-87, cf-20b 66-86, nv-nemotron-super 46-111. While it was second here the
     # 200-token limit hid this by cutting those replies off (see ANSWER_ROOM).
+    # 24 Dec 2026: Super goes before it in L1 too. Last was not last in practice: neither has a daily cap, so the first,
+    # paced walk reached Lightning while the models above were only over their hourly pace, and L1 had no Super. It wrote
+    # 14 of 42 answers in main's run of that day, and 134 words on "Does he have healthcare AI experience?", twice.
     "L1": Tier(2, 4, ANSWER_ROOM, "low", 10, ["groq-20b", "gemini-lite-3.1", "cf-glm", "cf-20b", "gemini-lite-3.5",
-                                      "cf-scout", "gemini-gemma-26b", "nv-nemotron-lightning"]),
+                                      "cf-scout", "gemini-gemma-26b", "nv-nemotron-super", "nv-nemotron-lightning"]),
     # L2 — the usual question ("What did he build at X, and what was the impact?").
     "L2": Tier(4, 8, ANSWER_ROOM, "low", 15, ["groq-120b", "nv-nemotron-super", "gemini-lite-3.5", "groq-qwen",
                                       "cf-gemma", "cf-llama70b", "gemini-lite-3.1", "cf-mistral",
@@ -318,12 +321,6 @@ TIERS = {
                                           "sn-deepseek", "sn-120b", "gemini-flash-3.6", "gemini-flash-3",
                                           "or-ultra", "gemini-lite-3.5", "gemini-flash-3.8"]),
 }
-
-# The agent loop's planner (research.py): models that make real tool calls when streaming (checked Nov 2026: Nemotron
-# 3.5 Super, Qwen and Gemini Lite search every point in one go — Super in 0.9 s with no daily cap, so it leads; the
-# gpt-oss models and Nemotron Lightning one call a round; Llama 3.3 70B writes the call as text and Mistral's stream
-# breaks). The L3 writer's own model comes last so the two don't share Groq's 8,000 tokens a minute.
-RESEARCH = Tier(0, 4, 400, "low", 12, ["nv-nemotron-super", "groq-qwen", "gemini-lite-3.1", "nv-nemotron-lightning", "groq-120b", "cf-120b"])
 
 # If a level's whole pool is busy, try the neighbours: easy questions move up, hard ones move down.
 SPILL = {"L1": ["L1", "L2", "L3"], "L2": ["L2", "L3", "L1"], "L3": ["L3", "L2", "L1"]}
@@ -391,7 +388,7 @@ def fits(m: FreeModel, prompt_tokens: int, max_tokens: int, effort: str = "low")
 
 def pool(role: str) -> list[str]:
     """The models a gateway role walks, best first (cloudflare/gateway/routes.json is exported from this): a writer
-    level spills into its neighbours as the direct path does (SPILL); the planner, checker, care check and summary have one pool each."""
+    level spills into its neighbours as the direct path does (SPILL); the checker, care check and summary have one pool each."""
     if role.startswith("writer-"):
         return list(dict.fromkeys(name for level in SPILL[role.removeprefix("writer-")] for name in TIERS[level].pool))
-    return list({"planner": RESEARCH.pool, "checker": GROUNDING_POOL, "care": CARE_POOL, "summary": SUMMARY_POOL}[role])
+    return list({"checker": GROUNDING_POOL, "care": CARE_POOL, "summary": SUMMARY_POOL}[role])

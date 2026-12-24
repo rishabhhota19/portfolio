@@ -32,12 +32,15 @@ function utmTags() {
   return ["utm_source", "utm_medium", "utm_campaign"].map((k) => q.get(k)).filter(Boolean).join(" / ").slice(0, 200);
 }
 
+/** The visit as it is stored now. The 3D page and the Dumbledore frame inside it keep the same one (same tab, same
+ * storage), so every read starts from storage and every change is saved at once: from a copy held here, each side would
+ * write over what the other had added. Without storage (private mode) the copy in memory is the visit. */
 export function currentVisit(): Saved {
+  try {
+    visit = (JSON.parse(sessionStorage.getItem(KEY) ?? "null") as Saved | null) ?? visit;
+  } catch {} // unreadable: go on with the copy in memory
   if (!visit) {
-    try {
-      visit = JSON.parse(sessionStorage.getItem(KEY) ?? "null");
-    } catch {}
-    visit ??= {
+    visit = {
       sessionId: crypto.randomUUID(),
       startedAt: new Date().toISOString(),
       pages: [],
@@ -68,7 +71,7 @@ export function visitToken(): Promise<string | undefined> {
     .then((r): Promise<{ token?: string }> | { token?: string } => (r.ok ? r.json() : {}))
     .then(({ token }) => {
       if (token) {
-        v.token = token;
+        currentVisit().token = token; // the visit as it is now: more may have been added while the answer was on its way
         save();
       }
       return token;
