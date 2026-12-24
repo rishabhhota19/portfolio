@@ -1,4 +1,4 @@
-# Security and version updates as pull requests (free on GitHub). Weekly, grouped, so it isn't noisy.
+# Security and version updates as pull requests (free on GitHub). Grouped, so it isn't noisy.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -21,7 +21,7 @@ updates:
     exclude-paths:
       - requirements-ragas.txt # its versions only work together: langchain-openai 1.8 cannot use RAGAS's openai 1
     schedule:
-      interval: weekly
+      interval: monthly # each change here runs every model eval, about 40 minutes of free quota; security fixes still come at once
     open-pull-requests-limit: 5
     groups:
       minor-and-patch:
