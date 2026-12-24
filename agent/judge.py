@@ -397,9 +397,10 @@ async def verdict(wait: float = WAIT) -> Verdict | None:
 
 # The care check's call: one word from its own pool (llm.CARE_POOL: the fastest models that read distress right, never
 # Groq, so it never takes a writer's budget), through the gateway's "care" role when the gateway is on. Each model gets
-# 1.2 s to answer, so the 3 s cap leaves room for the next one or two when the first is slow.
+# 1.2 s to answer, so the cap leaves room for the next one when the first is slow, with the gateway's own bookings (it
+# keeps half a second back and starts no model with less than its 1.2 s left: at 3 s the second one was never asked).
 CARE_TIER = llm.Tier(chunks=0, history=0, max_tokens=8, effort="low", timeout=1.2, pool=llm.CARE_POOL)
-CARE_CAP = 3.0  # seconds the care check may add to one of our own replies when the judge has no verdict
+CARE_CAP = 3.5  # seconds the care check may add to one of our own replies when the judge has no verdict
 
 
 async def distress(message: str, wait: float = REFUSAL_WAIT) -> str:
@@ -417,7 +418,7 @@ async def distress(message: str, wait: float = REFUSAL_WAIT) -> str:
     prompt = [SystemMessage(CARE_CHECK), HumanMessage(json.dumps({"visitors_message": message[:2500]}, ensure_ascii=False))]
     fit = lambda m: (prompt, False) if llm.fits(m, llm.estimate_tokens(prompt), CARE_TIER.max_tokens) else None  # noqa: E731
     try:  # capped: a canned line or refusal must never wait on a busy pool (a model's queue, a per-minute wait)
-        reply = await asyncio.wait_for(router.run(models, CARE_TIER, fit, role="care"), CARE_CAP)
+        reply = await asyncio.wait_for(router.run(models, CARE_TIER, fit, role="care", within=CARE_CAP), CARE_CAP)
     except TimeoutError:
         print(f"[care check] no answer in {CARE_CAP:g} s")
         return ""

@@ -7,6 +7,7 @@
 
 import assert from "node:assert/strict";
 import { timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { beforeEach, test } from "node:test";
 import routes from "./routes.json";
 import { ADJUST, FAILED, Memory, PAUSE, RESERVE, type Script, isolate } from "./budget";
@@ -306,6 +307,17 @@ test("a role with a short timeout walks its pool inside its own deadline: the ca
   assert.equal(json().choices[0].message.content, "yes");
   assert.equal(asked.length, 2);
   assert.ok(Date.now() - started < care.timeout * 2000, "answered after the deadline");
+});
+
+test("the care check at the deadline the agent sends (judge.CARE_CAP): a slow first model leaves time for a second", async () => {
+  const cap = Number(/^CARE_CAP = ([\d.]+)/m.exec(readFileSync("agent/judge.py", "utf8"))![1]) * 1000;
+  answers = [slow(5000, () => reply("no")), slow(300, () => reply("yes"))];
+  const started = Date.now();
+  const { res, json } = await chat({ model: "dumbledore/care", max_tokens: 8 }, { "x-deadline-ms": String(cap) });
+  assert.equal(res.status, 200, JSON.stringify(json()));
+  assert.equal(json().choices[0].message.content, "yes");
+  assert.equal(asked.length, 2);
+  assert.ok(Date.now() - started < cap, "answered after the agent stopped waiting");
 });
 
 test("a stream that breaks off after it was passed on ends with an error event the agent sees", async () => {

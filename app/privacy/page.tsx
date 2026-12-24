@@ -47,10 +47,11 @@ export default function PrivacyPage() {
         <p>
           While a chat is open, the agent remembers each earlier question only as the titles and addresses of the site
           pages it read and the page it showed you, how many tokens it used, and a one-way fingerprint of each reply it
-          sent (so a reply your browser sends back can be checked as one it really wrote) — never your words. That memory is
-          kept for two hours after your last message, and deleted when you end the chat. When a fresh question matches
-          a common one, its answer may be kept for a day under a one-way hash of the question, never the question
-          itself. The server&apos;s logs, kept for about an hour, record which model answered and how long it took, not
+          sent (so a reply your browser sends back can be checked as one it really wrote) and of any message of yours a
+          filter stopped by mistake (so it isn&apos;t stopped again) — never your words. That memory is
+          kept for two hours after your last message, and deleted when you end the chat. The answer to a chat&apos;s first question may be
+          kept to answer the same question again, under a one-way hash of the question, never the question itself; all
+          such answers are deleted when I change the site. The server&apos;s logs, kept for about an hour, record which model answered and how long it took, not
           what was said.
         </p>
         <p>

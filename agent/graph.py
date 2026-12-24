@@ -88,7 +88,10 @@ async def remember(state: State, config: RunnableConfig) -> dict:
         return {"trace": step("remember", started, turns=mem.turns, saved=False)}
     read = list(dict.fromkeys(pages.page_of(d) for d in state.get("docs") or []))
     shown = next((a["path"] for a in state.get("actions") or [] if a["type"] in ("navigate", "book")), "")
-    mem.remember(read, shown, (state.get("usage") or {}).get("tokens_counted", 0), state["messages"][-1].content)
+    # A question the rules refused, the judge cleared and a writer answered: it is part of the conversation from here on.
+    asked = last_question(state)
+    cleared = asked if state.get("rescued") and state.get("intent") == "question" and guard.classify(asked) in guard.REFUSED else ""
+    mem.remember(read, shown, (state.get("usage") or {}).get("tokens_counted", 0), state["messages"][-1].content, cleared)
     if thread:
         await session.save(thread, mem)
     return {"memory": mem, "trace": step("remember", started, turns=mem.turns, saved=bool(thread))}
@@ -101,7 +104,6 @@ UNANSWERED = ("none", "fallback")
 
 # ── check (Gate 4: output, Gate 5: cache) ──────────────────────────────────
 
-HIRING = re.compile(r"\b(fit|hire|hiring|role|position|job description|jd|candidate|junior|senior|recruit\w*)\b", re.I)
 NEXT_STEP = re.compile(r"book a call|r[ée]sum[ée]|share your details|e-?mail|reach out|get in touch|linkedin|contact|talk to him|ask him", re.I)
 NEXT_STEP_LINE = "\n\nNext step: **Book a call** below to talk to Mr. Hota himself, or read his [résumé](/resume)."
 
@@ -134,15 +136,19 @@ async def check(state: State) -> dict:
         named = [i for i in pages.named_in(f"{safe}\n{last_question(state)}") if i not in known]
         grounded = await grounding.check(last_question(state), safe, sources + research.chunks_of(named))
         safe = grounded.text
-    if HIRING.search(last_question(state)) and not NEXT_STEP.search(safe):
-        safe += NEXT_STEP_LINE  # a hiring question always ends with a way to act, whichever model forgot it
+    # An answer to a role or a comparison ends with a way to act (prompts.py, the L3 shape), whichever model forgot it.
+    # The turn's own reading of the question decides (the judge's, else difficulty.py): until Dec 2026 a list of words
+    # did, and "What was his role at Simplilearn?" got the line too.
+    if state.get("level") == "L3" and state.get("model") not in UNANSWERED and not NEXT_STEP.search(safe):
+        safe += NEXT_STEP_LINE
 
     # The page the agent chose goes first (the visitor is taken there); pages the answer also names become buttons.
     earlier = state.get("actions", [])
     shown = pages.shown_page(state.get("show", "")) if not any(a["type"] == "navigate" for a in earlier) else None
     actions = [*earlier, shown] if shown else earlier
     links = pages.links_for(safe, research.evidence(state, 8), skip={a["path"] for a in actions})
-    stay = state.get("show") == "stay"  # it chose not to move them: the buttons stay buttons
+    card = any(a["type"] == "book" for a in actions)
+    stay = state.get("show") == "stay" or card  # it chose not to move them, or opened the card: the buttons stay buttons
     update: dict = {"actions": actions + [{**a, "auto": False} if stay else a for a in link_actions(links)],
                     "trace": step("check", started, links=len(links), grounding=grounded.why if grounded else "skipped:no_writer",
                                   **({"grounding_ms": grounded.ms, "grounding_model": grounded.model} if grounded and grounded.model else {}))}
@@ -154,10 +160,13 @@ async def check(state: State) -> dict:
     if safe != text:
         update["messages"] = [AIMessage(safe, id=last.id)]
         update["why"] = "grounding:fixed" if grounded and grounded.fixed else "output:cleaned"
-    elif state.get("first_turn") and state.get("why") != "judge:not_on_site":
-        # Gate 5: only a clean, in-scope answer a model wrote to a conversation's first question (never our "the site
-        # doesn't say" line). A cached answer's first link is where it takes the visitor.
-        await cache.put(last_question(state), safe, [] if stay else [{"path": a["path"], "label": a["label"]} for a in actions if a["type"] == "navigate"] + links)
+    elif state.get("first_turn") and grounded and grounded.why == "ok":
+        # Gate 5: only a clean, in-scope answer a model wrote to a conversation's first question, and that a second model
+        # read and passed. Never our "the site doesn't say" line, the short version of a busy minute, or an answer no
+        # checker could read: those are right for that visitor at most, and this one goes to everyone who asks the same.
+        # A stored answer's first link is where it takes the visitor.
+        shown_page = [{"path": a["path"], "label": a["label"]} for a in actions if a["type"] == "navigate"]
+        await cache.put(last_question(state), safe, links if card else [] if stay else shown_page + links, book=card)
     return update
 
 

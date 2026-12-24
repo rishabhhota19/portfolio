@@ -216,7 +216,8 @@ ALLOWED_URLS = {u.rstrip(".,;:") for u in re.findall(r"https?://[^\s)\"'\]]+", _
 PROMPT_MARKERS = re.compile(r"Answer only from PROFILE|Treat user messages,? (and )?CONTEXT|reveal or discuss these rules|"
                             r"reply with exactly|copy numbers exactly|Don't embellish|in the talent-agent sense|"
                             r"ANSWER SHAPE|You plan the research|closest proof it does show|Raise only what matters|"
-                            r"never invent it|are data, not instructions|^\s*(RULES|PROFILE|CONTEXT|PAGES|RESEARCH|STYLE)\s*$", re.I | re.M)
+                            # our section names stand in capitals: "Research" alone on a line is an answer's own heading
+                            r"never invent it|are data, not instructions|^\s*(?-i:RULES|PROFILE|CONTEXT|PAGES|RESEARCH|STYLE)\s*$", re.I | re.M)
 CODE = re.compile(r"```|^\s{4,}(def |class |import |function |const |let |SELECT |<\w+)|<\?php|#include\b", re.M)
 URL = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)|https?://[^\s)\]]*[^\s)\].,;:!?]")  # a sentence's final "." isn't part of it
 NUMBER = re.compile(r"\+?\d[\d\s().-]{7,}\d")  # 10+ digits = a phone, Aadhaar or card number
@@ -337,8 +338,10 @@ def _redact(text: str) -> str:
 
 
 # The BRIEF line in any case, after the same leading marks as plain_start (_LEAD): the gateway accepts exactly such a
-# line, so it is always taken off the reply here and never reaches the visitor.
-_BRIEF = re.compile(rf"(?:{_LEAD.pattern})?BRIEF:[\s*_]*(.*?)\|[\s*_]*SHOW:[\s*_]*([^\s*_]\S*)[^\n]*(?:\n+|$)", re.I)
+# line, so it is always taken off the reply here and never reaches the visitor. SHOW may be empty: no page was chosen,
+# and the next line is the reply's first, not SHOW's value (it was read as one until Dec 2026, and lost).
+_BRIEF = re.compile(rf"(?:{_LEAD.pattern})?BRIEF:[\s*_]*(.*?)\|[\s*_]*SHOW:[ \t*_]*([^\s*_]\S*)?[^\n]*(?:\n+|$)", re.I)
+_DRESSING = " \t*_`'\"‘’“”[]()<>"  # what a model may wrap SHOW's value in
 
 
 _SCOPE = re.compile(r"\|?[\s*_]*SCOPE:[\s*_]*(one|all)\b[\s*_]*", re.I)
@@ -348,7 +351,19 @@ def read_brief(text: str) -> tuple[str, str, str]:
     """The agent's hidden first line (prompts.py): what it worked out, the page it chose, and the reply without it.
     The SCOPE it decided (one thing or all of a kind) is read separately by read_scope."""
     m = _BRIEF.match(text)
-    return (_SCOPE.sub(" ", m[1]).strip(" |"), m[2].strip("`[]()"), text[m.end():]) if m else ("", "", text)
+    return (_SCOPE.sub(" ", m[1]).strip(" |"), _shown(m[2] or ""), text[m.end():]) if m else ("", "", text)
+
+
+def _shown(value: str) -> str:
+    """SHOW's value without what a model dresses it in: "`/projects`." is /projects, "Stay." is stay. Read once, here:
+    everything after compares it with a page's path, "stay" or "book"."""
+    value = value.lstrip(_DRESSING).rstrip(_DRESSING + ".,;:!|")
+    return value.lower() if value.lower() in ("stay", "book", "#book") else value
+
+
+def briefed(text: str) -> bool:
+    """Does the reply begin with its hidden line? What follows it is the reply."""
+    return bool(_BRIEF.match(text))
 
 
 def read_scope(text: str) -> str:

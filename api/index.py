@@ -156,31 +156,13 @@ def load() -> None:
         rag.index()
 
 
-def index_stale() -> bool | None:
-    """Was the search index built from the content this instance serves? A content push deploys at once and the index
-    follows only when CI commits it (or never, if an eval fails): until then retrieval runs on the old chunks. None =
-    the index predates the stamp and can't say."""
-    import hashlib
-
-    from agent.config import DATA_DIR
-
-    try:
-        stamps = json.loads((DATA_DIR / "embeddings" / "stamps.json").read_text(encoding="utf-8"))
-        built_from = stamps.get("knowledge")
-        if not built_from:
-            return None
-        return built_from != hashlib.sha1((DATA_DIR / "knowledge.json").read_bytes()).hexdigest()[:16]
-    except Exception:
-        return None
-
-
 def stale_data() -> list[str]:
     """The agent's built data that no longer matches what this instance serves: the search index (built from other
     content), the answer bank (built for other content, another writer prompt or tools, so cache.bank() is off and every
     first question costs model calls). Both follow a push only when CI's rebuild commit lands (audit M13)."""
     from agent import cache
 
-    return [part for part, old in (("search index", index_stale()), ("answer bank", cache.bank_stale())) if old]
+    return [part for part, old in (("search index", cache.index_stale()), ("answer bank", cache.bank_stale())) if old]
 
 
 def preload() -> None:
@@ -275,6 +257,7 @@ async def chat(req: ChatRequest, x_agent_secret: str | None = Header(None), x_ca
         output = StreamGuard()
         brief = BriefReader()  # the agent's hidden first line: the page it chose, sent before the reply
         moved = ""  # the page the visitor has been taken to already
+        replaced = False  # a "replace" went out: the browser started the reply over
         call = None  # the LLM call being streamed
         live = True  # False once a call broke off mid-answer: the next model's answer is then sent whole, at the end
         final = None  # the answer as the graph finished it (after the output guard)
@@ -316,6 +299,7 @@ async def chat(req: ChatRequest, x_agent_secret: str | None = Header(None), x_ca
                             yield line(shown)
                     if live and body:
                         for kind, text in output.push(body):
+                            replaced |= kind == "replace"
                             yield line({"type": kind, "text": text})
             else:  # "updates": what each node returned
                 for update in data.values():
@@ -340,12 +324,19 @@ async def chat(req: ChatRequest, x_agent_secret: str | None = Header(None), x_ca
         # One structured log line per turn (visible in Vercel logs). No message text is logged.
         print(json.dumps({"event": "agent_turn", "conversation": req.conversation_id, "ms": round((time.perf_counter() - started) * 1000), **result}, default=str))
         for kind, text in output.finish() if live else []:
+            replaced |= kind == "replace"
             yield line({"type": kind, "text": text})
         if final is not None and final != output.sent:  # canned replies, or the graph's guard changed the answer
+            replaced |= bool(output.sent)
             yield line({"type": "replace" if output.sent else "text", "text": final})
         for action in result.get("actions", []):
-            if not (action["type"] in ("navigate", "book") and action["path"] == moved):  # already sent mid-stream
-                yield line(action)
+            # Sent mid-stream already? Then not again, unless the answer was replaced since: the browser starts the
+            # reply over at a "replace" and forgets the page it opened for it, and the first link under the new answer
+            # would move the visitor a second time, to a page the agent did not choose. Being taken to the page they are
+            # on moves nobody. The booking card is never sent twice: the visitor may be filling it in.
+            if action["type"] in ("navigate", "book") and action["path"] == moved and not (replaced and action["type"] == "navigate"):
+                continue
+            yield line(action)
         # This turn's tokens as the free limits count them (Groq's cached prompt tokens are free), 0 when no model was
         # needed; the chat shows the running total.
         used = result.get("usage") or {}
@@ -461,7 +452,7 @@ async def health(x_agent_secret: str | None = Header(None)):
             bank["probe_engine"] = engine.name if engine else "none"
         except Exception as err:
             bank["probe"] = f"failed: {type(err).__name__}"
-    report = {"ok": True, "index_stale": index_stale(), "levels": {lv: t.pool for lv, t in llm.TIERS.items()},
+    report = {"ok": True, "index_stale": cache.index_stale(), "levels": {lv: t.pool for lv, t in llm.TIERS.items()},
               "summaries": llm.SUMMARY_POOL, "shared_pools_today": await usage.pools(), "embeddings": engines,
               "answer_bank": bank, "models": models}
     _health.update(at=time.time(), report=report)

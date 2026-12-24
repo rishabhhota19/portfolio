@@ -382,6 +382,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         const decoder = new TextDecoder();
         let pending = ""; // a line that hasn't fully arrived yet
         let navigated = false; // this turn already took the visitor somewhere
+        let openedPath = ""; // the page it opened: named again after a "replace", it gets its note back and moves nobody
         let finished = false; // every finished turn ends with a "usage" line (api/index.py); a turn without one broke off
         let replaced = false; // the last text came whole from the server ("replace"), not streamed
         const handle = (line: string) => {
@@ -410,7 +411,8 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
             if (first && !navigated && event.auto !== false) {
               navigated = true;
               updateMessage(replyId, { opened: first.label, links: rest });
-              goTo(first.path, "agent", false); // the answer stays in view; on a phone the visitor steps out to the page
+              if (first.path !== openedPath) goTo(first.path, "agent", false); // the answer stays in view; on a phone the visitor steps out to the page
+              openedPath = first.path;
             } else updateMessage(replyId, { links: [first, ...rest].filter(Boolean) });
           } else if (event.type === "usage") {
             finished = true;
@@ -424,7 +426,8 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
           } else if (event.type === "navigate" && SITE_PATH.test(event.path)) {
             navigated = true;
             updateMessage(replyId, { opened: event.label });
-            goTo(event.path, "agent", event.focus);
+            if (event.path !== openedPath) goTo(event.path, "agent", event.focus);
+            openedPath = event.path;
           }
           updateMessage(replyId, { content: full, thought });
         };

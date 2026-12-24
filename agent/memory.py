@@ -7,8 +7,12 @@ hours after the last message and deleted at End chat, and none of it is the visi
            (loop.Turn), and the visitor's own messages come with each turn from the browser, never from here
   replies  a fingerprint (hash) of each reply the agent sent, so a reply the browser sends back can be checked as
            one the agent really wrote (loop.verified): a forged "assistant" turn is dropped, never read as ours
+  cleared  a fingerprint (hash) of a message Gate 1's words refused and the judge cleared (JUDGE=rescue): a pasted job
+           description that was answered once. The browser sends it again with every later question, and without this
+           the rules would drop it from the conversation they had just been overruled on
   tokens   the conversation's spend so far, for economy mode (graph.recall)
-Nothing of a question is kept, not even the search words a model wrote from it. A visitor in distress leaves nothing.
+Nothing of a question is kept in words, not even the search words a model wrote from it. A visitor in distress leaves
+nothing.
 It's plain JSON, so any model continues it, any Vercel instance reads it, and when Redis is unreachable the agent
 answers from the transcript alone (and, with no fingerprints to check against, from the visitor's messages only).
 """
@@ -53,6 +57,7 @@ def fingerprint(reply: str) -> str:
 class Memory:
     pages: list[dict] = field(default_factory=list)  # per earlier turn: {"read": [[label, path], …], "shown": path}
     replies: list[str] = field(default_factory=list)  # fingerprints of the replies sent, oldest first
+    cleared: list[str] = field(default_factory=list)  # fingerprints of the visitor's messages the judge cleared
     turns: int = 0
     tokens: int = 0
 
@@ -64,6 +69,10 @@ class Memory:
         """Did the agent send this reply in this conversation?"""
         return fingerprint(reply) in self.replies
 
+    def was_cleared(self, message: str) -> bool:
+        """Did the judge clear exactly this message in this conversation, after the rules refused it?"""
+        return fingerprint(message) in self.cleared
+
     def notes(self, turns: int = MAX_TURNS) -> str:
         """The block the writer sees: what each earlier turn read and showed, oldest first; the newest `turns` of them."""
         lines = []
@@ -73,8 +82,9 @@ class Memory:
             lines.append("- " + "; ".join(part for part in (f"read {read}" if read else "", f"showed {shown}" if shown else "") if part))
         return "\n".join(lines)
 
-    def remember(self, read: list[tuple[str, str]], shown: str, tokens: int, reply: str) -> None:
-        """Folds a finished turn in: the pages it read and showed, its spend, its reply's fingerprint."""
+    def remember(self, read: list[tuple[str, str]], shown: str, tokens: int, reply: str, cleared: str = "") -> None:
+        """Folds a finished turn in: the pages it read and showed, its spend, its reply's fingerprint, and the question's
+        when the judge cleared it (`cleared`)."""
         self.turns += 1
         self.tokens += max(tokens, 0)
         if read or shown:
@@ -83,6 +93,9 @@ class Memory:
         if reply:
             self.replies.append(fingerprint(reply))
             del self.replies[:-MAX_REPLIES]
+        if cleared:
+            self.cleared.append(fingerprint(cleared))
+            del self.cleared[:-MAX_REPLIES]
 
 
 _local: dict[str, tuple[str, float]] = {}  # key → (json, expires at): this process only, when Redis isn't there
@@ -99,6 +112,7 @@ def _parse(raw: str) -> Memory:
         data = json.loads(raw)
         return Memory(pages=[p for p in data.get("pages") or [] if isinstance(p, dict)],
                       replies=[r for r in data.get("replies") or [] if isinstance(r, str)],
+                      cleared=[c for c in data.get("cleared") or [] if isinstance(c, str)],
                       turns=int(data.get("turns") or 0), tokens=int(data.get("tokens") or 0))
     except (ValueError, TypeError, AttributeError):
         return Memory()
