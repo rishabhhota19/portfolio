@@ -109,6 +109,12 @@ async def answered(case: dict) -> dict:
             "tried": again.tried(state), "usage": state.get("usage", {}), "steps": steps}
 
 
+def show(row: dict) -> None:
+    """A failed answer in full, with how much was searched: "missing /LCSNet/" alone doesn't say what he said instead."""
+    wrote = next((s for s in reversed(row["steps"]) if s["step"] == "respond"), {})
+    print(f"      rounds {wrote.get('rounds')}, searches {wrote.get('searches')}\n      | " + row["answer"].replace("\n", "\n      | "))
+
+
 async def main() -> int:
     ids = [a for a in sys.argv[1:] if not a.startswith("--") and not a.endswith(".jsonl")]
     out = next((Path(a) for a in sys.argv[1:] if a.endswith(".jsonl")), None)
@@ -123,10 +129,13 @@ async def main() -> int:
             # miss of form (too long, no next step, a missing name) is asked once more and fails only if it fails
             # twice. An invented number or a role sold dishonestly gets no second ask.
             print(f"again {case['id']:<12} first answer by {row['model'].split('/')[-1]}: {'; '.join(row['why'])}")
+            show(row)
             await again.wait(row, DELAY_SECONDS)
             row = {**await answered(case), "first_why": row["why"]}
         mark = "NO MODEL" if row["model"] in graph.UNANSWERED else "ok  " if not row["why"] else "FAIL"
         print(f"{mark:<5} {case['id']:<12} {row['level']:<3} {row['model'][:34]:<34} {'; '.join(row['why'])}")
+        if row["why"]:
+            show(row)
         await asyncio.sleep(DELAY_SECONDS)
         return row
 
