@@ -1,6 +1,6 @@
 # The RAGAS scores (python -m evals.ragas_eval), in an environment of their own: RAGAS needs other versions of the
 # packages the site runs. These are the versions the script was last run with.
-ragas==0.4.3
+ragas==0.4.4
 openai==1.109.1
 langchain-community==0.4.2
-langchain-openai==1.1.9
+langchain-openai==1.8.11
