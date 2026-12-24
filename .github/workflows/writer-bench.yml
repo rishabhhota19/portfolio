@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: Model names from agent/llm.py, space-separated
+        description: "Model names from agent/llm.py, space-separated, then any option of the bench (--only jd-research,compare --times 3)"
         default: groq-qwen groq-120b
 
 permissions:
