@@ -1,5 +1,5 @@
 {
- "version": "f8d439f11ab4",
+ "version": "3df857d0ed01",
  "providers": {
   "groq": {
    "url": "https://api.groq.com/openai/v1",
@@ -428,9 +428,9 @@
     "gemini-lite-3.5",
     "cf-scout",
     "gemini-gemma-26b",
+    "nv-nemotron-super",
     "nv-nemotron-lightning",
     "groq-120b",
-    "nv-nemotron-super",
     "groq-qwen",
     "cf-gemma",
     "cf-llama70b",
