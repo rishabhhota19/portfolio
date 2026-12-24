@@ -4,7 +4,7 @@ import { isBot } from "@/lib/server/bot";
 import { sendLeadEmail } from "@/lib/server/email";
 import * as events from "@/lib/server/events";
 import { ipHash, requestMeta, verifyChatToken } from "@/lib/server/request";
-import { addChat, firstLog } from "@/lib/server/session";
+import { addChat, addTyped, firstLog } from "@/lib/server/session";
 import { logSession } from "@/lib/server/sheets";
 import { allow, envNumber, spendDailyBudget } from "@/lib/server/store";
 import { json, leadRequest } from "@/lib/server/validate";
@@ -14,6 +14,7 @@ export const maxDuration = 60;
 
 const SUMMARY_BUDGET = envNumber("DAILY_SUMMARY_BUDGET", 400);
 const SUMMARIES_PER_CHAT = 3;
+const SUMMARY_MS = 12_000; // the lead's email waits for it
 
 const settled = <T,>(r: PromiseSettledResult<T>, fallback: T): T => {
   if (r.status === "fulfilled") return r.value;
@@ -48,7 +49,14 @@ export async function POST(req: Request) {
 
   const sessionId = data.sessionId ?? data.conversationId;
   const meta = requestMeta(req);
+  await addTyped(sessionId, { visitorName: data.lead.name, email: data.lead.email, company: data.lead.company, role: data.lead.role });
   after(async () => {
+    // The lead itself first, as it was typed: everything after it (a summary, the email, the Sheet) can be slow or fail.
+    await events.record(
+      { type: "lead", sid: sessionId, name: data.lead.name, email: data.lead.email, company: data.lead.company,
+        role: data.lead.role, note: data.lead.note.slice(0, 300), page: data.page },
+      { leads: 1 },
+    );
     const s =
       data.messages.length &&
       // The lead is always kept; the model summary only for a chat that went through /api/chat (signed token).
@@ -56,9 +64,9 @@ export async function POST(req: Request) {
       (await allow(`sum:conv:${data.conversationId}`, SUMMARIES_PER_CHAT, 86_400)) &&
       (await spendDailyBudget(SUMMARY_BUDGET, "budget-summary"))
         ? // The chat only: the model is told that the form was filled in, never what was typed into it.
-          await summarizeChat(req, sessionId, data.messages, { sharedDetails: true })
+          await summarizeChat(req, sessionId, data.messages, { sharedDetails: true, timeoutMs: SUMMARY_MS })
         : plainSummary(data.messages);
-    // allSettled: the lead's dashboard record, Sheet row and email never fail because a side step (notes, usage) did.
+    // allSettled: the lead's Sheet row and email never fail because a side step (notes, usage) did.
     const [chatR, usageR, networkR] = await Promise.allSettled([
       addChat(sessionId, data.conversationId, total, { ...s, intent: s.intent || "Hiring — exploring" }),
       sessionUsage(req, sessionId),
@@ -79,34 +87,26 @@ export async function POST(req: Request) {
       console.error("[lead] email failed:", err);
       return false;
     });
-    const sent = await Promise.allSettled([
-      events.record(
-        { type: "lead", sid: sessionId, name: data.lead.name, email: data.lead.email, company: data.lead.company || s.company || "",
-          role: data.lead.role || s.role || "", note: (data.lead.note ?? "").slice(0, 300), page: data.page },
-        { leads: 1 },
-      ),
-      logSession(
-        {
-          sessionId,
-          startedAt: data.startedAt,
-          lastSeen: data.endedAt,
-          ...whereAndDevice(req),
-          network,
-          ...chat,
-          ...usage,
-          chatEndReason: "Lead submitted",
-          leadShared: "Yes",
-          visitorName: data.lead.name,
-          email: data.lead.email,
-          phone: data.lead.phone,
-          company: data.lead.company || s.company,
-          role: data.lead.role || s.role,
-          recruiterNote: data.lead.note,
-        },
-        { notify: !mailed },
-      ),
-    ]);
-    for (const r of sent) if (r.status === "rejected") console.error("[lead] delivery step failed:", r.reason);
+    await logSession(
+      {
+        sessionId,
+        startedAt: data.startedAt,
+        lastSeen: data.endedAt,
+        ...whereAndDevice(req),
+        network,
+        ...chat,
+        ...usage,
+        chatEndReason: "Lead submitted",
+        leadShared: "Yes",
+        visitorName: data.lead.name,
+        email: data.lead.email,
+        phone: data.lead.phone,
+        company: data.lead.company || s.company,
+        role: data.lead.role || s.role,
+        recruiterNote: data.lead.note,
+      },
+      { notify: !mailed },
+    ).catch((err) => console.error("[lead] sheet row failed:", err));
   });
 
   return json({ ok: true });

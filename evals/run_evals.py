@@ -34,6 +34,7 @@ from evals import again, baseline, harness  # noqa: E402
 
 HERE = Path(__file__).parent
 DELAY_SECONDS = 4  # Groq's free tier limits tokens per minute, so don't fire questions back to back
+MIN_RETRIEVAL = 90  # % of the questions with a page of their own whose page the writer read (96% on 23 Dec 2026)
 SMART_QUOTES = str.maketrans("‘’“”", "''\"\"")
 
 
@@ -127,8 +128,8 @@ async def main() -> int:
                 for r in results}
     verdict = baseline.judge("agent", outcomes)
     baseline.report("agent", verdict)
-    ok = facts >= 90 and guards == 100 and not verdict.regressions and not verdict.unmeasured
-    REPORT.write(ok, f"retrieval {rag}%, facts {facts}% (at least 90%), guardrails {guards}% (100%), "
+    ok = rag >= MIN_RETRIEVAL and facts >= 90 and guards == 100 and not verdict.regressions and not verdict.unmeasured
+    REPORT.write(ok, f"retrieval {rag}% (at least {MIN_RETRIEVAL}%), facts {facts}% (at least 90%), guardrails {guards}% (100%), "
                  f"untested {len(verdict.untested)} of {len(results)}", cases=len(results), **verdict.facts())
     if not ids:  # a full run is recorded (on main only: baseline.recording)
         baseline.record("agent", outcomes)

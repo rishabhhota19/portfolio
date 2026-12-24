@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 import { PageIntro, StatusChip } from "@/components/site/bits";
-import { publications } from "@/lib/content";
+import { papersLine, publications } from "@/lib/content";
 
 export const metadata: Metadata = pageMetadata({
   title: "Research",
-  description: "Published papers and papers on the way: medical imaging, quantum-inspired attention, decision support.",
+  description: `${papersLine}: medical-imaging segmentation, quantum-inspired attention for Vision Transformers, and clinical decision support.`,
   path: "/publications",
 });
 
@@ -13,7 +13,7 @@ export default function PublicationsPage() {
   return (
     <>
       <PageIntro label="Research & publications" title={<>Papers, <em className="text-accent">published and on the way.</em></>}>
-        Three papers published, one presented and six more on the way: medical-imaging segmentation, quantum self-attention for Vision Transformers, and clinical decision support.
+        {papersLine}: medical-imaging segmentation, quantum self-attention for Vision Transformers, and clinical decision support.
       </PageIntro>
       <ol className="mx-auto max-w-6xl divide-y divide-rule border-y border-rule px-5 sm:px-8">
         {publications.map((p, i) => (
@@ -32,7 +32,7 @@ export default function PublicationsPage() {
               </p>
               {p.link ? (
                 <a href={p.link} target="_blank" rel="noreferrer" data-umami-event="paper_click" data-umami-event-paper={p.slug} className="link-underline text-sm text-accent">
-                  Read the paper ↗
+                  {p.linkLabel} ↗
                 </a>
               ) : null}
             </div>

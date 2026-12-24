@@ -1,5 +1,6 @@
 import "server-only";
 import type { ChatSummary } from "@/lib/server/agent";
+import type { SessionRow } from "@/lib/server/sheets";
 import { firstTime, store } from "@/lib/server/store";
 
 // What happened during a visit. A visitor can end a chat and start another, so each chat's summary is
@@ -17,6 +18,23 @@ export async function firstLog(conversationId: string, messages: number, pause: 
   if (pause) return firstTime(`${end}:pause`, 86_400);
   const [first] = await Promise.all([firstTime(end, 86_400), firstTime(`${end}:pause`, 86_400)]);
   return first;
+}
+
+type Contact = Partial<Pick<SessionRow, "visitorName" | "email" | "company" | "role">>;
+const TYPED_KEPT = 86_400;
+
+/** Remembers for a day WHICH contact fields a visitor filled in on a form (the names of the fields, never the words):
+ * what they typed about themselves always beats what a model picked out of their chat. */
+export async function addTyped(sessionId: string, contact: Contact) {
+  const before = (await store.get(`typed:${sessionId}`)) ?? "";
+  const typed = new Set([...before.split(","), ...Object.entries(contact).filter(([, v]) => v).map(([k]) => k)].filter(Boolean));
+  await store.set(`typed:${sessionId}`, [...typed].join(","), TYPED_KEPT);
+}
+
+/** The contact details a chat's summary may still fill in: the ones the visitor left blank or was never asked for. */
+export async function untyped(sessionId: string, fromChat: Contact): Promise<Contact> {
+  const typed = new Set(((await store.get(`typed:${sessionId}`)) ?? "").split(","));
+  return Object.fromEntries(Object.entries(fromChat).filter(([k]) => !typed.has(k)));
 }
 
 type ChatNote = { id: string; messages: number; intent: string; topics: string; summary: string; followUp: string; byModel?: boolean };

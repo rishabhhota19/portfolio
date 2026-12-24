@@ -13,7 +13,7 @@ import re
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from . import llm, router, usage
+from . import guard, llm, router, usage
 from .prompts import SUMMARY_PROMPT
 
 TIER = llm.Tier(chunks=0, history=0, max_tokens=300, effort="low", timeout=15, pool=llm.SUMMARY_POOL)
@@ -25,6 +25,10 @@ SHARED_DETAILS = ("\n(After this the visitor filled in the contact form so Risha
 
 
 async def summarize(messages: list[dict], session_id: str = "", shared_details: bool = False) -> dict:
+    # Someone in distress got the care reply: what they said goes to no other model and into no Sheet, whatever ended
+    # the chat (closing it, a lead, a booking). The gateway's plain summary counts messages and quotes none.
+    if any(m["role"] != "user" and guard.CARE in m["content"] for m in messages):
+        return NO_SUMMARY
     transcript = "\n".join(f"{'Visitor' if m['role'] == 'user' else 'Agent'}: {m['content']}" for m in messages)
     if shared_details:
         transcript += SHARED_DETAILS

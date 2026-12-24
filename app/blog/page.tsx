@@ -6,7 +6,7 @@ import { posts } from "@/lib/content";
 
 export const metadata: Metadata = pageMetadata({
   title: "Writing",
-  description: "Notes on agents, RAG, LLM systems and research by Rishabh Hota.",
+  description: "Field notes by Rishabh Hota on building AI agents, retrieval (RAG), evals and guardrails, and on taking research into production.",
   path: "/blog",
 });
 

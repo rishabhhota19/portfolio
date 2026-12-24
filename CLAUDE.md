@@ -88,10 +88,11 @@ owner actions is in `docs/handoff/OPEN-PROBLEMS.md`.
 4. `npm run dev` (portfolio) and `npm run agent` (Python agent on :8000); `npm run dev` in into-the-agent (port 5177).
 
 ## How things are verified
-- Portfolio: CI workflow "Agent index + evals" (GitHub Actions, ~25–50 min) rebuilds the search index and runs the evals
-  (retrieval, facts, guardrails, "selling by showing", recruiter cases). If it fails, the index is NOT updated. It has
-  been red since 27 Nov; see OPEN-PROBLEMS. The index is built only there: never commit `agent/data` built on Apple
-  silicon (its int8 vectors differ from x86).
+- Portfolio: "Checks" (GitHub Actions, ~3 min, no keys) runs the tests, types, lint and a start of the Python agent on
+  every pull request. "Agent index + evals" (~40 min, main only, spends free model quota) rebuilds the search index and
+  runs the evals (retrieval, facts, guardrails, "selling by showing", recruiter cases). If it fails, the index is NOT
+  updated. The index is built only there: never commit `agent/data` built on Apple silicon (its int8 vectors differ
+  from x86). Merge related changes close together: each push to main that touches the chat's path queues a full run.
 - Live checks: Playwright with real Chrome (`channel="chrome"`, `--disable-features=AsyncDns`). The live chat blocks
   headless browsers (BotID): test the chat in his real Chrome. 3D tests: add any `tier` query (`?tier=full`) to skip
   the speed gate, and go through https://rishabh-hota.vercel.app/3d: scripted requests to into-the-agent.vercel.app hit

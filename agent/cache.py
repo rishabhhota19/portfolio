@@ -1,22 +1,22 @@
 """L0 answers — instant, no LLM tokens, and still working when every model is busy. Two kinds, first questions only
 (later ones depend on the chat so far):
 
-  - exact cache (Redis, a day): the same question again, word for word. Only answers that passed every gate are put
-    here (graph.check, Gate 5), so a bad answer can't be repeated to the next visitor. It belongs to the deployed site:
-    evals and local runs neither read it (they test the live pipeline) nor write it (no visitor is served their answers).
+  - exact cache (Redis): the same question again, word for word. Only answers that passed every gate and the fact check
+    are put here (graph.check, Gate 5), so a bad answer can't be repeated to the next visitor. They are kept until the
+    site changes, and then all of the old version's go at once (_retire). It belongs to the deployed site: evals and
+    local runs neither read it (they test the live pipeline) nor write it (no visitor is served their answers).
   - answer bank (agent/data/answers.*, built by `python -m agent.build_answers`): common questions asked any way at
     all. Each canonical question has paraphrases; a new question whose embedding is clearly nearest one intent, and
     which says nothing that intent's phrasings don't, gets its answer — written by the agent and checked against the
     evals before it went in. No model reads the question first, so anything else goes to the writer.
 
 Both are keyed to a hash of the site's content and of everything fixed the live writer reads (its prompt and its tools),
-so editing any of them retires old answers automatically.
+so editing any of them retires old answers automatically. The exact cache is keyed to the search index too, and stores
+nothing while that index is older than the content (index_stale): an answer written from old passages would outlive them.
 """
 
 import hashlib
 import json
-import re
-import time
 import unicodedata
 from functools import lru_cache
 
@@ -29,7 +29,6 @@ from .embeddings import TAG
 from .research import TOOLS
 from .usage import _client as redis_client
 
-TTL = 86_400
 
 
 def answer_content(knowledge: dict) -> dict:
@@ -46,26 +45,57 @@ def answer_content(knowledge: dict) -> dict:
 # tools or closing lines, so an edit to those left stale answers in the bank: audit M13.)
 WRITER_TOOLS = json.dumps([convert_to_openai_tool(t) for t in TOOLS], sort_keys=True)
 VERSION = hashlib.sha1((json.dumps(answer_content(KNOWLEDGE), sort_keys=True) + prompts.VERSION + WRITER_TOOLS).encode()).hexdigest()[:10]
-_memory: dict[str, tuple[str, float]] = {}
+_memory: dict[str, str] = {}  # this instance's own copy, when Redis isn't there
 
 # ── exact cache ─────────────────────────────────────────────────────────────
 
 
 MAX_CACHED = 160  # characters: the site's suggested questions are all shorter; long ones are too specific to repeat
+MAX_KEPT = 3000  # answers a version may keep (about 5 MB): nobody can fill the store with made-up questions
+PREVIEW_TTL = 86_400  # seconds: a preview deployment's answers go by themselves
 
 
 def _words(text: str) -> list[str]:
-    # "Where did he study??" = "where did he study". Letters of every script count, so text in another language can't
-    # vanish from the key and make an edited question look like a common one.
-    return re.sub(r"[\W_]+", " ", unicodedata.normalize("NFKC", text).casefold()).split()
+    """The question's words, for comparing two questions: "Where did he study??" = "where did he study". Letters, digits
+    and vowel marks of every script count, so a question in Hindi can't lose the part that makes it another question,
+    and so do + and #: C, C++ and C# are three questions."""
+    kept = (c if c.isalnum() or c in "+#" or unicodedata.category(c)[0] == "M" else " " for c in unicodedata.normalize("NFKC", text).casefold())
+    return "".join(kept).split()
 
 
-def _key(question: str) -> str:
-    return f"ans:v3:{VERSION}:{hashlib.sha1(' '.join(_words(question)).encode()).hexdigest()[:16]}"
+def _stamps() -> dict:
+    try:
+        return json.loads((DATA_DIR / "embeddings" / "stamps.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def knowledge_stamp() -> str:
+    """Which content this is (knowledge.json), as build_index writes it beside the index. Line endings don't count: a
+    checkout on Windows holds the same content."""
+    return hashlib.sha1((DATA_DIR / "knowledge.json").read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16]
+
+
+def index_stale() -> bool | None:
+    """Was the search index built from the content this instance serves? A content push deploys at once and the index
+    follows only when CI commits it (or never, if an eval fails): until then retrieval runs on the old chunks. None =
+    the index predates the stamp and can't say."""
+    built_from = _stamps().get("knowledge")
+    return built_from != knowledge_stamp() if built_from else None
+
+
+STALE = index_stale()  # the files don't change while an instance runs
+# Everything a stored answer depends on: the content and the writer's prompt and tools (VERSION), and the search index.
+ANSWERS = f"ans:v4:{VERSION}:{str(_stamps().get('data', ''))[:10]}"  # one Redis hash holds a version's answers
+VERSIONS = "ans:versions"  # which such hashes exist
+
+
+def _field(question: str) -> str:
+    return hashlib.sha256(" ".join(_words(question)).encode()).hexdigest()[:24]
 
 
 def cacheable(question: str) -> bool:
-    return len(question.strip()) <= MAX_CACHED
+    return len(question.strip()) <= MAX_CACHED and any(c.isalnum() for c in question)
 
 
 def on() -> bool:
@@ -76,31 +106,54 @@ def on() -> bool:
 
 
 async def get(question: str) -> dict | None:
-    """{"text": answer, "links": [...]} or None."""
-    if not on():
+    """{"text": answer, "links": [...], "book": whether it opened the booking card} or None."""
+    if not cacheable(question) or not on():
         return None
-    key, redis, raw = _key(question), redis_client(), None
+    field, redis, raw = _field(question), redis_client(), None
     if redis:
         try:
-            raw = await redis.get(key)
+            raw = await redis.hget(ANSWERS, field)
         except Exception as err:
             print(f"[cache] redis read failed: {err}")
-    if raw is None and (hit := _memory.get(key)) and hit[1] > time.time():
-        raw = hit[0]
+    raw = raw or _memory.get(field)
     return json.loads(raw) if raw else None
 
 
-async def put(question: str, text: str, links: list[dict]) -> None:
-    if not cacheable(question) or not on():
+async def put(question: str, text: str, links: list[dict], book: bool = False) -> None:
+    if not cacheable(question) or not on() or STALE:
         return
-    key, redis, raw = _key(question), redis_client(), json.dumps({"text": text, "links": links})
+    field, redis, raw = _field(question), redis_client(), json.dumps({"text": text, "links": links, "book": book})
     if redis:
         try:
-            await redis.set(key, raw, ex=TTL)
+            if await redis.hlen(ANSWERS) < MAX_KEPT:
+                await redis.hset(ANSWERS, field, raw)
+                await _retire(redis)
             return
         except Exception as err:
             print(f"[cache] redis write failed: {err}")
-    _memory[key] = (raw, time.time() + TTL)
+    if len(_memory) < MAX_KEPT:
+        _memory[field] = raw
+
+
+_retired = False  # this instance has looked for old versions' answers
+
+
+async def _retire(redis) -> None:
+    """Answers are kept until the site changes, then the old version's are deleted: the first answer a new version stores
+    deletes every other version's. Only the live site does this (a preview is another version, and must not delete the
+    live one's), once per instance. A preview's own answers expire after a day."""
+    global _retired
+    if _retired:
+        return
+    _retired = True
+    if env("VERCEL_ENV") != "production":
+        await redis.expire(ANSWERS, PREVIEW_TTL)
+        return
+    await redis.sadd(VERSIONS, ANSWERS)
+    if old := [name for name in await redis.smembers(VERSIONS) if name != ANSWERS]:
+        await redis.delete(*old)
+        await redis.srem(VERSIONS, *old)
+        print(f"[cache] the site changed: deleted the answers of {len(old)} older version(s)")
 
 
 # ── answer bank ─────────────────────────────────────────────────────────────

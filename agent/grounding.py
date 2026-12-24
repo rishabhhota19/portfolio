@@ -187,9 +187,12 @@ async def hedged(models: list, fit, exclude: str = "") -> "router.Answer | None"
     asked too and whichever replies first is used (both caught 5/5 planted mistakes, 22 Nov 2026). The slower call is
     not cancelled (that would skip the router's quota bookkeeping); it finishes in the background. When neither has a
     reply (no budget, errors), the rest of the pool is tried in order."""
+    # With a visitor waiting (a deadline), nobody waits for a new minute's limits: the answer is already on their screen,
+    # and its links and the next question wait for this check. The bank build has no deadline and can wait.
+    patient = usage.time_left() is None
     if gateway.enabled():  # the gateway walks the checker pool itself
-        return await router.run(models, TIER, fit, role="checker", exclude=exclude)
-    ask = lambda pool: asyncio.ensure_future(router.run(pool, TIER, fit))  # noqa: E731
+        return await router.run(models, TIER, fit, role="checker", exclude=exclude, patient=patient)
+    ask = lambda pool: asyncio.ensure_future(router.run(pool, TIER, fit, patient=patient))  # noqa: E731
     first, second, rest = models[:1], models[1:2], models[2:]
     pending = {ask(first)} if first else set()
     if pending:
@@ -206,4 +209,4 @@ async def hedged(models: list, fit, exclude: str = "") -> "router.Answer | None"
                     _background.add(slower)
                     slower.add_done_callback(_background.discard)
                 return reply
-    return await router.run(rest, TIER, fit) if rest else None
+    return await router.run(rest, TIER, fit, patient=patient) if rest else None

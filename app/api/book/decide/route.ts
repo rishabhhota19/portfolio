@@ -11,28 +11,33 @@ export const maxDuration = 30;
 const body = z.object({ id: z.string().regex(/^[a-v0-9]{5,64}$/), a: z.enum(["approve", "decline", "look"]), t: z.string().max(100) });
 
 /**
- * Rishabh's answer to a call request, from the links in his email (app/book/decide). The link's signature is the
- * permission. "look" only reads the request, so the page can show who and when before he decides.
+ * Rishabh's answer to a call request, from the links in his email (app/book/decide). A link's signature is the
+ * permission, for either answer. "look" only reads the request, so the page can show who and when before he decides.
  */
 export async function POST(req: Request) {
-  if (!(await allow(`book:decide:ip:${ipHash(req)}`, 30, 3600))) return json({ ok: false, error: "rate_limited" }, 429);
+  if (!(await allow(`book:decide:ip:${ipHash(req)}`, 30, 3600))) return json({ ok: false, error: "rate_limited", message: "Too many tries in a row. Wait a few minutes, then try again." }, 429);
   const parsed = body.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return json({ ok: false, error: "bad_request" }, 400);
+  if (!parsed.success) return json({ ok: false, error: "forbidden", message: "This link isn't complete. Open it again from the email." }, 400);
   const { id, a, t } = parsed.data;
-  // Looking needs either link; deciding needs that decision's own link.
-  const allowed = a === "look" ? verifyDecision(id, "approve", t) || verifyDecision(id, "decline", t) : verifyDecision(id, a, t);
-  if (!allowed) return json({ ok: false, error: "forbidden", message: "This link isn't valid." }, 403);
-
-  const request = await pending(id);
-  if (!request) {
-    const message = `This request was already decided, lapsed after ${RULES.holdHours} hours without an answer, or was removed from your calendar.`;
-    return json({ ok: false, error: "gone", message }, 410);
+  // Either link opens the page, and the page offers both answers: both links came in the same email, to him.
+  if (!verifyDecision(id, "approve", t) && !verifyDecision(id, "decline", t)) {
+    return json({ ok: false, error: "forbidden", message: "This link isn't valid." }, 403);
   }
-  const when = istLabel(request.start);
-  const view = { name: request.name, company: request.company, email: request.email, topic: request.topic, when };
-  if (a === "look") return json({ ok: true, request: view });
 
   try {
+    const request = await pending(id);
+    if (!request) {
+      const message = `This request was already decided, lapsed after ${RULES.holdHours} hours without an answer, or was removed from your calendar.`;
+      return json({ ok: false, error: "gone", message }, 410);
+    }
+    const when = istLabel(request.start);
+    if (request.late) {
+      const message = `That time has passed (${when}), so the request was taken off your calendar. You can write to ${request.name} at ${request.email}.`;
+      return json({ ok: false, error: "gone", message }, 410);
+    }
+    const view = { name: request.name, company: request.company, email: request.email, topic: request.topic, when };
+    if (a === "look") return json({ ok: true, request: view });
+
     if (a === "approve") {
       const { meet } = await approve(request);
       return json({ ok: true, done: "approved", request: view, meet });
@@ -48,6 +53,6 @@ export async function POST(req: Request) {
     return json({ ok: true, done: "declined", request: view, mailed });
   } catch (err) {
     Sentry.captureException(err);
-    return json({ ok: false, error: "unavailable", message: "Google Calendar didn't answer. Try the link again in a minute." }, 503);
+    return json({ ok: false, error: "unavailable", message: "Google Calendar didn't answer. Try again in a minute." }, 503);
   }
 }

@@ -1,0 +1,14 @@
+{
+  // Typecheck: npx tsc -p cloudflare/warm (part of npm run typecheck). Workers' own types: ../gateway/runtime.d.ts.
+  "compilerOptions": {
+    "target": "es2024",
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "files": ["../gateway/runtime.d.ts", "worker.ts", "watchdog.ts"]
+}

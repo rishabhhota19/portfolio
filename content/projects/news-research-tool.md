@@ -7,6 +7,9 @@ tags: [RAG, NLP, Web scraping]
 featured: false
 order: 11
 keywords: [news, research tool, scraping, web scraping, rag, nlp, search]
+links:
+  - label: "See the code on GitHub"
+    url: "https://github.com/rishabhhota19/news-research-tool"
 skills: ["NLP", "Retrieval-Augmented Generation (RAG & Graph RAG)", "Python", "Generative AI", "GenAI Applications"]
 ---
 

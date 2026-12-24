@@ -32,7 +32,7 @@ Reviewed changes (a commit, never CI):
 
 CI runs the model evals in parallel lanes (.github/workflows/agent.yml), each recording into its own copy of the file;
 the last job folds them back into one:
-    python -m evals.baseline merge <lane copy>...              # each eval's record from the lane that ran it
+    python -m evals.baseline merge --start <file the lanes began with> <lane copy>...
 """
 
 import json
@@ -138,17 +138,20 @@ def record(name: str, outcomes: dict[str, str]) -> list[str]:
     return changes
 
 
-def merge(copies: list[str]) -> None:
-    """Every lane starts from the same file and records only the evals it ran: an eval's record that differs from the
-    starting file is that lane's, so it wins. Quarantine is never written by CI, so it stays as committed."""
-    data, base = load(), load()["evals"]
-    start = json.dumps(data, sort_keys=True)
+def merge(copies: list[str], start: str = "") -> None:
+    """Every lane starts from the same file (`start`) and records only the evals it ran: an eval's record that differs
+    from that file is the lane's, so it goes into the file as main has it now. A record that changed on main meanwhile
+    is a reviewed reset (CI's own runs wait for each other): it stands. Quarantine is never written by CI."""
+    data = load()
+    before = json.dumps(data, sort_keys=True)
+    now = json.loads(before)["evals"]
+    began = json.loads(Path(start).read_text(encoding="utf-8"))["evals"] if start else now
     for copy in copies:
         lane = json.loads(Path(copy).read_text(encoding="utf-8"))
         for name, rec in lane.get("evals", {}).items():
-            if rec != base.get(name):
+            if rec != began.get(name) and now.get(name) == began.get(name):
                 data["evals"][name] = rec
-    if json.dumps(data, sort_keys=True) != start:
+    if json.dumps(data, sort_keys=True) != before:
         save(data)
         print(f"baseline: merged {len(copies)} lane(s)")
 
@@ -156,7 +159,8 @@ def merge(copies: list[str]) -> None:
 def main(argv: list[str]) -> int:
     command, *args = argv or ["show"]
     if command == "merge":
-        merge(args)
+        start = args[1] if args[:1] == ["--start"] else ""
+        merge(args[2:] if start else args, start)
         return 0
     data = load()
     if command == "show":

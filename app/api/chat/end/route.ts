@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { forgetChat, plainSummary, sessionUsage, summarizeChat } from "@/lib/server/agent";
 import * as events from "@/lib/server/events";
 import { ipHash, verifyChatToken } from "@/lib/server/request";
-import { addChat, firstLog } from "@/lib/server/session";
+import { addChat, firstLog, untyped } from "@/lib/server/session";
 import { logSession } from "@/lib/server/sheets";
 import { allow, allowNearby, envNumber, firstTime, spendDailyBudget } from "@/lib/server/store";
 import { endRequest, json } from "@/lib/server/validate";
@@ -60,10 +60,11 @@ export async function POST(req: Request) {
     const s = useLlm
       ? await summarizeChat(req, sessionId, data.messages, { conversationId: data.conversationId })
       : plainSummary(data.messages, pause ? "Chat paused (switched away). " : verified ? "" : "Quick answers only. ");
-    const [chat, usage, firstEnd] = await Promise.all([
+    const [chat, usage, firstEnd, contact] = await Promise.all([
       addChat(sessionId, data.conversationId, total, s),
       sessionUsage(req, sessionId),
       firstTime(`chat1:${data.conversationId}`, 86_400), // a chat can end twice (tab switch, then close): count it once
+      untyped(sessionId, { visitorName: s.visitorName, email: s.email, company: s.company, role: s.role }),
       // An end with no model summary is still the end: the agent forgets the chat (summarizeChat does it otherwise).
       !useLlm && !pause && verified ? forgetChat(req, data.conversationId) : undefined,
     ]);
@@ -81,10 +82,7 @@ export async function POST(req: Request) {
         ...chat,
         ...usage,
         chatEndReason: REASON_LABEL[data.reason],
-        visitorName: s.visitorName,
-        email: s.email,
-        company: s.company,
-        role: s.role,
+        ...contact,
       }),
     ]);
   });

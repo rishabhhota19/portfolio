@@ -80,6 +80,11 @@ export class Stats extends DurableObject<Env> {
     this.sql.exec("DELETE FROM days WHERE day < ?", day(now - KEEP_DAYS * 86_400_000));
     this.sql.exec("DELETE FROM visits WHERE at < ?", now - 2 * 86_400_000);
     this.sql.exec("DELETE FROM leads WHERE at < ?", now - 90 * 86_400_000);
+    // The feed holds a copy of each lead (its name, email and note): gone after 90 days too, as the privacy page says.
+    this.sql.exec(
+      "DELETE FROM feed WHERE CASE WHEN json_valid(json) THEN json_extract(json, '$.type') = 'lead' AND json_extract(json, '$.t') < ? END",
+      now - 90 * 86_400_000,
+    );
     this.sql.exec("DELETE FROM live WHERE last < ?", now - 600_000);
   }
 

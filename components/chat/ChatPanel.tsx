@@ -19,6 +19,7 @@ import {
   type Lead,
   type LeadRequest,
 } from "@/lib/chat-types";
+import { LazyPart } from "@/components/site/LazyPart";
 import { agentCoversPage, useWideScreen } from "./agent-state";
 import { AgentTabs } from "./AgentTabs";
 import type { PendingQuestion } from "./ChatLauncher";
@@ -96,7 +97,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
   const [input, setInput] = useState("");
   const [showLead, setShowLead] = useState(false);
   const [leadSent, setLeadSent] = useState(false);
-  const [booking, setBooking] = useState<{ topic: string } | null>(null); // the booking card is open in the chat
+  const [booking, setBooking] = useState<{ topic: string; chat: number } | null>(null); // the booking card is open in the chat (chat: which one)
   const [booked, setBooked] = useState(false);
   const bookedRef = useRef(false); // read by the stream handler, which outlives a render
   useEffect(() => {
@@ -110,6 +111,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
 
   const conversation = useRef<{ id: string; startedAt: string } | null>(null);
   const token = useRef<string | null>(null);
+  const chatNo = useRef(0); // goes up at End chat: a reply that was still on its way then belongs to the old chat, not the new
   const logged = useRef({ count: 0, ended: false }); // how much of this chat the server has, and whether as its end
   const messagesRef = useRef<UiMessage[]>([]);
   const abortRef = useRef<AbortController | null>(null);
@@ -380,6 +382,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         const decoder = new TextDecoder();
         let pending = ""; // a line that hasn't fully arrived yet
         let navigated = false; // this turn already took the visitor somewhere
+        let openedPath = ""; // the page it opened: named again after a "replace", it gets its note back and moves nobody
         let finished = false; // every finished turn ends with a "usage" line (api/index.py); a turn without one broke off
         let replaced = false; // the last text came whole from the server ("replace"), not streamed
         const handle = (line: string) => {
@@ -408,21 +411,23 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
             if (first && !navigated && event.auto !== false) {
               navigated = true;
               updateMessage(replyId, { opened: first.label, links: rest });
-              goTo(first.path, "agent", false); // the answer stays in view; on a phone the visitor steps out to the page
+              if (first.path !== openedPath) goTo(first.path, "agent", false); // the answer stays in view; on a phone the visitor steps out to the page
+              openedPath = first.path;
             } else updateMessage(replyId, { links: [first, ...rest].filter(Boolean) });
           } else if (event.type === "usage") {
             finished = true;
             setTokens((t) => t + (Number(event.tokens) || 0));
           } else if (event.type === "book") {
             // The question that led here is what they want to talk about; they can change it in the card.
-            if (!bookedRef.current) setBooking({ topic: text.length > 12 ? text.slice(0, 600) : "" });
+            if (!bookedRef.current) setBooking({ topic: text.length > 12 ? text.slice(0, 600) : "", chat: chatNo.current });
           } else if (event.type === "ui") {
             navigated = true;
             moveUi(event.move);
           } else if (event.type === "navigate" && SITE_PATH.test(event.path)) {
             navigated = true;
             updateMessage(replyId, { opened: event.label });
-            goTo(event.path, "agent", event.focus);
+            if (event.path !== openedPath) goTo(event.path, "agent", event.focus);
+            openedPath = event.path;
           }
           updateMessage(replyId, { content: full, thought });
         };
@@ -464,17 +469,19 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
   );
 
   const stop = () => abortRef.current?.abort();
+  const busy = status === "waiting" || status === "streaming";
 
   // Questions from "Ask the agent" buttons elsewhere on the site. The id guard makes this
-  // run once per click even when the effect re-runs (React dev double-invokes effects).
+  // run once per click even when the effect re-runs (React dev double-invokes effects). One pressed while an answer is
+  // still coming waits for it: ask() turns questions away then, and it would be lost.
   const handledQuestion = useRef<number | null>(null);
   useEffect(() => {
-    if (pendingQuestion && open && handledQuestion.current !== pendingQuestion.id) {
+    if (pendingQuestion && open && !busy && handledQuestion.current !== pendingQuestion.id) {
       handledQuestion.current = pendingQuestion.id;
       ask(pendingQuestion.text);
       onPendingHandled();
     }
-  }, [pendingQuestion, open, ask, onPendingHandled]);
+  }, [pendingQuestion, open, busy, ask, onPendingHandled]);
 
   // A ready-made question answers at once and, like a typed one, takes the visitor to the page that proves it.
   const pickStarter = (q: string, a: string, show?: PageLink) => {
@@ -488,6 +495,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
 
   const endChat = () => {
     track("chat_ended", { messages: messagesRef.current.length });
+    chatNo.current += 1;
     abortRef.current?.abort();
     wake();
     logEnd("closed_chat");
@@ -510,6 +518,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
 
   const submitLead = async (lead: Lead) => {
     const body: LeadRequest = { ...endPayload("lead_submitted"), lead };
+    const chat = chatNo.current;
     try {
       const res = await fetch("/api/lead", {
         method: "POST",
@@ -520,12 +529,13 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         const said = (await res.json().catch(() => null)) as { message?: string } | null;
         return said?.message ?? `Couldn't send that — please email ${site.email} directly.`;
       }
+      track("lead_submitted");
+      if (chat !== chatNo.current) return null; // sent, but that chat was ended meanwhile: the new one starts clean
       // The server has this much of the chat, but the chat goes on: its real end is still sent (it writes nothing
       // new for the same transcript, and tells the agent to forget the conversation).
       logged.current = { count: transcript(messagesRef.current).length, ended: false };
       setLeadSent(true);
       setShowLead(false);
-      track("lead_submitted");
       const thanks = `Thanks, ${lead.name.split(" ")[0] || "there"} — Mr. Hota has your details and will reach out at ${lead.email}.`;
       append({ role: "assistant", kind: "notice", content: thanks });
       setAnnounce(thanks);
@@ -541,7 +551,6 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
     ask(input);
   };
 
-  const busy = status === "waiting" || status === "streaming";
   const showStarters = greeted && (messages.length === 0 || status === "offline"); // they follow the greeting
   // Before the first question, beside the site: the greeting and the question field sit in the middle of the sheet,
   // and the field goes to the bottom once the conversation starts. Same elements either way, only placed differently.
@@ -551,7 +560,8 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
     const end = endPayload("lead_submitted");
     return { sessionId: end.sessionId, conversationId: end.conversationId, token: end.token, messages: end.messages };
   };
-  const onBooked = (when: string, name: string) => {
+  const onBooked = (when: string, name: string, chat: number) => {
+    if (chat !== chatNo.current) return; // booked, but the chat it was asked in was ended meanwhile
     setBooked(true);
     setBooking(null);
     logged.current = { count: transcript(messagesRef.current).length, ended: false };
@@ -566,7 +576,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         type="button"
         onClick={() => {
           setShowLead(false);
-          setBooking({ topic: "" });
+          setBooking({ topic: "", chat: chatNo.current });
         }}
         className="rounded-full border border-accent/50 px-3.5 py-2 text-left text-[0.82rem] text-accent transition-colors duration-300 hover:bg-accent hover:text-accent-ink"
       >
@@ -740,18 +750,21 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
               />
             ) : null}
             {booking ? (
-              <BookingCard
-                compact
-                focusOnOpen
-                from="chat"
-                topic={booking.topic}
-                chat={bookingChat}
-                onBooked={onBooked}
-                onCancel={() => {
-                  setBooking(null);
-                  focusComposer();
-                }}
-              />
+              <LazyPart what="The booking form">
+                <BookingCard
+                  page={currentPage}
+                  compact
+                  focusOnOpen
+                  from="chat"
+                  topic={booking.topic}
+                  chat={bookingChat}
+                  onBooked={(when, name) => onBooked(when, name, booking.chat)}
+                  onCancel={() => {
+                    setBooking(null);
+                    focusComposer();
+                  }}
+                />
+              </LazyPart>
             ) : null}
           </div>
         </div>
@@ -809,7 +822,8 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
                 setInput(clip(e.target.value, LIMITS.maxMessageChars));
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                // Not the Enter that accepts a word in an input method (Hindi, Japanese, Chinese…): it isn't "send".
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   ask(input);
                 }

@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import site from "@/content/site.json";
 import { CHAT_TOKEN_HEADER, LIMITS } from "@/lib/chat-types";
-import { ABORTED, askAgent, splitMeta } from "@/lib/server/agent";
+import { ABORTED, askAgent, BROKEN, splitMeta } from "@/lib/server/agent";
 import { isBot } from "@/lib/server/bot";
 import * as events from "@/lib/server/events";
 import { ipHash, issueChatToken, verifyChatToken } from "@/lib/server/request";
@@ -80,6 +80,10 @@ export async function POST(req: Request) {
   after(async () => {
     const m = await meta;
     if (m === ABORTED) return; // the visitor stopped the answer part-way: the model still ran, so its call stays counted
+    if (m === BROKEN) {
+      // The agent's stream failed part-way. Its models ran, so nothing is given back; the dashboard shows the turn.
+      return events.record({ type: "turn", sid: sessionId, page: parsed.data.page, intent: "broken", why: "stream:broke" }, { "intent:broken": 1 });
+    }
     if (!m || !(m.tokens_in + m.tokens_out)) await refund(); // greeting, cache, refusal, page jump: no model
     if (m) await events.turn({ ...m, sessionId, page: parsed.data.page });
   });

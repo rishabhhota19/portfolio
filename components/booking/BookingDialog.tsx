@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { OPEN_BOOKING_EVENT, openBooking } from "@/components/chat/events";
+import { LazyPart } from "@/components/site/LazyPart";
 
 // The card's code loads on the first click, not with every page.
 const BookingCard = dynamic(() => import("./BookingCard").then((m) => m.BookingCard), { ssr: false });
@@ -52,7 +53,9 @@ export function BookingDialog() {
               <path d="M6 6l12 12M18 6 6 18" />
             </svg>
           </button>
-          <BookingCard from={from} />
+          <LazyPart what="The booking form" className="pr-16">
+            <BookingCard from={from} />
+          </LazyPart>
         </div>
       ) : null}
     </dialog>

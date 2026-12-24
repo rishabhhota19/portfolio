@@ -66,6 +66,9 @@ async def paraphrase(questions: list[str]) -> list[list[str]]:
     raise RuntimeError("no free model could write the paraphrases")
 
 
+MAX_WORDS = 200  # the full lists (papers, projects) take about 175; more is a writer copying out its context
+
+
 def _sentences(text: str) -> list[str]:
     return [s for line in text.splitlines() for s in re.split(r"(?<=[.!?:])\s+", grounding.visible(line)) if s]
 
@@ -81,6 +84,8 @@ def failing(intent: dict, answer: str, links: list[dict] | tuple = ()) -> str:
         return "empty"
     if guard.is_refusal(answer):
         return "refusal"
+    if (words := len(answer.split())) > MAX_WORDS:
+        return f"{words} words, more than {MAX_WORDS}"
     if why := guard.check(answer):
         return f"guard:{why}"
     if guard.clean(answer) != answer:
@@ -136,7 +141,7 @@ async def main() -> None:
             entry |= {"text": intent["text"], "links": shown + named, "source": "starter"}
         elif old["version"] == VERSION and before.get("text") and not (
                 unchecked(before) or failing(intent, before["text"], before["links"])):
-            entry |= {k: before[k] for k in ("text", "links", "source", "checked") if k in before}  # still passes: kept
+            entry |= {k: before[k] for k in ("text", "links", "source", "checked", "book") if k in before}  # still passes: kept
         else:
             # One answer is one sample: a right answer can leave out a word its checks want, and a minute can run out of
             # budget. What fails is asked once more (as evals/run_evals.py does) before it is left out.
@@ -163,7 +168,9 @@ async def main() -> None:
                 if no_quota > 1:  # the models are out of quota: every question after this one would end the same way
                     break
             else:
-                entry |= {"text": answer, "links": links, "source": state.get("model", ""), **({"checked": checked} if by_model else {})}
+                card = any(a["type"] == "book" for a in state.get("actions", []))  # the agent opened the booking card
+                entry |= {"text": answer, "links": links, "source": state.get("model", ""),
+                          **({"checked": checked} if by_model else {}), **({"book": True} if card else {})}
             await asyncio.sleep(3)  # stay inside the free per-minute limits
         bank.append(entry)
 

@@ -9,9 +9,6 @@ order: 1
 keywords: [steve, product launch system, ai employee, edtech, collaterals, collaterals agent, n8n, designer-ready, program launch, launch system, brochure, human in the loop, three teams, page content, designer handoff, illustrator, editable artwork, gates, learning pipeline, self-learning, ai program launcher, internal tool, unified software]
 skills: ["Python", "Agentic AI and Harness", "Harness Engineering", "AI & Agentic AI Orchestration", "Multi-Agent Systems", "Agent Skill Creation", "Human-in-the-Loop", "Self-Learning Skill Pipelines", "Cross-Team Automation", "n8n Workflow Automation", "Claude Code", "Claude Skills", "Agent & LLM Evaluation", "Agent & LLM Guardrailing and Deployment", "Automation Engineering", "Loop Engineering", "System Design", "Generative AI", "GenAI Applications"]
 docs: /docs/product-launch-system.html
-links:
-  - label: "See the user deck"
-    url: "https://drive.google.com/file/d/1xNfXwUBJg8kHA285flpneBez0XYd3Hi2/view"
 ---
 
 ## In short
@@ -120,7 +117,6 @@ tests the change can reach and releases the next version. If someone sits down t
 - It never generates headshots, certificates or testimonials. People supply those.
 
 ## Stack
-Claude Agent Skills, Claude Code, Python, multi-agent orchestration, Claude Haiku for fast edits, n8n and SerpAPI in the
-first version, Google Drive, Sheets and
-Gmail, Adobe Illustrator through ExtendScript, headless Chrome for measuring pages, PyMuPDF for measuring PDFs, and
-GitHub releases for versioning.
+Claude Agent Skills, Claude Code, Python, multi-agent orchestration, Claude Fable 5 and Opus 5.5 with Haiku for fast
+edits, n8n and SerpAPI in the first version, Google Drive, Sheets and Gmail, Adobe Illustrator through ExtendScript,
+headless Chrome for measuring pages, PyMuPDF for measuring PDFs, and GitHub releases for versioning.

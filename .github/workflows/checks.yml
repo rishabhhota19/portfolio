@@ -1,0 +1,56 @@
+# Tests every pull request and every push to main in about 3 minutes: types, lint, the site's tests, and the Python agent
+# started from exactly what Vercel installs. It holds no secret and calls no model; the agent's evals are agent.yml.
+# Not a required check on purpose: a required one would also refuse the commits agent.yml pushes to main.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test # builds the content first (pretest), which the type check needs
+      - run: npm run typecheck
+        if: always()
+      - run: npm run lint
+        if: always()
+      - run: npm run gateway:test
+        if: always()
+
+  agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Nothing unpinned (an unpinned package took the agent down on 4 Dec 2026)
+        run: |
+          pip freeze --exclude pip --exclude setuptools --exclude wheel | tr 'A-Z_' 'a-z-' | sort > installed.txt
+          sed -E 's/[[:space:]]*(#|;).*$//; s/\[[^]]*\]//' requirements.txt | grep == | tr 'A-Z_' 'a-z-' | sort > pinned.txt
+          if comm -23 installed.txt pinned.txt | grep .; then echo "::error::installed, and not pinned in requirements.txt: see above"; exit 1; fi
+      - run: python -m evals.smoke

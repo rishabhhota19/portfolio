@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 import { PageIntro } from "@/components/site/bits";
 import { AskAgentButton } from "@/components/chat/AskAgentButton";
-import { site } from "@/lib/content";
+import { publications, site } from "@/lib/content";
 
 export const metadata: Metadata = pageMetadata({
   title: "Résumé",
-  description: "Download Rishabh Hota's résumé.",
+  description: `Rishabh Hota's résumé: Sr. AI Researcher at Simplilearn, 3.5+ years in AI, agentic systems, medical imaging and ${publications.length} papers. Read it or download the PDF.`,
   path: "/resume",
 });
 

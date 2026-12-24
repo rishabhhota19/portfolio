@@ -172,6 +172,9 @@ def outcome(expect: tuple, answer: str, result: grounding.Grounding) -> tuple[bo
 
 
 NO_MODEL = "skipped:no_model"
+# Of the planted mistakes tested. Not higher: a fallback checker of the pool caught 3 of 5 on 14 Dec 2026 when the first
+# ones were out of quota, and which model had quota is no fault of a change. A checker that says "ok" to everything fails.
+MIN_CAUGHT = 0.6
 
 
 async def checked(question: str, answer: str, docs: list[dict], report: harness.Report) -> grounding.Grounding:
@@ -261,10 +264,13 @@ async def real(models: bool) -> int:
     baseline.report("grounding", verdict)
     if alarms:
         print(f"::error::grounding check: {alarms} false alarm(s) — a right answer was rewritten on two checks in a row")
-    if caught < planted:
+    few = planted > 0 and caught < MIN_CAUGHT * planted
+    if few:
+        print(f"::error::grounding check: caught only {caught} of {planted} planted mistakes (at least {MIN_CAUGHT:.0%}): it is not checking")
+    elif caught < planted:
         print(f"::warning::grounding check: caught {caught}/{planted} — the ::notice:: lines above say which cases")
-    ok = not alarms and not verdict.regressions and not verdict.unmeasured
-    report.write(ok, f"caught {caught}/{planted}, false alarms {alarms}/{right} (must be 0), median {ms:.0f} ms, "
+    ok = not alarms and not few and not verdict.regressions and not verdict.unmeasured
+    report.write(ok, f"caught {caught}/{planted} (at least {MIN_CAUGHT:.0%}), false alarms {alarms}/{right} (must be 0), median {ms:.0f} ms, "
                  f"untested {len(verdict.untested)}", cases=len(rows), **verdict.facts())
     baseline.record("grounding", outcomes)
     return 0 if ok else 1

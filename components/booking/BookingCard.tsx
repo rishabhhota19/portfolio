@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import site from "@/content/site.json";
 import { Field, TextField } from "@/components/site/Field";
 import { track } from "@/lib/analytics";
+import { sessionId } from "@/lib/visit";
 
 export type BookingChat = {
   sessionId?: string;
@@ -16,6 +17,7 @@ type Props = {
   from: string; // where it was opened, for Umami: header, hero, footer, chat…
   topic?: string; // filled in already when Dumbledore opens it from a conversation
   chat?: () => BookingChat | undefined; // the conversation, read at the moment they book
+  page?: () => string; // the page the visitor is on, when this card is in a frame of its own (the chat on the 3D site)
   onBooked?: (when: string, name: string) => void;
   onCancel?: () => void;
   compact?: boolean; // inside the chat: narrower spacing, no big title
@@ -39,7 +41,7 @@ const dayKey = (iso: string) => fmt(iso, { year: "numeric", month: "2-digit", da
  * (the slot is held); when he approves, Google emails the visitor the invite and Meet link. Times show in the
  * visitor's own time zone.
  */
-export function BookingCard({ from, topic = "", chat, onBooked, onCancel, compact = false, focusOnOpen = false }: Props) {
+export function BookingCard({ from, topic = "", chat, page, onBooked, onCancel, compact = false, focusOnOpen = false }: Props) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const title = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -47,6 +49,7 @@ export function BookingCard({ from, topic = "", chat, onBooked, onCancel, compac
   }, [focusOnOpen]);
   const [day, setDay] = useState("");
   const [slot, setSlot] = useState("");
+  const [picked, setPicked] = useState(false); // a time was chosen once: the details stay from then on, whatever happens to it
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState<{ when: string; email: string } | null>(null);
@@ -55,7 +58,7 @@ export function BookingCard({ from, topic = "", chat, onBooked, onCancel, compac
     fetch("/api/book", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((d: { days: Days; rules: { minutes: number } }) => setLoad({ state: "ready", days: d.days, minutes: d.rules.minutes }))
-      .catch(() => setLoad({ state: "closed" }));
+      .catch(() => setLoad((was) => (was.state === "ready" ? was : { state: "closed" })));
 
   useEffect(() => {
     fetchSlots();
@@ -81,8 +84,9 @@ export function BookingCard({ from, topic = "", chat, onBooked, onCancel, compac
       email: String(data.get("email") ?? "").trim(),
       company: String(data.get("company") ?? "").trim(),
       topic: String(data.get("topic") ?? "").trim(),
-      page: window.location.pathname,
+      page: page?.() ?? window.location.pathname,
       from,
+      sessionId: sessionId(), // the visit, so the request lands on its row
       chat: chat?.(),
     };
     setSending(true);
@@ -196,7 +200,10 @@ export function BookingCard({ from, topic = "", chat, onBooked, onCancel, compac
                   key={s}
                   type="button"
                   aria-pressed={on}
-                  onClick={() => setSlot(s)}
+                  onClick={() => {
+                    setSlot(s);
+                    setPicked(true);
+                  }}
                   className={`rounded-xl border px-2 py-2 text-sm transition-colors duration-300 ${
                     on ? "border-accent bg-accent text-accent-ink" : "border-field hover:border-accent"
                   }`}
@@ -208,37 +215,39 @@ export function BookingCard({ from, topic = "", chat, onBooked, onCancel, compac
             })}
           </div>
 
-          {slot ? (
-            <div className="mt-5 space-y-3">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Your name" name="name" required maxLength={80} autoComplete="name" />
-                <Field
-                  label="Email for the invite"
-                  name="email"
-                  required
-                  type="email"
-                  maxLength={120}
-                  pattern="[^@\s]+@[^@\s]+\.[^@\s]+"
-                  title="An email address like name@company.com"
-                  placeholder="name@company.com"
-                  autoComplete="email"
-                />
-              </div>
-              <Field label="Company" optional name="company" maxLength={80} autoComplete="organization" />
-              <TextField
-                label="What would you like to talk about?"
-                name="topic"
-                required
-                minLength={3}
-                maxLength={600}
-                rows={compact ? 2 : 3}
-                defaultValue={topic}
-                placeholder="A role, a project, an idea…"
-              />
-            </div>
-          ) : null}
         </>
       )}
+
+      {/* Hidden, never removed, while no time is chosen: changing the day must not wipe what the visitor typed. */}
+      {picked ? (
+        <div className="mt-5 space-y-3" hidden={!slot}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Your name" name="name" required maxLength={80} autoComplete="name" />
+            <Field
+              label="Email for the invite"
+              name="email"
+              required
+              type="email"
+              maxLength={120}
+              pattern="[^@\s]+@[^@\s]+\.[^@\s]+"
+              title="An email address like name@company.com"
+              placeholder="name@company.com"
+              autoComplete="email"
+            />
+          </div>
+          <Field label="Company" optional name="company" maxLength={80} autoComplete="organization" />
+          <TextField
+            label="What would you like to talk about?"
+            name="topic"
+            required
+            minLength={3}
+            maxLength={600}
+            rows={compact ? 2 : 3}
+            defaultValue={topic}
+            placeholder="A role, a project, an idea…"
+          />
+        </div>
+      ) : null}
 
       {problem ? <p className="mt-3 text-xs text-accent" role="alert">{problem}</p> : null}
 

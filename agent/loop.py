@@ -96,7 +96,8 @@ def verified(messages: list, memory: Memory) -> list:
     kept, dropped = [], False
     for m in messages[:-1]:
         if m.type == "human":
-            dropped = guard.classify(m.content) in guard.REFUSED
+            # … unless the judge cleared this very message when it was asked (memory.cleared)
+            dropped = guard.classify(m.content) in guard.REFUSED and not memory.was_cleared(m.content)
             if not dropped:
                 kept.append(m)
         else:
@@ -125,12 +126,15 @@ def conversation(messages: list, noted: bool) -> list:
     return [*told, messages[-1]]
 
 
+_TOOLS_SENT = json.loads(cache.WRITER_TOOLS)
+
+
 def request_tokens(prompt: list, final: bool = False) -> int:
     """A writer call's size, counted as the gateway counts it (worker.ts forwarded() and estimateTokens()): the JSON it
     passes on to the provider, tools and all, where a character outside ASCII is 1.5 tokens and an emoji, two units in
     JavaScript, is 3. It must be the same number: 2 tokens more here and the trace called a prompt too long that the
     first writer took (24 Dec 2026); fewer here and a model passes that the gateway then skips."""
-    body = {"messages": convert_to_openai_messages(prompt), "tools": json.loads(cache.WRITER_TOOLS), "temperature": gateway.TEMPERATURE}
+    body = {"messages": convert_to_openai_messages(prompt), "tools": _TOOLS_SENT, "temperature": gateway.TEMPERATURE}
     if final:
         body["tool_choice"] = "none"
     text = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
@@ -142,8 +146,11 @@ def _as_dicts(messages: list) -> list[dict]:
     return [{"role": "user" if m.type == "human" else "assistant", "content": m.content} for m in messages]
 
 
-def _links(hit: dict) -> list[dict]:
-    return [{"type": "links", "links": hit["links"]}] if hit.get("links") else []
+def _stored(hit: dict) -> list[dict]:
+    """What a stored answer does on the page: the booking card if the agent opened it, and its links."""
+    card = [dict(pages.BOOK)] if hit.get("book") else []
+    # With the card open the visitor stays where they are: the links are buttons only (as in graph.check).
+    return card + ([{"type": "links", "links": hit["links"], **({"auto": False} if card else {})}] if hit.get("links") else [])
 
 
 TOOL_TEXT = re.compile(r"<tool_call>|<function=|\"tool_calls\"\s*:|^\s*\{\s*\"name\"\s*:\s*\"(search_site|open_page|navigate|book)\"", re.I | re.M)
@@ -159,8 +166,7 @@ def begun(text: str) -> bool:
     """Has this reply begun: its BRIEF line, and words after it? The chat streams a call's words once its BRIEF line
     has passed (api/index.py), so a round that has begun its reply is the reply, and tools it also asked for are not
     run: what the visitor sees is what the agent keeps (audit L4)."""
-    _, show, body = guard.read_brief(text)
-    return bool(show) and bool(guard.clean(body).strip())
+    return guard.briefed(text) and bool(guard.clean(guard.read_brief(text)[2]).strip())
 
 
 async def _ours(text: str, intent: str, question: str, started: float, **extra) -> dict:
@@ -194,7 +200,7 @@ async def gate(state: dict, messages: list, started: float) -> dict | None:
     if moved := pages.move(question):  # "go back", "scroll down": the whole message is the command, nothing else in it
         return _say(pages.MOVE_REPLY[moved], "navigate", started, actions=[{"type": "ui", "move": moved}])
     if _fresh(state) and (hit := await cache.get(question)):
-        return await _ours(hit["text"], "cached", question, started, model="cache", actions=_links(hit))
+        return await _ours(hit["text"], "cached", question, started, model="cache", actions=_stored(hit))
     # Gate 2 as today: off-topic by meaning (the scope bank, one matrix product) unless the judge, where it is sure,
     # says otherwise; in enforce mode the judge's own lines come first. A follow-up ("and the results?") leans on the
     # chat: it is refused only if it is off-topic on its own and together with the previous question, and its pre-read
@@ -224,7 +230,7 @@ async def gate(state: dict, messages: list, started: float) -> dict | None:
     if not in_scope and not rescued:
         return await _ours(guard.REFUSAL, "refused", question, started, why=f"scope:{gap}")
     if _fresh(state) and vector is not None and (hit := cache.from_bank(question, vector)):
-        return await _ours(hit["text"], "bank", question, started, model="bank", actions=_links(hit))
+        return await _ours(hit["text"], "bank", question, started, model="bank", actions=_stored(hit))
     state["rescued"] = rescued
     # The pre-read: the search the gate already ran, put through the second vote, is what the model reads first.
     state["preread"] = (await rag.rerank(together, found, top_n=4))[0] if found else []
@@ -313,7 +319,7 @@ class Turn:
         # (audit L6). Nothing of it outlives the turn.
         self.asked: set[tuple[str, str]] = set()
         self.transcript: list = []  # this turn's tool calls and results: never part of the visitor's conversation
-        self.used = {"calls": 0, "tokens_in": 0, "tokens_out": 0, "tokens_counted": 0, "tokens_cached": 0}
+        self.used = {"calls": 0, "tokens_in": 0, "tokens_out": 0, "tokens_counted": 0, "tokens_cached": 0, "switches": 0}
         self.tried: list[str] = []
         self.model = "none"
         self.searches = 0
@@ -375,10 +381,12 @@ class Turn:
         self.used["tokens_out"] += reply.tokens_out
         self.used["tokens_counted"] += reply.counted
         self.used["tokens_cached"] += reply.cached
+        self.used["switches"] += reply.depth  # models passed over or failed before this one answered
         self.tried.extend(reply.tried)
 
-    async def run_tools(self, calls: list[dict]) -> list[ToolMessage]:
-        """One round's tool calls, run in parallel."""
+    async def run_tools(self, calls: list[dict], broken: list[dict] = ()) -> list[ToolMessage]:
+        """One round's tool calls, run in parallel. Every call the model made gets an answer, one for a tool that does not
+        exist and one with unreadable arguments (`broken`) too: providers refuse a history in which a call has none."""
 
         async def one(call: dict) -> str:
             name, args = call["name"], dict(call.get("args") or {})
@@ -400,8 +408,10 @@ class Turn:
             return passages(docs)
 
         results = await asyncio.gather(*(one(c) for c in calls), return_exceptions=True)
-        return [ToolMessage(content=r if isinstance(r, str) else f"{c['name']} failed; answer from what you have.",
+        said = [ToolMessage(content=r if isinstance(r, str) else f"{c['name']} failed; answer from what you have.",
                             tool_call_id=c.get("id") or c["name"]) for c, r in zip(calls, results)]
+        return said + [ToolMessage(content="The arguments were not valid JSON.", tool_call_id=c.get("id") or c.get("name") or "")
+                       for c in broken]
 
     async def write(self, level: str, note: str = "", exclude: str = "") -> str | None:
         """Rounds of tools, then the reply, from this level's pool. None when no model was free."""
@@ -419,10 +429,10 @@ class Turn:
                 return None
             self.count(reply)
             self.rounds += 1
-            calls = [c for c in (reply.message.tool_calls if reply.message is not None else []) if c["name"] in BY_NAME]
-            if calls and not final and not begun(reply.text):
+            calls = list(reply.message.tool_calls) if reply.message is not None else []
+            if any(c["name"] in BY_NAME for c in calls) and not final and not begun(reply.text):
                 self.transcript.append(reply.message)
-                self.transcript.extend(await self.run_tools(calls))
+                self.transcript.extend(await self.run_tools(calls, reply.message.invalid_tool_calls))
                 continue
             # The first line is the agent's decision about the page and the booking card ("BRIEF: … | SHOW: <path|stay|book>"):
             # kept for graph.check, which turns it into the page move or the card; the visitor never sees the line.
@@ -472,7 +482,7 @@ async def respond(state: dict) -> dict:
     return {"messages": [AIMessage(answer)], "intent": intent, "model": turn.model, "level": turn.level, "docs": turn.read,
             "read": len(turn.read), "actions": turn.actions, "show": show or turn.show, "brief": turn.brief, "scope": turn.scope,
             "first_turn": first_turn, **({"why": why} if why else {}), **({"rescued": True} if state.get("rescued") else {}),
-            "usage": {**turn.used, "latency_ms": ms, "switches": 0, "trims": 0, f"level_{turn.level}": 1},
+            "usage": {**turn.used, "latency_ms": ms, "trims": 0, f"level_{turn.level}": 1},
             "trace": _step("respond", started, level=turn.level, model=turn.model, rounds=turn.rounds, searches=turn.searches,
                            preread=len(turn.preread), read=len(turn.read), tried=turn.tried, economy=turn.economy,
                            over_lead=turn.over_lead, judge=verdict.summary() if verdict else None)}

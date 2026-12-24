@@ -2,8 +2,7 @@
 
 [![Agent evals](https://github.com/rishabhhota19/portfolio/actions/workflows/agent.yml/badge.svg)](https://github.com/rishabhhota19/portfolio/actions/workflows/agent.yml) · **Live: [rishabh-hota.vercel.app](https://rishabh-hota.vercel.app)**
 
-**CI status (16 Dec 2026): green** since run 131 (14 Dec). It was red from 27 Nov, when the agent loop merged: the gate
-needs every baselined case to pass. What is still open: [docs/handoff/OPEN-PROBLEMS.md](docs/handoff/OPEN-PROBLEMS.md).
+The badge shows the last run of the agent's evals. What is still open: [docs/handoff/OPEN-PROBLEMS.md](docs/handoff/OPEN-PROBLEMS.md).
 Every number below carries its date. None of them is a current CI result.
 
 A Next.js portfolio with an AI agent, **Dumbledore**, that answers recruiters' questions about Rishabh and takes them
@@ -91,7 +90,7 @@ what is collected and where it goes is on `/privacy`.
      different, stronger model reads it once more (small models over-refuse);
   4. **output**: the server holds each sentence until it's checked. Code and leaked instructions replace the answer;
      unknown links (including made-up pages), long numbers, IDs and other people's emails are removed;
-  5. **cache**: only a clean answer to a conversation's first question is cached.
+  5. **cache**: only an answer to a conversation's first question that the grounding check read and passed is cached.
 
   A **judge** (Cloudflare's clef-flash decision model, `agent/judge.py`) reads every message when `JUDGE` is set: it
   can set a keyword refusal aside when it is sure the question is about him, and picks the answer's level. A **care
@@ -118,7 +117,7 @@ what is collected and where it goes is on `/privacy`.
   Re-measured 19 Nov 2026 on 52 questions: bge-base (110 MB) was worse on every set; bge-large (337 MB, 8× the CPU, too
   big for the function) put more named pages first but lost five hits. A hosted embedder would add a network call and a
   quota to every question, since the question must be embedded by the same model as the index.
-- **Answering instantly.** Two layers with no model: an exact cache for repeated first questions (Redis, a day, only on
+- **Answering instantly.** Two layers with no model: an exact cache for repeated first questions (Redis, until the site changes, only on
   the deployed site), and an **answer bank**: common questions with ~8 paraphrases each, answered by the agent and kept
   only if the answer passes that question's eval checks. A new question is served from the bank only if its embedding
   is clearly nearest one intent (score ≥ 0.90 and 0.05 ahead of the next) and it uses only words that intent's
@@ -186,8 +185,9 @@ what is collected and where it goes is on `/privacy`.
   when 2+ different networks see it fail in the same minute (3+ pause the whole provider: a real outage).
 - **Grounded answers.** The prompt forbids guessing or embellishing. A grounding check (`agent/grounding.py`) has a
   second, cheap model read each written answer against the passages it came from and correct what they don't support;
-  it fails open and has no pass bar in CI yet. The evals check facts and guardrails on every change to the chat's path.
-  A weekly RAGAS job (faithfulness, answer relevancy, context precision) is set up; it is not a gate.
+  it fails open. In CI it must catch at least 3 of 5 planted mistakes and never change a right answer. The evals check
+  facts and guardrails on every change to the chat's path. RAGAS scores (faithfulness, answer relevancy, context
+  precision) are an extra, not a gate: the weekly run makes them only once it has a judge key of its own.
 
 ## Code map
 | Path | What it does |
@@ -210,7 +210,7 @@ what is collected and where it goes is on `/privacy`.
 | `agent/router.py` | Every model call: through the gateway, or pick → reserve → call → settle on the direct path |
 | `agent/gateway.py` | The agent's gateway client and what each gateway failure means |
 | `agent/usage.py` | Atomic budget reservations (Redis Lua), pacing, pauses, per-visit token totals |
-| `agent/cache.py` | No-model answers: the exact cache (a day, deployed site only) and the answer bank |
+| `agent/cache.py` | No-model answers: the exact cache (kept until the site changes, deployed site only) and the answer bank |
 | `agent/prompts.py` | The writer's prompt and first line, the care check, the summary and grounding prompts |
 | `agent/build_index.py` | Chunks the content (a section page stays one chunk) and embeds it into the vector index + scope bank (CI) |
 | `agent/build_answers.py` | Builds the answer bank: paraphrases, checked answers, embeddings (CI) |
@@ -274,7 +274,9 @@ Apple silicon (cosine down to 0.993 on the same chunk, measured 19 Nov 2026), an
 ## Evals
 ```bash
 npm run evals         # retrieval, facts, guardrails; writes evals/results.jsonl
-npm run evals:ragas   # RAGAS scores on those results (Gemini as the judge)
+npm run evals:ragas   # RAGAS scores on those results (Gemini as the judge; needs requirements-ragas.txt, in its own venv)
+npm run agent:smoke   # the agent starts, answers, and says so when its data is missing (no keys)
+python -m evals.turn_eval  # one turn's rules: stored answers, page moves, tool rounds, the care check (no keys)
 npm run evals:rerank  # does the second vote beat the first stage alone? (no keys)
 npm run evals:difficulty  # the fallback L1/L2/L3 rules vs hand-labelled questions (no API calls)
 npm run evals:nav     # navigation: pages, the Experience page's parts, moves (no API calls)
@@ -300,8 +302,8 @@ The functions run in Mumbai (`bom1`, `vercel.json`) next to their Redis (Upstash
 Redis calls, so the two must stay in one region. Move them together or not at all.
 Google Sheets logging and email: follow the steps at the top of `integrations/google-sheets/Code.gs`.
 
-Four Cloudflare Workers deploy separately and by hand (`wrangler login` first). `analytics.yml` and `media.yml`
-deploy only once the GitHub secret `CLOUDFLARE_API_TOKEN` exists; until then they leave a note.
+Four Cloudflare Workers deploy separately and by hand (`wrangler login` first). `analytics.yml` deploys its Worker on a
+push once the GitHub secret `CLOUDFLARE_API_TOKEN` exists; until then it fails, so nobody takes the change for live.
 ```bash
 npm run gateway:deploy    # rishabh-gateway: exports routes, typechecks, runs the offline tests, then deploys
 npm run analytics:deploy  # rishabh-analytics: the dashboard's Worker + Durable Object
@@ -360,19 +362,28 @@ One visit = 3 pages, 2.5 minutes; 1 visitor in 5 asks 3 questions. Every limit i
 months slow the chat or the dashboard down; they never cost money.
 
 ## CI
-`.github/workflows/agent.yml` ("Agent index + evals") runs on pushes to `main` (and the old `agentic` branch) that
-touch the chat's path (`content/`,
-`agent/`, `evals/`, `api/`, `lib/server/`, `app/api/`, `scripts/build-content.ts`, `requirements*.txt`, the workflow
-itself), weekly on Monday, and by hand. It rebuilds the search data (the index and scope bank, embedded locally) and the
-answer bank, then runs the difficulty, navigation, retrieval-internals and judge-wiring evals (no API calls), the Groq
-smoke test, and the refusal, riders, fact/guardrail, grounding, showing, one-or-all and recruiter evals, with the
-ratchet. Only if all of them pass does it commit the rebuilt data and the grown baseline, which redeploys the site.
-Runs queue rather than cancel. Vercel doesn't wait for CI: a push deploys at once, and a failing run only keeps the
-rebuilt data off the site.
+`.github/workflows/checks.yml` ("Checks", about 3 minutes, no secrets) runs on every pull request and every push to
+`main`: the site's tests, types, lint and the gateway's tests, and the Python agent started from exactly the packages
+Vercel installs, none of them unpinned. It is not a required check on purpose: that would also refuse the commits the
+other workflow pushes to `main`.
+
+`.github/workflows/agent.yml` ("Agent index + evals") runs on pushes to `main` that touch the chat's path (`content/`,
+`agent/`, `evals/`, `api/`, `lib/server/`, `app/api/`, `cloudflare/`, `scripts/build-content.ts`, `requirements*.txt`,
+the workflow itself), weekly on Monday, and by hand. Three jobs:
+1. **build** rebuilds the search data (the index and scope bank, embedded locally) and the answer bank, then runs every
+   eval that asks no model, the gateway's checks and the two-question Groq smoke test.
+2. **evals** runs the model evals in three lanes at once: refusals; facts, grounding and one-or-all; riders, showing and
+   recruiter cases.
+3. **report** folds the lanes together. The baseline is committed after every run on `main`, green or red. The rebuilt
+   data is committed only when every gate passed and no newer content landed meanwhile; that commit redeploys the site.
+
+Runs queue rather than cancel, and each judges against the baseline `main` has when it starts. Vercel doesn't wait for
+CI: a push deploys at once, and a failing run only keeps the rebuilt data off the site.
 
 With the `GATEWAY_URL` secret set, the evals call the same gateway roles as the site, so they draw on the same pools as
 visitors and spend the site's own free budgets, capped at 40% of each model's daily limits (`GATEWAY_SHARE`, and, once
 it is set, a separate CI key the Worker caps itself). The Groq key itself is given only to the two-question smoke test.
-The judge is off in CI (no `JUDGE`). RAGAS runs weekly and on manual runs only, with a CI-only Gemini key, because its
-judge is a Gemini model. Secrets: `NVIDIA_API_KEY`, `GROQ_API_KEY`, `GATEWAY_URL`, `GATEWAY_KEY`; optional
+The judge is off in CI (no `JUDGE`). RAGAS runs weekly and on manual runs only, in an environment of its own
+(`requirements-ragas.txt`), and needs a CI-only Gemini key, because its judge is a Gemini model; without the key the run
+says it was skipped. Secrets: `NVIDIA_API_KEY`, `GROQ_API_KEY`, `GATEWAY_URL`, `GATEWAY_KEY`; optional
 `GOOGLE_GENERATIVE_AI_API_KEY_CI`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`.

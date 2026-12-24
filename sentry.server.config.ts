@@ -9,6 +9,9 @@ Sentry.init({
   enabled: Boolean(dsn),
   environment: process.env.VERCEL_ENV ?? "development",
   tracesSampleRate: 0.1,
-  // Privacy: never send user info, cookies, request/response bodies (chat text) or AI inputs/outputs.
-  dataCollection: { userInfo: false, cookies: false, httpBodies: [], genAI: { inputs: false, outputs: false } },
+  // The network lookup (lib/server/visitor.ts) has the visitor's IP address in its URL: leave no trace of that call.
+  integrations: [Sentry.nativeNodeFetchIntegration({ ignoreOutgoingRequests: (url) => url.startsWith("https://ipinfo.io/") })],
+  // Privacy: never send user info, cookies, headers (Vercel puts the visitor's latitude, longitude and address in them),
+  // request/response bodies (chat text) or AI inputs/outputs.
+  dataCollection: { userInfo: false, cookies: false, httpHeaders: { request: false, response: false }, httpBodies: [], genAI: { inputs: false, outputs: false } },
 });

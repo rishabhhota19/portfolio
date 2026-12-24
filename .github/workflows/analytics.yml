@@ -1,6 +1,6 @@
 # Deploys the dashboard's analytics Worker (cloudflare/analytics/) when it changes. Uses the repo secrets
-# CLOUDFLARE_API_TOKEN (Workers Scripts: Edit) and CF_ACCOUNT_ID; until the token exists the job only leaves a note,
-# and `npm run analytics:deploy` deploys by hand. The Worker's own secrets are set once with `wrangler secret put`.
+# CLOUDFLARE_API_TOKEN (Workers Scripts: Edit) and CF_ACCOUNT_ID. Without the token it fails: green would say that a
+# change is live when it is not. `npm run analytics:deploy` deploys by hand. The Worker's own secrets are set once with `wrangler secret put`.
 name: Analytics Worker
 
 on:
@@ -19,13 +19,16 @@ concurrency:
 jobs:
   analytics:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
     steps:
       - if: env.CLOUDFLARE_API_TOKEN == ''
-        run: echo "::notice::CLOUDFLARE_API_TOKEN isn't set, so the analytics Worker wasn't deployed. Run npm run analytics:deploy."
+        run: |
+          echo "::error::CLOUDFLARE_API_TOKEN isn't set, so this change to the analytics Worker is not live. Run npm run analytics:deploy."
+          exit 1
       - if: env.CLOUDFLARE_API_TOKEN != ''
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - if: env.CLOUDFLARE_API_TOKEN != ''
-        run: npx --yes wrangler@4 deploy --config cloudflare/analytics/wrangler.jsonc
+        run: npx --yes wrangler@4.177.0 deploy --config cloudflare/analytics/wrangler.jsonc

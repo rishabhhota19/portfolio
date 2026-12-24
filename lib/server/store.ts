@@ -1,4 +1,5 @@
 import "server-only";
+import * as Sentry from "@sentry/nextjs";
 import { Redis } from "@upstash/redis";
 
 // Small key-value surface for rate limits, the daily LLM budget and provider cooldowns.
@@ -140,13 +141,21 @@ class MemoryStore implements Store {
 class FallbackStore implements Store {
   private memory = new MemoryStore();
   private warned = false;
+  private restUntil = 0;
   constructor(private primary: Store) {}
 
   private async use<T>(op: (s: Store) => Promise<T>): Promise<T> {
+    if (Date.now() < this.restUntil) return op(this.memory);
     try {
       return await op(this.primary);
     } catch (err) {
-      if (!this.warned) console.error("[store] Upstash failed, using memory:", err);
+      // Unreachable, not refused (an answer from Upstash is an UpstashError): the next calls would wait just as long,
+      // so memory serves them for half a minute, then Redis is tried again.
+      if ((err as Error)?.name !== "UpstashError") this.restUntil = Date.now() + 30_000;
+      if (!this.warned) {
+        console.error("[store] Upstash failed, using memory:", err);
+        Sentry.captureMessage("Upstash Redis failed: limits and budgets are per server instance until it answers", "warning");
+      }
       this.warned = true;
       return op(this.memory);
     }
@@ -163,7 +172,9 @@ class FallbackStore implements Store {
 function createRedis() {
   const url = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN;
-  if (url && token) return new Redis({ url, token });
+  // One quick retry and a hard limit for the whole command (its retries included): this client waited over 4 s for an
+  // address that didn't answer, and a chat message makes six of these calls before the agent is asked.
+  if (url && token) return new Redis({ url, token, retry: { retries: 1, backoff: () => 150 }, signal: () => AbortSignal.timeout(2500) });
   if (process.env.VERCEL_ENV === "production") {
     console.warn("[store] Upstash Redis is not configured — rate limits are per-instance only.");
   }
@@ -253,4 +264,11 @@ export async function isCoolingDown(provider: string) {
 /** True the first time a given key is seen within `ttlSeconds` (used to dedupe logging). */
 export async function firstTime(key: string, ttlSeconds: number) {
   return (await store.incr(`once:${key}`, ttlSeconds)) === 1;
+}
+
+/** Holds `key` for one caller, for at most `ttlSeconds`. Null when someone else holds it. Only the holder gets a
+ * release(), so a caller that was refused can't free it. */
+export async function claim(key: string, ttlSeconds: number) {
+  if (!(await firstTime(key, ttlSeconds))) return null;
+  return { release: () => store.set(`once:${key}`, "0", ttlSeconds) };
 }

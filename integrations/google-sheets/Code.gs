@@ -117,8 +117,14 @@ function doPost(e) {
     } finally {
       lock.releaseLock();
     }
-    items.forEach(function (it) { if (it.notify) notify_(it.row); });
-    return json_({ ok: true, rows: items.length });
+    // The rows are in. An email that can't go (Gmail's daily limit, a bad address) is reported, so the site tries that
+    // one again; it must not fail the batch, or every row in it would be sent, and emailed, again.
+    var unmailed = [];
+    items.forEach(function (it) {
+      if (!it.notify) return;
+      try { notify_(it.row); } catch (err) { unmailed.push(String(it.row.sessionId)); }
+    });
+    return json_({ ok: true, rows: items.length, unmailed: unmailed });
   } catch (err) {
     return json_({ ok: false, error: String(err) });
   }
@@ -241,14 +247,21 @@ function upsert_(row) {
     return;
   }
 
-  var range = sheet.getRange(found.getRow(), 1, 1, values.length);
-  var current = range.getValues()[0];
+  // Only the cells this row fills are written, each as the site sent it. The rest are never read and written back:
+  // a cell read from the sheet has lost its "keep as text" mark, so "=..." typed by a visitor would become a live
+  // formula, and "+91..." a number, on the row's next update.
+  var r = found.getRow();
   var started = col_('startedAt');
-  var merged = values.map(function (v, i) {
-    if (i === started && current[i] && v && current[i] < v) return current[i]; // keep the earliest start
-    return v === '' ? current[i] : v;
-  });
-  range.setValues([merged]);
+  if (values[started]) {
+    var first = sheet.getRange(r, started + 1).getValue();
+    if (first && first < values[started]) values[started] = ''; // keep the earliest start
+  }
+  for (var i = 0; i < values.length; i++) {
+    if (values[i] === '') continue;
+    var from = i;
+    while (i + 1 < values.length && values[i + 1] !== '') i++;
+    sheet.getRange(r, from + 1, 1, i - from + 1).setValues([values.slice(from, i + 1)]);
+  }
 }
 
 // Columns the site no longer sends are deleted from an existing sheet once, so the columns after them line up with

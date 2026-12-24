@@ -49,4 +49,4 @@ So that any model and any server can continue a conversation, the agent keeps a 
 - Then the suites run through the gateway: refusals, attacks riding on a real recruiter's note, retrieval at the depth the writer reads, facts (never another project's numbers), the grounding check on planted mistakes, which page it shows, and recruiter cases.
 - Every retrieval choice above was a measurement first: BM25's place, the eight rerankers, the section pages.
 - One of those measurements I had to redo. In November, on 24 questions, the vectors alone looked better, so I switched the keyword half off. In December I tested on 251 questions and kept 137 of them aside until the design was fixed. On those, joining both searches puts the whole answer among the writer's 4 passages for 125, against 108 without the keywords. It isn't perfect: questions that avoid the words on my pages got slightly worse (17 of 23, from 19).
-- A weekly **RAGAS** job, judged by a free model, is set up to score faithfulness, answer relevancy and context precision.
+- **RAGAS**, judged by a free model, can score faithfulness, answer relevancy and context precision. It is an extra, not a gate.

@@ -1,7 +1,18 @@
 # Local development, index building and evals (not deployed)
 -r requirements.txt
-uvicorn[standard]
-langchain-text-splitters
+uvicorn[standard]==0.58.0
+langchain-text-splitters==1.2.0  # cuts the content into the chunks the live index holds (agent/build_index.py)
 tokenizers==0.23.3  # the reference for agent/wordpiece.py (evals/tokenizer_eval.py); not deployed
 faiss-cpu==1.16.0  # the reference for the vector search in agent/rag.py (evals/index_eval.py); not deployed
-ragas
+
+# What the packages above pull in, pinned too: CI runs them in steps that hold the site's keys.
+click==8.5.1
+filelock==4.7.0
+fsspec==2026.9.0
+hf-xet==1.8.2
+httptools==0.9.0
+huggingface-hub==2.8.0
+python-dotenv==1.2.4
+uvloop==0.24.0; sys_platform != "win32"
+watchfiles==1.3.0
+# RAGAS has its own file, requirements-ragas.txt: with it here, pip fell back to a release its script cannot use.

@@ -8,7 +8,7 @@ import { projectMeta, projects } from "@/lib/content";
 
 export const metadata: Metadata = pageMetadata({
   title: "Projects",
-  description: "Agents, LLM systems, medical-imaging pipelines and research prototypes built by Rishabh Hota.",
+  description: `${projects.length} projects by Rishabh Hota: an agentic launch system, knee X-ray grading in a hospital, a storytelling teddy bear and the agent on this site.`,
   path: "/projects",
 });
 

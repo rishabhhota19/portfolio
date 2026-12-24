@@ -92,14 +92,18 @@ async def on_error(m: FreeModel, err: Exception) -> None:
 
 async def run(models: list[FreeModel], tier: Tier, prompt_for: Callable[[FreeModel], tuple[list, bool] | None],
               tools: list | None = None, role: str | None = None, contract: str | None = None,
-              exclude: str = "", tool_choice: str | None = None) -> Answer | None:
+              exclude: str = "", tool_choice: str | None = None, within: float | None = None,
+              patient: bool = True) -> Answer | None:
     """Tries `models` in order; returns the first real answer, or None if every free model is out of budget.
     With `tools`, the models may call them: a reply of tool calls and no text counts as an answer too. With
     tool_choice="none" they see the tools and their results but must write.
     With a `role` and the gateway on (gateway.py), the gateway picks the model instead; `contract` is a regex the
-    reply's first line must match (the gateway drops a model whose reply doesn't)."""
+    reply's first line must match (the gateway drops a model whose reply doesn't).
+    `within`: the caller waits this many seconds and no longer: the gateway is told, and walks its pool in that time.
+    `patient`: may the call wait for the next minute when every model is at its per-minute limit?"""
+    patient = patient and within is None
     if role and gateway.enabled():
-        answer = await via_gateway(tier, prompt_for, tools, role, contract, exclude, tool_choice)
+        answer = await via_gateway(tier, prompt_for, tools, role, contract, exclude, tool_choice, within, patient)
         if answer is not False:
             return answer  # an answer, or None: the gateway's pool is busy (asking the same models directly won't help)
     pool = (tuple(m.name for m in models), usage.CALLER.get())  # per caller: one visitor's request never blocks others
@@ -116,7 +120,7 @@ async def run(models: list[FreeModel], tier: Tier, prompt_for: Callable[[FreeMod
         if attempt == 2:
             wait = 60 - time.time() % 60 + 0.5
             left = usage.time_left()
-            if not minute_limited or wait > MAX_WAIT or (left is not None and wait > left - MIN_CALL):
+            if not patient or not minute_limited or wait > MAX_WAIT or (left is not None and wait > left - MIN_CALL):
                 break
             print(f"[router] every model is at its per-minute limit — waiting {wait:.0f}s")
             await asyncio.sleep(wait)
@@ -141,7 +145,9 @@ async def run(models: list[FreeModel], tier: Tier, prompt_for: Callable[[FreeMod
             tried.append(m.name)
             reply = None  # chunks added up: the text and the response headers
             tokens_in = tokens_out = cached = 0  # largest count seen: providers repeat or accumulate usage across chunks
-            timeout = tier.timeout if left is None else max(MIN_CALL, min(tier.timeout, left - 2))
+            # MIN_CALL is what the time left must allow, never a floor on the tier's own limit: the care check gives each
+            # model 1.2 s so that a slow one leaves room for the next (it got 5 s until Dec 2026, past its whole cap).
+            timeout = tier.timeout if left is None else min(tier.timeout, max(MIN_CALL, left - 2))
             client = m.client(tier.max_tokens, tier.effort, timeout)
             try:
                 async for chunk in bound(client, tools, tool_choice).astream(prompt):
@@ -198,7 +204,7 @@ def finished(reply) -> bool:
 
 
 async def via_gateway(tier, prompt_for, tools, role: str, contract: str | None, exclude: str = "",
-                      tool_choice: str | None = None) -> "Answer | None | bool":
+                      tool_choice: str | None = None, within: float | None = None, patient: bool = True) -> "Answer | None | bool":
     """One call through the gateway, which walks the role's pool itself (gateway.py says what its failures mean).
     The prompt is built once, for the widest model the gateway may pick (llm.window: its context, or its per-minute
     token cap): the gateway skips any model it does not fit, so the 64k-context models get the whole conversation and
@@ -218,7 +224,7 @@ async def via_gateway(tier, prompt_for, tools, role: str, contract: str | None, 
         if left is not None and left < MIN_CALL:
             print(f"[router] gateway: {role} out of time")
             return None  # answer "busy" in time rather than be cut off by the platform, as the direct path does
-        timeout = tier.timeout * 2 if left is None else min(tier.timeout * 2, left - 2)
+        timeout = within or (tier.timeout * 2 if left is None else min(tier.timeout * 2, left - 2))
         client = gateway.client(role, tier.max_tokens, timeout, contract, excluded, usage.CALLER.get())
         reply = None
         tokens_in = tokens_out = cached = 0
@@ -248,7 +254,7 @@ async def via_gateway(tier, prompt_for, tools, role: str, contract: str | None, 
             # as the direct path's third pass does (without it, 10 of CI's scope questions got no model, 27 Nov).
             wait = 60 - time.time() % 60 + 0.5
             longest = MAX_WAIT if left is not None else 61  # a visitor waits at most MAX_WAIT; a run with no deadline, a minute
-            if why == "busy" and said.get("code") == "minute" and not waited and wait <= longest \
+            if why == "busy" and said.get("code") == "minute" and patient and not waited and wait <= longest \
                     and (left is None or wait <= left - MIN_CALL):
                 waited = True
                 print(f"[router] gateway: {role} at its per-minute limits — waiting {wait:.0f}s")

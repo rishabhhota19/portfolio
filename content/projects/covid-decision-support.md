@@ -11,6 +11,7 @@ skills: ["Deep Learning", "CNNs", "Computer Vision", "Classification", "Machine 
 ---
 
 - **Won 6th prize** among all final-year (4th-year) projects at B.M.S. College of Engineering.
+- We turned the work into a research paper.
 - An IoT-enabled home assessment that combines sensor data, symptom checklists and X-ray/CT analysis, using deep learning and rule-based logic.
 - A two-stage diagnostic pipeline with machine-learning models trained on patient vitals, symptoms and chest X-rays. **Stage one** is a preliminary assessment from vitals and symptoms. **Stage two** adds chest X-ray analysis for a deeper, higher-level diagnosis.
 - An intuitive interface that guides patients through the workflow:

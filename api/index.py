@@ -156,31 +156,21 @@ def load() -> None:
         rag.index()
 
 
-def index_stale() -> bool | None:
-    """Was the search index built from the content this instance serves? A content push deploys at once and the index
-    follows only when CI commits it (or never, if an eval fails): until then retrieval runs on the old chunks. None =
-    the index predates the stamp and can't say."""
-    import hashlib
-
-    from agent.config import DATA_DIR
-
-    try:
-        stamps = json.loads((DATA_DIR / "embeddings" / "stamps.json").read_text(encoding="utf-8"))
-        built_from = stamps.get("knowledge")
-        if not built_from:
-            return None
-        return built_from != hashlib.sha1((DATA_DIR / "knowledge.json").read_bytes()).hexdigest()[:16]
-    except Exception:
-        return None
-
-
 def stale_data() -> list[str]:
     """The agent's built data that no longer matches what this instance serves: the search index (built from other
     content), the answer bank (built for other content, another writer prompt or tools, so cache.bank() is off and every
     first question costs model calls). Both follow a push only when CI's rebuild commit lands (audit M13)."""
     from agent import cache
 
-    return [part for part, old in (("search index", index_stale()), ("answer bank", cache.bank_stale())) if old]
+    return [part for part, old in (("search index", cache.index_stale()), ("answer bank", cache.bank_stale())) if old]
+
+
+def missing_engine() -> bool:
+    """On Vercel the local embedding model ships with the function: without it every question costs a Cloudflare call,
+    and when that fails, search is by keywords alone. On a developer's machine it may simply not be there."""
+    from agent import embeddings
+
+    return bool(env("VERCEL")) and not embeddings.ENGINES[0].ready
 
 
 def preload() -> None:
@@ -197,8 +187,11 @@ def preload() -> None:
         load()
         if embeddings.ENGINES[0].ready:
             embeddings._local(("warm",))  # loads the ONNX model and runs it once
-    except Exception as err:
+        if missing_engine():
+            raise RuntimeError("the local embedding model is not in this build")
+    except Exception as err:  # reported once an instance, here: the warm-up below is called every 4 minutes
         print(f"[boot] preload failed: {type(err).__name__}")
+        sentry_sdk.capture_exception(err)
     # A cold start, in its parts: the runtime before this file ran, this file's imports, and the loading just done.
     print(json.dumps({"event": "boot", "ms": round((time.perf_counter() - started) * 1000), "imports_ms": IMPORTS_MS,
                       "before_imports_ms": BEFORE_IMPORTS_MS}))
@@ -224,13 +217,17 @@ async def warm(src: str = "", x_warm_key: str | None = Header(None)):
     if src == "cron" and not (expected and hmac.compare_digest(x_warm_key or "", expected)):
         src = "site"
     was_cold = not loaded()
+    broken = missing_engine()
     if was_cold:
         try:
             await asyncio.to_thread(load)
             if (local := embeddings.ENGINES[0]).ready:
                 await local.embed(["warm"])  # loads the ONNX model and runs it once
-        except Exception as err:  # best-effort: a chat still loads anything missing itself
+        except Exception as err:
             print(f"[warm] failed: {type(err).__name__}")
+            broken = True
+    if broken:  # said as what it is, and never kept by the CDN: the cron's run then shows as failed
+        return JSONResponse({"ok": False}, status_code=503, headers={"Cache-Control": "no-store"})
     await judge.warm()  # opens the judge's connection ahead of the first question; asks the model nothing
     prefix_cache: list[str] = []
     if src == "cron":
@@ -275,6 +272,7 @@ async def chat(req: ChatRequest, x_agent_secret: str | None = Header(None), x_ca
         output = StreamGuard()
         brief = BriefReader()  # the agent's hidden first line: the page it chose, sent before the reply
         moved = ""  # the page the visitor has been taken to already
+        replaced = False  # a "replace" went out: the browser started the reply over
         call = None  # the LLM call being streamed
         live = True  # False once a call broke off mid-answer: the next model's answer is then sent whole, at the end
         final = None  # the answer as the graph finished it (after the output guard)
@@ -316,6 +314,7 @@ async def chat(req: ChatRequest, x_agent_secret: str | None = Header(None), x_ca
                             yield line(shown)
                     if live and body:
                         for kind, text in output.push(body):
+                            replaced |= kind == "replace"
                             yield line({"type": kind, "text": text})
             else:  # "updates": what each node returned
                 for update in data.values():
@@ -340,12 +339,19 @@ async def chat(req: ChatRequest, x_agent_secret: str | None = Header(None), x_ca
         # One structured log line per turn (visible in Vercel logs). No message text is logged.
         print(json.dumps({"event": "agent_turn", "conversation": req.conversation_id, "ms": round((time.perf_counter() - started) * 1000), **result}, default=str))
         for kind, text in output.finish() if live else []:
+            replaced |= kind == "replace"
             yield line({"type": kind, "text": text})
         if final is not None and final != output.sent:  # canned replies, or the graph's guard changed the answer
+            replaced |= bool(output.sent)
             yield line({"type": "replace" if output.sent else "text", "text": final})
         for action in result.get("actions", []):
-            if not (action["type"] in ("navigate", "book") and action["path"] == moved):  # already sent mid-stream
-                yield line(action)
+            # Sent mid-stream already? Then not again, unless the answer was replaced since: the browser starts the
+            # reply over at a "replace" and forgets the page it opened for it, and the first link under the new answer
+            # would move the visitor a second time, to a page the agent did not choose. Being taken to the page they are
+            # on moves nobody. The booking card is never sent twice: the visitor may be filling it in.
+            if action["type"] in ("navigate", "book") and action["path"] == moved and not (replaced and action["type"] == "navigate"):
+                continue
+            yield line(action)
         # This turn's tokens as the free limits count them (Groq's cached prompt tokens are free), 0 when no model was
         # needed; the chat shows the running total.
         used = result.get("usage") or {}
@@ -402,6 +408,7 @@ async def session_usage(session_id: str, x_agent_secret: str | None = Header(Non
     if not re.fullmatch(r"[0-9a-f-]{36}", session_id):
         raise HTTPException(400, "bad session id")
     totals, per_model = await usage.session(session_id)
+    turns = sum(totals.get(f"level_{lv}", 0) for lv in ("L1", "L2", "L3"))  # answers written; one can take several calls
     calls, tokens_in, tokens_out = totals.get("calls", 0), totals.get("tokens_in", 0), totals.get("tokens_out", 0)
     models = ", ".join(f"{name.split('/')[-1]} ×{n}" for name, n in sorted(per_model.items(), key=lambda kv: -kv[1]))
     levels = " · ".join(f"{lv} ×{totals[f'level_{lv}']}" for lv in ("L1", "L2", "L3") if totals.get(f"level_{lv}"))
@@ -412,7 +419,7 @@ async def session_usage(session_id: str, x_agent_secret: str | None = Header(Non
         "llmCalls": calls,
         "models": f"{models} ({levels})" if levels else models,  # e.g. "gpt-oss-120b ×2, gpt-oss-20b ×1 (L1 ×1 · L2 ×2)"
         "switches": totals.get("switches", 0),
-        "avgLatency": round(totals.get("latency_ms", 0) / calls) if calls else 0,
+        "avgLatency": round(totals.get("latency_ms", 0) / turns) if turns else 0,
         "summaryTokens": totals.get("summary_tokens", 0),
         "refused": totals.get("refused", 0),  # questions the refusal pipeline turned down
     }
@@ -461,7 +468,7 @@ async def health(x_agent_secret: str | None = Header(None)):
             bank["probe_engine"] = engine.name if engine else "none"
         except Exception as err:
             bank["probe"] = f"failed: {type(err).__name__}"
-    report = {"ok": True, "index_stale": index_stale(), "levels": {lv: t.pool for lv, t in llm.TIERS.items()},
+    report = {"ok": True, "index_stale": cache.index_stale(), "levels": {lv: t.pool for lv, t in llm.TIERS.items()},
               "summaries": llm.SUMMARY_POOL, "shared_pools_today": await usage.pools(), "embeddings": engines,
               "answer_bank": bank, "models": models}
     _health.update(at=time.time(), report=report)

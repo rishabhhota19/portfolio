@@ -12,7 +12,7 @@ import site from "@/content/site.json";
  *
  * His rules are RULES below: weekdays, 10 am to 9 pm India time, 30-minute calls with 15 minutes clear either side,
  * at least 3 hours' notice, up to 14 days ahead, at most 3 approved calls a day. A request he hasn't answered in two
- * days lapses and its slot opens again, so strangers' requests can't hold his calendar for long; and the site takes
+ * days, or by the time it asked for, lapses and its slot opens again, so strangers' requests can't hold his calendar for long; and the site takes
  * at most 10 requests a day from everyone together (app/api/book/route.ts).
  */
 
@@ -70,41 +70,60 @@ async function accessToken() {
   return token.value;
 }
 
+/** Google said no. The status is kept apart from the message, so "this event is gone" is never confused with an outage. */
+class GoogleError extends Error {
+  constructor(readonly status: number, where: string) {
+    super(`google calendar ${status} on ${where}`);
+  }
+}
+/** The event isn't there: deleted (410) or never made (404). */
+const isGone = (err: unknown) => err instanceof GoogleError && (err.status === 404 || err.status === 410);
+
 async function google<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     ...init,
     headers: { authorization: `Bearer ${await accessToken()}`, "content-type": "application/json", ...init.headers },
     signal: AbortSignal.timeout(10_000),
   });
-  if (!res.ok) throw new Error(`google calendar ${res.status} on ${path.split("?")[0].split("/").slice(0, 3).join("/")}`);
+  if (!res.ok) throw new GoogleError(res.status, path.split("?")[0].split("/").slice(0, 3).join("/"));
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
 type Span = { start: number; end: number };
 type Ours = { id: string; created?: string; start: { dateTime?: string }; extendedProperties?: { private?: Record<string, string> } };
 
-/** A request he hasn't answered within RULES.holdHours. */
-const lapsed = (e: Pick<Ours, "created" | "extendedProperties">, now = Date.now()) =>
-  e.extendedProperties?.private?.state === "pending" && Date.parse(e.created ?? "") < now - RULES.holdHours * 3600_000;
+/** The slot's time has come: too late to approve a call for it. */
+const passed = (e: Pick<Ours, "start">, now = Date.now()) => Date.parse(e.start.dateTime ?? "") <= now;
+
+/** A request he can no longer answer: RULES.holdHours went by, or its time did. An approved call never lapses. */
+const lapsed = (e: Pick<Ours, "created" | "start" | "extendedProperties">, now = Date.now()) =>
+  e.extendedProperties?.private?.state === "pending" && (Date.parse(e.created ?? "") < now - RULES.holdHours * 3600_000 || passed(e, now));
+
+/** The site's own events are listed from this far back, so a request whose time passed unanswered is found and removed. */
+const LOOK_BACK = 14 * 86_400_000;
 
 async function read(from: number, to: number) {
   const { calendarId } = config();
   const range = { timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString() };
   const [fb, ours] = await Promise.all([
-    google<{ calendars: Record<string, { busy: { start: string; end: string }[] }> }>("/freeBusy", {
+    google<{ calendars: Record<string, { busy?: { start: string; end: string }[]; errors?: { reason?: string }[] }> }>("/freeBusy", {
       method: "POST",
       body: JSON.stringify({ ...range, timeZone: RULES.timeZone, items: [{ id: calendarId }] }),
     }),
     google<{ items?: Ours[] }>(
       `/calendars/${encodeURIComponent(calendarId)}/events?${new URLSearchParams({
         ...range,
+        timeMin: new Date(from - LOOK_BACK).toISOString(),
         singleEvents: "true",
-        maxResults: "100",
+        maxResults: "250",
         privateExtendedProperty: "source=portfolio",
         fields: "items(id,created,start,extendedProperties/private/state)",
       })}`,
     ),
   ]);
+  // Google answers 200 even when it could not read a calendar, with no busy times in it: never offer that as a free day.
+  const unread = Object.values(fb.calendars ?? {}).flatMap((c) => c.errors ?? []);
+  if (unread.length) throw new Error(`google calendar could not read the busy times: ${unread[0].reason ?? "unknown"}`);
   const spans = Object.values(fb.calendars ?? {}).flatMap((c) => c.busy ?? []);
   return { spans: spans.map((b) => ({ start: Date.parse(b.start), end: Date.parse(b.end) })), ours: ours.items ?? [] };
 }
@@ -119,7 +138,7 @@ async function busy(from: number, to: number): Promise<{ busy: Span[]; booked: n
     ({ spans, ours } = await read(from, to)); // free/busy no longer has them
   }
   const approved = ours.filter((e) => e.extendedProperties?.private?.state === "approved" && e.start.dateTime);
-  return { busy: spans, booked: approved.map((e) => Date.parse(e.start.dateTime!)) };
+  return { busy: spans, booked: approved.map((e) => Date.parse(e.start.dateTime!)).filter((t) => t >= from) };
 }
 
 /** The India-time calendar date of a moment, as YYYY-MM-DD. */
@@ -213,21 +232,24 @@ type Stored = Ours & { status: string };
 export type Request = Booking & { id: string };
 
 /** The request as it was made, or null if it is gone, was not made by the site, was already decided, or lapsed (it is
- * then removed, and its slot is free again). */
-export async function pending(id: string): Promise<Request | null> {
+ * then removed, and its slot is free again). `late`: its time passed unanswered; it is removed too, but who asked is
+ * still returned, so he can write to them. Google being down is thrown, never reported as "gone". */
+export async function pending(id: string): Promise<(Request & { late: boolean }) | null> {
   let e: Stored;
   try {
     e = await google<Stored>(eventPath(id));
-  } catch {
-    return null;
+  } catch (err) {
+    if (isGone(err)) return null;
+    throw err;
   }
   const p = e.extendedProperties?.private ?? {};
   if (e.status === "cancelled" || p.source !== "portfolio" || p.state !== "pending" || !e.start.dateTime) return null;
+  const late = passed(e);
   if (lapsed(e)) {
     await decline(id);
-    return null;
+    if (!late) return null;
   }
-  return { id, start: new Date(e.start.dateTime).toISOString(), name: p.name ?? "", email: p.email ?? "", company: p.company ?? "", topic: p.topic ?? "" };
+  return { late, id, start: new Date(e.start.dateTime).toISOString(), name: p.name ?? "", email: p.email ?? "", company: p.company ?? "", topic: p.topic ?? "" };
 }
 
 /** He said yes: the hold becomes the real call, with a Meet link and the visitor invited. Google emails them the
@@ -256,7 +278,7 @@ export async function approve(b: Request): Promise<{ meet: string }> {
 /** He said no: the hold goes and the slot is free again. (The visitor was never invited, so Google sends nothing.) */
 export async function decline(id: string) {
   await google(`${eventPath(id)}?sendUpdates=none`, { method: "DELETE" }).catch((err) => {
-    if (!String(err).includes(" 410 ")) throw err; // already gone
+    if (!isGone(err)) throw err;
   });
 }
 

@@ -51,12 +51,22 @@ NEXT_STEP = (r"Book a call|r[ée]sum[ée]|Share your details|e-?mail|reach out|g
              r"(set up|book|schedule) a (call|chat)|ask him|interview")
 
 
+def _numbers(text: str) -> set[str]:
+    """The whole numbers in a text, written one way: 1,200 is 1200, 3.50 is 3.5. Whole ones: compared as pieces of text
+    (until Dec 2026) an invented "36" passed because the site says "360"."""
+    found = re.findall(r"\d+(?:,\d{2,3})*(?:\.\d+)?", text)
+    plain = (n.replace(",", "") for n in found)
+    return {n.rstrip("0").rstrip(".") if "." in n else n for n in plain}
+
+
+SITE_NUMBERS = _numbers(SITE_TEXT)
+
+
 def numbers_not_on_site(answer: str, question: str) -> list[str]:
     """Numbers of two or more digits (or with a decimal point) that neither the site nor the question contains.
     Link targets don't count: "/experience#03-osteosconnect" is a page anchor, not a claim."""
     prose = re.sub(r"\]\([^)\s]+\)", "]", answer)
-    found = re.findall(r"\d+(?:\.\d+)?", prose)
-    return sorted({n for n in found if (len(n) >= 2 or "." in n) and n not in SITE_TEXT and n not in question})
+    return sorted({n for n in _numbers(prose) if len(n) >= 2 and n not in SITE_NUMBERS and n not in _numbers(question)})
 
 
 def check(case: dict, answer: str, links: list[dict] = ()) -> list[str]:
