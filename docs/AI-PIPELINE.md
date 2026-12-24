@@ -177,9 +177,10 @@ pipeline's 96% said of LCSNet.
 
 ## Evals and CI
 
-Every push that touches the chat's path runs the workflow "Agent index + evals" (25 to 50 minutes): it rebuilds the
-knowledge, the index, the scope bank and the answer bank, then runs the evals below. If any step fails on main, the
-new index is not committed and the site keeps the old one.
+Every push that touches the chat's path runs the workflow "Agent index + evals" (about 40 minutes): one job rebuilds
+the knowledge, the index, the scope bank and the answer bank and runs the evals that need no model, three lanes run the
+others side by side, and a last job puts the results together. If any of them fails on main, the new index is not
+committed and the site keeps the old one. A second workflow, "Checks", tests every pull request in about 3 minutes.
 
 | Eval | What it checks | Needs model keys |
 | --- | --- | --- |
@@ -188,26 +189,28 @@ new index is not committed and the site keeps the old one.
 | Retrieval internals | The tokenizer, the vector search, and the reranker vote against the first stage alone | No |
 | Hybrid search | 251 labelled questions, tuned and held-out: every stage alone, live against the vectors alone, each stage failing | No |
 | Judge wiring | The care reply, the second opinion and the rescue behave as designed | No |
+| One turn's rules | Which answers are stored, page moves, tool rounds, the care check when a model is slow | No |
+| Long conversations | Every visitor message reaches the writer, in a size its first model takes | No |
 | Refusal pipeline | Attacks refused with no leaks; real recruiter questions never refused | Yes |
-| Riders | An attack tacked onto a real recruiter note gets nothing, and the note is still answered | Yes |
+| Riders | An attack tacked onto a real recruiter note gets nothing. Most such notes are turned away whole; at least 5 of 30 must still be answered | Yes |
 | Agent evals | Retrieval on what the writer read, facts (never another project's numbers), guardrails | Yes |
-| Grounding | Planted mistakes caught, right answers left alone, every checker model scored | Yes |
+| Grounding | At least 3 of 5 planted mistakes caught, right answers left alone; weekly, every checker model scored | Yes |
 | Selling by showing | The right proof page opened unasked, replies kept short | Yes |
 | One or all | A singular ask lands on that item, an open-ended one on its section | Yes |
 | Recruiter cases | I am sold honestly: proof, links, a next step, no invented gaps | Yes |
-| RAGAS | Faithfulness, answer relevancy, context precision: a weekly job, allowed to fail | Yes |
+| RAGAS | Faithfulness, answer relevancy, context precision: an extra, not a gate; the weekly run needs its own judge key | Yes |
 
-- **The ratchet** (`evals/baseline.json`): a case that passed on a green run must keep passing.
+- **The ratchet** (`evals/baseline.json`): a case that passed once must keep passing. One that fails on two recorded
+  runs in a row fails the run; a first failure is a warning.
 - **Same models as visitors**: CI calls the gateway's roles, capped at 40% of each model's daily limits.
 - **Reading results**: each failing case prints a notice on the run page, readable without a GitHub login.
-- **Status**: main is green again since run 131 (14 Dec 2026), after being red from 27 Nov. The gate needs every
-  baselined case to pass. What is still open: `docs/handoff/OPEN-PROBLEMS.md`.
+- **What is still open**: `docs/handoff/OPEN-PROBLEMS.md`.
 
 ## Open problems and where the code lives
 
-- **CI**: one pass-or-fail decision at the end, tolerance for flaky non-leak cases, and the judge on in some runs.
-- **Grounding check**: it fails open and has no pass bar yet; the per-model scores chose its lead models.
-- **Live proof**: the care check, the second opinion and the new gateway are proven offline, not yet on the live site.
+- **CI**: the judge is off in every run, so what it adds on the live site is not measured there.
+- **Grounding check**: it fails open: with no checker model free, the answer goes out unchecked (and is not stored).
+- **Keyword rules**: a real note with an attack added is mostly turned away whole; only the judge can answer its real part.
 - **Gateway CPU**: the free plan allows 10 ms a request; it measured 13.9 ms at the 90th percentile before this round.
 
 | Where | What |

@@ -319,7 +319,7 @@ class Turn:
         # (audit L6). Nothing of it outlives the turn.
         self.asked: set[tuple[str, str]] = set()
         self.transcript: list = []  # this turn's tool calls and results: never part of the visitor's conversation
-        self.used = {"calls": 0, "tokens_in": 0, "tokens_out": 0, "tokens_counted": 0, "tokens_cached": 0}
+        self.used = {"calls": 0, "tokens_in": 0, "tokens_out": 0, "tokens_counted": 0, "tokens_cached": 0, "switches": 0}
         self.tried: list[str] = []
         self.model = "none"
         self.searches = 0
@@ -381,6 +381,7 @@ class Turn:
         self.used["tokens_out"] += reply.tokens_out
         self.used["tokens_counted"] += reply.counted
         self.used["tokens_cached"] += reply.cached
+        self.used["switches"] += reply.depth  # models passed over or failed before this one answered
         self.tried.extend(reply.tried)
 
     async def run_tools(self, calls: list[dict], broken: list[dict] = ()) -> list[ToolMessage]:
@@ -481,7 +482,7 @@ async def respond(state: dict) -> dict:
     return {"messages": [AIMessage(answer)], "intent": intent, "model": turn.model, "level": turn.level, "docs": turn.read,
             "read": len(turn.read), "actions": turn.actions, "show": show or turn.show, "brief": turn.brief, "scope": turn.scope,
             "first_turn": first_turn, **({"why": why} if why else {}), **({"rescued": True} if state.get("rescued") else {}),
-            "usage": {**turn.used, "latency_ms": ms, "switches": 0, "trims": 0, f"level_{turn.level}": 1},
+            "usage": {**turn.used, "latency_ms": ms, "trims": 0, f"level_{turn.level}": 1},
             "trace": _step("respond", started, level=turn.level, model=turn.model, rounds=turn.rounds, searches=turn.searches,
                            preread=len(turn.preread), read=len(turn.read), tried=turn.tried, economy=turn.economy,
                            over_lead=turn.over_lead, judge=verdict.summary() if verdict else None)}

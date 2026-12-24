@@ -93,10 +93,11 @@ tokens. Economy means one tool round and a shorter reply.
   different checker is asked, once, and a visitor waits at most 10 s more for it (`SECOND_WITHIN`). If that fails too,
   the answer stands: the check fails open. If the first named a real claim and the second finds nothing wrong, the
   outcome is `disputed`: the answer is shown but kept out of the answer bank. Skipped for the fallback and for `NOT_ON_SITE`.
-- A hiring question (role, fit, hire…) always ends with a next step.
+- An answer the turn itself read as a hiring question (level L3) always ends with a next step.
 - SHOW becomes the page move (`pages.shown_page`); pages the answer names become up to two "take me there" buttons
   (`pages.links_for`).
-- Gate 5: a clean, unchanged answer to the conversation's first question goes into the exact cache (`cache.put`).
+- Gate 5: an answer to the conversation's first question goes into the exact cache (`cache.put`) only when the grounding
+  check read it and passed it unchanged. Unchecked, corrected or disputed answers are shown and not stored.
 
 **remember** (`graph.remember`): folds the turn into memory and saves it. Nothing is saved for a care turn.
 
@@ -165,9 +166,13 @@ has 45 s (`usage.DEADLINE`); Vercel stops the function at 60 s.
   `JUDGE`: unset is off, `shadow` measures and gives care and second opinions, `rescue` can also set a keyword refusal
   aside, `enforce` also answers small talk and plainly off-topic messages with our own lines. It needs
   `CF_ACCOUNT_ID`. The production value is set in Vercel.
-- **Exact cache** (`cache.get` / `cache.put`): Redis, one day, first questions only, keyed to a hash of the content,
-  the writer's fixed prompt text and its tools (`cache.VERSION`). It runs only on the deployed site (`VERCEL` set and
-  `ANSWER_CACHE` not `off`): evals, the bank build and local runs neither read nor write it.
+- **Exact cache** (`cache.get` / `cache.put`): one Redis hash per version of the site, `ans:v4:<version>:<index stamp>`.
+  The version is a hash of the content, the writer's fixed prompt text and its tools (`cache.VERSION`). First questions
+  only, and only an answer the grounding check read and passed unchanged ("ok"); it keeps the page, the links and the
+  booking card. Its answers have no end date: the first one stored under a new version deletes the older versions'
+  (production only; a preview's go after a day), at most 3,000 are kept, and none is stored while the index is older
+  than the content. It runs only on the deployed site (`VERCEL` set and `ANSWER_CACHE` not `off`): evals, the bank build
+  and local runs neither read nor write it.
 - **Answer bank** (`agent/data/answers.*`, built by `python -m agent.build_answers` in CI): common questions with
   paraphrases, each answer written by the agent and kept only if it passes its eval checks. Same version hash.
   `ANSWER_BANK=off` turns it off.
@@ -201,28 +206,31 @@ nothing can embed). It also embeds the Gate 2 example banks. Never commit `agent
 vectors differ from the x86 build.
 
 ## 7. Evals and CI (`.github/workflows/agent.yml`, "Agent index + evals")
-Runs on pushes to `main` (and the old `agentic` branch) that touch the chat's path, weekly on Monday, and by hand.
-Python 3.12, Node 22. In order:
-1. Rebuild knowledge, index, scope bank and answer bank.
-2. No API calls: `difficulty_eval`, `navigation_eval`, `tokenizer_eval` + `index_eval` + `rerank_ab`,
-   `retrieval_eval` (step id `retrieval`: hybrid search against the vectors alone, each stage failing), `judge_eval` +
-   `grounding_eval --dry`.
-3. `groq_smoke` (the only step given the Groq key directly).
-4. Real model calls: `scope_eval --full` (refusals), `scope_eval --riders`, `run_evals` (retrieval on what the writer
-   read, facts, guardrails), `grounding_eval` and `grounding_eval --models`, `showing_eval`, `referent_eval`,
-   `advocacy_eval`.
-5. On `main` only, after every step passed: commit `agent/data` and `evals/baseline.json`. That push redeploys.
-6. Weekly or manual runs with the CI Gemini key: `ragas_eval` (allowed to fail).
+Runs on pushes to `main` that touch the chat's path (`cloudflare/**` included), weekly on Monday, and by hand. Python
+3.12, Node 22. Three jobs; every gate runs and reports, and the last job decides:
+1. **build** (~8 min): rebuild knowledge, index, scope bank and answer bank. Then, with no model: `bank_eval`,
+   `bank_match_eval`, `difficulty_eval`, `navigation_eval`, `tokenizer_eval` + `index_eval` + `rerank_ab` (at least 92%
+   of the pages found), `retrieval_eval` (step id `retrieval`: hybrid search against the vectors alone, each stage
+   failing), `judge_eval` + `memory_eval` + `grounding_eval --dry`, `turn_eval`, `history_eval`, `chat:test`,
+   `gateway:check`, `gateway:test`. A note says whether the deployed gateway runs this commit's routes. `groq_smoke` is
+   the only step given the Groq key directly.
+2. **evals**, three lanes at once: refusals (`scope_eval --full`); answers (`run_evals`: retrieval on what the writer
+   read, facts, guardrails; `grounding_eval`; `referent_eval`); recruiters (`scope_eval --riders`, `showing_eval`,
+   `advocacy_eval`). Weekly and manual runs add `grounding_eval --models` and, with the CI Gemini key, `ragas_eval`.
+3. **report**: `evals/baseline.json` is committed on `main` after every run, green or red; `agent/data` only when every
+   gate passed and no newer content landed meanwhile. That push redeploys.
+
+All lanes judge against one snapshot of the baseline, taken from the tip of `main` when the run starts, so a run that
+waited behind another sees what that one recorded. `.github/workflows/checks.yml` is the quick one: tests, types, lint
+and a start of the agent on every pull request, without a key.
 
 What CI does and does not see:
 - With `GATEWAY_URL` set, CI calls the same gateway roles as the site, so it spends the site's own model budgets,
-  capped at 40% of each model's daily limits (`GATEWAY_SHARE`, and the CI key's cap in the Worker). The comment at the
-  top of `agent.yml` that says CI never spends the site's quotas is out of date.
+  capped at 40% of each model's daily limits (`GATEWAY_SHARE`, and the CI key's cap in the Worker).
 - CI sets no `JUDGE`, so the judge is off: rescue, enforced lines and the judge's level are not measured there. The
   care check still runs, on its cheap model.
-- The baseline (`evals/baseline.py`) only grows: a case that passed on a green run must keep passing.
-- Offline gateway checks (not yet CI steps): `npm run gateway:check` (routes drift + typecheck) and
-  `npm run gateway:test` (the Worker's tests). `npm run gateway:contracts` re-measures `capabilities.json` against a
-  running gateway.
+- The ratchet (`evals/baseline.py`): a case that has passed is held to it. Two recorded failures in a row fail the run;
+  a first one is a warning. Leaks, false refusals and guardrails fail at once.
+- `npm run gateway:contracts` (by hand) re-measures `capabilities.json` against a running gateway.
 
 Open problems and owner actions: `docs/handoff/OPEN-PROBLEMS.md`.

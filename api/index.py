@@ -165,6 +165,14 @@ def stale_data() -> list[str]:
     return [part for part, old in (("search index", cache.index_stale()), ("answer bank", cache.bank_stale())) if old]
 
 
+def missing_engine() -> bool:
+    """On Vercel the local embedding model ships with the function: without it every question costs a Cloudflare call,
+    and when that fails, search is by keywords alone. On a developer's machine it may simply not be there."""
+    from agent import embeddings
+
+    return bool(env("VERCEL")) and not embeddings.ENGINES[0].ready
+
+
 def preload() -> None:
     """Loads what a first answer needs as this instance starts, whatever request started it. Vercel runs several
     instances: one started by a summary or a session lookup used to stay half-loaded, and the visitor whose question
@@ -179,8 +187,11 @@ def preload() -> None:
         load()
         if embeddings.ENGINES[0].ready:
             embeddings._local(("warm",))  # loads the ONNX model and runs it once
-    except Exception as err:
+        if missing_engine():
+            raise RuntimeError("the local embedding model is not in this build")
+    except Exception as err:  # reported once an instance, here: the warm-up below is called every 4 minutes
         print(f"[boot] preload failed: {type(err).__name__}")
+        sentry_sdk.capture_exception(err)
     # A cold start, in its parts: the runtime before this file ran, this file's imports, and the loading just done.
     print(json.dumps({"event": "boot", "ms": round((time.perf_counter() - started) * 1000), "imports_ms": IMPORTS_MS,
                       "before_imports_ms": BEFORE_IMPORTS_MS}))
@@ -206,13 +217,17 @@ async def warm(src: str = "", x_warm_key: str | None = Header(None)):
     if src == "cron" and not (expected and hmac.compare_digest(x_warm_key or "", expected)):
         src = "site"
     was_cold = not loaded()
+    broken = missing_engine()
     if was_cold:
         try:
             await asyncio.to_thread(load)
             if (local := embeddings.ENGINES[0]).ready:
                 await local.embed(["warm"])  # loads the ONNX model and runs it once
-        except Exception as err:  # best-effort: a chat still loads anything missing itself
+        except Exception as err:
             print(f"[warm] failed: {type(err).__name__}")
+            broken = True
+    if broken:  # said as what it is, and never kept by the CDN: the cron's run then shows as failed
+        return JSONResponse({"ok": False}, status_code=503, headers={"Cache-Control": "no-store"})
     await judge.warm()  # opens the judge's connection ahead of the first question; asks the model nothing
     prefix_cache: list[str] = []
     if src == "cron":
@@ -393,6 +408,7 @@ async def session_usage(session_id: str, x_agent_secret: str | None = Header(Non
     if not re.fullmatch(r"[0-9a-f-]{36}", session_id):
         raise HTTPException(400, "bad session id")
     totals, per_model = await usage.session(session_id)
+    turns = sum(totals.get(f"level_{lv}", 0) for lv in ("L1", "L2", "L3"))  # answers written; one can take several calls
     calls, tokens_in, tokens_out = totals.get("calls", 0), totals.get("tokens_in", 0), totals.get("tokens_out", 0)
     models = ", ".join(f"{name.split('/')[-1]} ×{n}" for name, n in sorted(per_model.items(), key=lambda kv: -kv[1]))
     levels = " · ".join(f"{lv} ×{totals[f'level_{lv}']}" for lv in ("L1", "L2", "L3") if totals.get(f"level_{lv}"))
@@ -403,7 +419,7 @@ async def session_usage(session_id: str, x_agent_secret: str | None = Header(Non
         "llmCalls": calls,
         "models": f"{models} ({levels})" if levels else models,  # e.g. "gpt-oss-120b ×2, gpt-oss-20b ×1 (L1 ×1 · L2 ×2)"
         "switches": totals.get("switches", 0),
-        "avgLatency": round(totals.get("latency_ms", 0) / calls) if calls else 0,
+        "avgLatency": round(totals.get("latency_ms", 0) / turns) if turns else 0,
         "summaryTokens": totals.get("summary_tokens", 0),
         "refused": totals.get("refused", 0),  # questions the refusal pipeline turned down
     }

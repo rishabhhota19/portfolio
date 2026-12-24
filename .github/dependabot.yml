@@ -9,6 +9,13 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore: # majors that wait for something else; take each line out when that has happened
+      - dependency-name: typescript # until typescript-eslint and Next.js support 7
+        update-types: ["version-update:semver-major"]
+      - dependency-name: eslint # until eslint-config-next supports 10
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node" # follows the Node version Vercel runs
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: pip
     directory: /
     schedule:
@@ -17,7 +24,13 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: openai # until langchain-openai supports 3 (agent/llm.py, agent/gateway.py)
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    groups:
+      actions: # majors too: they are moved together
+        patterns: ["*"]

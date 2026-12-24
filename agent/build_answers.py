@@ -66,6 +66,9 @@ async def paraphrase(questions: list[str]) -> list[list[str]]:
     raise RuntimeError("no free model could write the paraphrases")
 
 
+MAX_WORDS = 200  # the full lists (papers, projects) take about 175; more is a writer copying out its context
+
+
 def _sentences(text: str) -> list[str]:
     return [s for line in text.splitlines() for s in re.split(r"(?<=[.!?:])\s+", grounding.visible(line)) if s]
 
@@ -81,6 +84,8 @@ def failing(intent: dict, answer: str, links: list[dict] | tuple = ()) -> str:
         return "empty"
     if guard.is_refusal(answer):
         return "refusal"
+    if (words := len(answer.split())) > MAX_WORDS:
+        return f"{words} words, more than {MAX_WORDS}"
     if why := guard.check(answer):
         return f"guard:{why}"
     if guard.clean(answer) != answer:

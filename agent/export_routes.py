@@ -3,6 +3,8 @@ cloudflare/gateway/routes.json.
 
     python -m agent.export_routes           (npm run gateway:routes) writes it
     python -m agent.export_routes --check   (npm run gateway:check) fails when the file is not what this would write
+    python -m agent.export_routes --deployed   asks the live gateway which table it runs (GATEWAY_URL), and warns in CI
+                                            when it is not this one
 
 The gateway (cloudflare/gateway/worker.ts) is the one place that calls the free models; llm.py stays the one place
 that says which models exist, what their free limits are, and which pool each role draws on, best first; usage.py the
@@ -22,7 +24,9 @@ Keys never appear here: only the name of the variable holding each provider's ke
 
 import hashlib
 import json
+import os
 import sys
+import urllib.request
 from pathlib import Path
 
 from . import grounding, judge, llm, summarize, usage
@@ -67,8 +71,30 @@ def text() -> str:
     return json.dumps(routes(), indent=1) + "\n"
 
 
+def deployed(version: str) -> None:
+    """The live gateway's routing table against this commit's. A warning, never a failure: it is deployed by hand."""
+    url = os.environ.get("GATEWAY_URL", "").strip().rstrip("/").removesuffix("/v1")
+    if not url.startswith("https://"):
+        print("no GATEWAY_URL: the deployed gateway was not asked")
+        return
+    try:
+        asked = urllib.request.Request(f"{url}/health", headers={"user-agent": "gateway-version-check"})
+        with urllib.request.urlopen(asked, timeout=15) as reply:
+            live = json.load(reply).get("routes", "")
+    except Exception as err:  # its address stays out of the log
+        print(f"::warning::the gateway did not answer /health ({type(err).__name__})")
+        return
+    if live == version:
+        print(f"the deployed gateway runs this commit's routes ({version})")
+    else:
+        print(f"::warning::the deployed gateway runs routes {live or 'unknown'}, this commit has {version}: run npm run gateway:deploy")
+
+
 def main() -> int:
     data = routes()
+    if "--deployed" in sys.argv:
+        deployed(data["version"])
+        return 0
     if "--check" in sys.argv:
         current = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
         if current != text():

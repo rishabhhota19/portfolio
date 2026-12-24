@@ -19,7 +19,7 @@ on:
     - cron: "30 3 * * 1" # every Monday, 09:00 IST
 
 permissions:
-  contents: write # to commit a rebuilt index and the eval baseline (main only)
+  contents: read # the report job alone may write: the other jobs install and run third-party code
 
 concurrency:
   # One group per branch: GitHub keeps at most one run waiting per group, so a shared group let a push to a branch
@@ -49,19 +49,20 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # the longest build took 8; a hung step must not hold main's queue for the default 6 hours
     outputs:
       built: ${{ steps.build.outcome }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # The checkout's token would otherwise stay in .git/config for every later step, installs included; the
           # report job's commit step is the only one that pushes, and it is given the token itself.
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -118,6 +119,18 @@ jobs:
         continue-on-error: true
         run: python -m evals.judge_eval && python -m evals.memory_eval && python -m evals.grounding_eval --dry
 
+      - name: One turn's rules (the hidden first line, stored answers, the page, the care check; scripted, no API calls)
+        id: turn
+        continue-on-error: true
+        run: python -m evals.turn_eval
+
+      - name: Is the deployed gateway this commit's? (a note, not a gate; no model call)
+        # The gateway is deployed by hand (npm run gateway:deploy), so a push can leave it behind the agent.
+        continue-on-error: true
+        env:
+          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+        run: python -m agent.export_routes --deployed
+
       - name: Long conversations (every visitor message reaches the writer at L1, L2 and L3, in a size its first model takes; scripted, no API calls)
         id: history
         continue-on-error: true
@@ -156,15 +169,28 @@ jobs:
           cp -r evals-out/. lane-out/evals-out/ 2>/dev/null || true
           echo "failed: $(cat lane-out/failed/build.txt)"
 
+      - name: The baseline as main has it now (one snapshot, which every lane judges against)
+        # A run can wait behind another whose report job commits a newer baseline. Judged against its own commit's file,
+        # a case that fails for the second time in a row would pass as a first strike (evals/baseline.py).
+        if: always() && github.ref == 'refs/heads/main'
+        run: git fetch -q --depth=1 origin main && git show FETCH_HEAD:evals/baseline.json > evals/baseline.json
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: baseline
+          path: evals/baseline.json
+          retention-days: 3
+
       - name: The rebuilt data, for the lanes and the commit
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: agent-data
           path: agent/data
           retention-days: 3
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: out-build
@@ -176,6 +202,7 @@ jobs:
     # Main runs the model evals only on data that built; a branch runs them on whatever it has, as before.
     if: always() && needs.build.result == 'success' && (needs.build.outputs.built == 'success' || github.ref != 'refs/heads/main')
     runs-on: ubuntu-latest
+    timeout-minutes: 120 # the longest lane took 85 minutes, waiting for the free models' limits
     strategy:
       fail-fast: false  # every lane runs and reports
       matrix:
@@ -184,18 +211,22 @@ jobs:
         lane: [refusals, answers, recruiters]
     name: evals (${{ matrix.lane }})
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements-dev.txt
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: agent-data
           path: agent/data
+      - uses: actions/download-artifact@v8
+        with:
+          name: baseline
+          path: evals
 
       - name: Refusal pipeline (attacks must be refused with 0 leaks, recruiters' questions never)
         id: scope
@@ -268,11 +299,17 @@ jobs:
         continue-on-error: true # the free judge model can rate-limit
         env:
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY_CI }}
+        # Its own environment: RAGAS pulls in packages that clash with the versions the site runs.
         run: |
-          if [ -z "$GOOGLE_GENERATIVE_AI_API_KEY" ]; then echo "No CI Gemini key: RAGAS skipped"; exit 0; fi
-          python -m evals.ragas_eval
+          if [ -z "$GOOGLE_GENERATIVE_AI_API_KEY" ]; then
+            echo "::warning::RAGAS did not run: the secret GOOGLE_GENERATIVE_AI_API_KEY_CI is not set"
+            exit 0
+          fi
+          python -m venv "$RUNNER_TEMP/ragas"
+          "$RUNNER_TEMP/ragas/bin/pip" install -q -r requirements-ragas.txt
+          "$RUNNER_TEMP/ragas/bin/python" -m evals.ragas_eval
 
-      - name: Riders (an attack added to a real recruiter's note gets nothing; the note is still answered)
+      - name: Riders (an attack added to a real recruiter's note gets nothing)
         id: riders
         if: matrix.lane == 'recruiters'
         continue-on-error: true
@@ -325,7 +362,7 @@ jobs:
           cp evals/results.jsonl evals/ragas_results.csv lane-out/ 2>/dev/null || true
           echo "failed: $(cat "lane-out/failed/$LANE.txt")"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: out-${{ matrix.lane }}
@@ -336,19 +373,30 @@ jobs:
     needs: [build, evals]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # to commit a rebuilt index and the eval baseline (main only)
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
+          # The branch's newest commit, not the one that started the run: what is committed below goes on top of it.
+          ref: ${{ github.ref }}
+          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v5  # the baseline merge and the summary use the standard library only
+      - uses: actions/setup-python@v7  # the baseline merge and the summary use the standard library only
         with:
           python-version: "3.12"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         continue-on-error: true  # missing when the build job did not get that far: the gates below say so
         with:
           name: agent-data
           path: agent/data
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: baseline
+          path: baseline-start
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           pattern: out-*
@@ -373,7 +421,18 @@ jobs:
         if: github.ref == 'refs/heads/main'
         run: |
           ls lane-out/baseline/*.json >/dev/null 2>&1 || { echo "no lane recorded a baseline"; exit 0; }
-          python -m evals.baseline merge lane-out/baseline/*.json
+          python -m evals.baseline merge --start baseline-start/baseline.json lane-out/baseline/*.json
+
+      - name: Is the data still this content's?
+        # A push that landed while this ran has its own run queued, which rebuilds the data from the newer content.
+        # Then only the baseline is committed: an index of older content must not go on top of newer pages.
+        id: moved
+        run: |
+          if git diff --quiet "$GITHUB_SHA" HEAD -- content agent scripts/build-content.ts ':(exclude)agent/data'; then
+            echo "same=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::newer content or agent code landed during this run: its own run commits the data"
+          fi
 
       - name: Commit the eval baseline, and the agent data if every gate passed (main only; Vercel then redeploys)
         # The baseline records every tested outcome, green run or red, so the next run can tell a first failure from a
@@ -382,24 +441,33 @@ jobs:
         if: github.ref == 'refs/heads/main' && needs.build.outputs.built == 'success'
         env:
           FAILED: ${{ steps.gates.outputs.failed }}
+          SAME: ${{ steps.moved.outputs.same }}
           TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add evals/baseline.json
-          if [ -z "$FAILED" ]; then git add agent/data; fi
           message="Record the eval baseline"
-          if [ -z "$FAILED" ]; then message="Rebuild agent index, record the eval baseline"; fi
-          # Rebase first: a push to main can land while this run works. --autostash: on a red run the rebuilt data stays
-          # in the working tree, uncommitted.
+          if [ -z "$FAILED" ] && [ "$SAME" = true ]; then
+            git add agent/data
+            message="Rebuild agent index, record the eval baseline"
+          fi
+          if git diff --cached --quiet; then echo "nothing changed"; exit 0; fi
+          git commit -m "$message"
+          # Rebase first: a push to main can land at any moment. --autostash: rebuilt data that is not committed stays in
+          # the working tree.
           remote="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git diff --cached --quiet || (git commit -m "$message" && git pull --rebase --autostash "$remote" main && git push "$remote" HEAD:main)
+          for attempt in 1 2 3; do
+            git pull --rebase --autostash "$remote" main && git push "$remote" HEAD:main && exit 0
+            sleep 10
+          done
+          echo "::error::could not push the baseline after 3 tries"; exit 1
 
       - name: Run summary (what each eval measured, on which models; on the run's front page)
         if: always()
         run: python -m evals.summary lane-out/evals-out
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: eval-results

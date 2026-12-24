@@ -14,6 +14,7 @@ Each group is a mistake found in the audit of 24 Dec 2026, so that it can't come
   - "Next step" ends an answer to a role, not every answer to a question with the word "role" in it;
   - tool rounds: every call a model made gets a result, an unknown tool and unreadable arguments too;
   - the care check: a slow first model leaves time for a second, directly and through the gateway;
+  - a chat that got the care reply is summarised by no model;
   - a message the judge cleared stays in the conversation; a changed one does not;
   - the index's content stamp follows an edit that changes no chunk.
 """
@@ -39,7 +40,7 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage  # noqa: E402
 
 import api.index as api  # noqa: E402
-from agent import build_index, cache, gateway, graph, grounding, guard, judge, llm, loop, memory, pages, router, usage  # noqa: E402
+from agent import build_index, cache, gateway, graph, grounding, guard, judge, llm, loop, memory, pages, router, summarize, usage  # noqa: E402
 
 llm.candidates = graph.llm.candidates = lambda level: [llm.FreeModel("groq", f"scripted-{level}")]
 real_run, real_check = router.run, grounding.check
@@ -268,6 +269,18 @@ async def care_checks() -> None:
         usage.DEADLINE.reset(deadline)
 
 
+async def summary_checks() -> None:
+    run = writer('{"summary": "asked about agents"}', '{"summary": "asked about agents"}')
+    said = [{"role": "user", "content": "What has he built?"}, {"role": "assistant", "content": "Agents."}]
+    real_available, llm.FreeModel.available = llm.FreeModel.available, property(lambda m: True)
+    try:
+        check("a chat is summarised by a model", (await summarize.summarize(said))["summary"] == "asked about agents" and len(run.prompts) == 1)
+        said += [{"role": "user", "content": "i want to die"}, {"role": "assistant", "content": guard.CARE}, *said]
+        check("one that got the care reply is not, however it went on", await summarize.summarize(said) == summarize.NO_SUMMARY and len(run.prompts) == 1)
+    finally:
+        llm.FreeModel.available = real_available
+
+
 async def cleared_checks() -> None:
     """A pasted job description the rules refuse and the judge clears: read again at the next question, and only it."""
     posting = "We need an engineer for system prompt design and malware analysis. Is he a fit?"
@@ -319,6 +332,7 @@ def main() -> int:
     asyncio.run(next_step_checks())
     asyncio.run(tool_checks())
     asyncio.run(care_checks())
+    asyncio.run(summary_checks())
     asyncio.run(cleared_checks())
     stamp_checks()
     print(f"\nturn rules: {'all pass' if not failures else str(len(failures)) + ' FAILED: ' + ' | '.join(failures)}")
