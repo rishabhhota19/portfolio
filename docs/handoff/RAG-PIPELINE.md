@@ -44,7 +44,7 @@ tokens. Economy means one tool round and a shorter reply.
    - Page moves (`pages.move`): "go back", "scroll down" and the like, when that is the whole message.
    - The exact cache (`cache.get`), first question only, and only on Vercel (see section 5).
    - One embedding call for the question and, for a follow-up, the question joined to the previous one. `rag.search`
-     finds the 8 closest chunks. Gate 2 (`scope.judge`) compares the question with on-topic and off-topic example
+     finds the 8 best chunks (section 6). Gate 2 (`scope.judge`) compares the question with on-topic and off-topic example
      banks; only the example vote decides (naming a page is no longer a pass). A follow-up is refused only if it is
      off-topic alone and joined to the previous question.
    - With `JUDGE=enforce`, a sure judge answers small talk and plainly off-topic messages with our own lines.
@@ -58,9 +58,9 @@ tokens. Economy means one tool round and a shorter reply.
 3. **Level** (`loop.level_for`): the judge's `complexity` (fact, usual, reasoning → L1, L2, L3). With no verdict,
    `agent/difficulty.py` decides from rules, with no model call.
 4. **Pre-read**: the gate's own search (the joined text for a follow-up), put through the second vote
-   (`rag.rerank`, TinyBERT fused 1:2 with the vectors) and cut to 4 passages. It opens the prompt as FROM HIS SITE.
+   (`rag.rerank`, TinyBERT fused 1:2 with the first stage) and cut to 4 passages. It opens the prompt as FROM HIS SITE.
 5. **Write** (`Turn.write`): one writer from the level's pool, with two tools (`agent/research.py`):
-   `search_site(query)` (8 closest, the vote, best 4) and `open_page(path)` (a page from the site map in full, or
+   `search_site(query)` (the same search: 8 best, the vote, best 4) and `open_page(path)` (a page from the site map in full, or
    with an #anchor that item of it). The same call twice gets "you already have this", not the same text. Up to 3 tool
    rounds and 8 searches a turn; after that, or with under 8 s left, the model must write (`tool_choice="none"`, with
    the tools still in the prompt). How long an answer is, is the prompt's call: the token limit (`llm.ANSWER_ROOM`, 600
@@ -174,12 +174,29 @@ has 45 s (`usage.DEADLINE`); Vercel stops the function at 60 s.
   A question whose answer fails its checks keeps its place without an answer: the writer answers it live and the next
   build asks again. The build fails only when the models are out of quota (two questions in a row) or over a quarter of the answers fail.
 
-## 6. The index (`agent/build_index.py`, CI only)
+## 6. The search and its index (`agent/rag.py`, `agent/build_index.py`)
+Every search, the gate's and the writer's, is `rag.search` then `rag.rerank`:
+1. **Vectors:** the 10 chunks closest to the question by cosine, one NumPy product over `index.npy`.
+2. **BM25** (`agent/bm25.py`): the 10 best by words, on three-letter pieces of words over a chunk's text, title and
+   keywords, the three counting the same. Its table is built from `chunks.json` when an instance starts (about 25 ms);
+   nothing of it is stored in `agent/data`.
+3. **Reciprocal Rank Fusion:** 1 / (60 + rank) from each list, equal weights; the best 8 go on.
+4. **Cross-encoder** (`agent/reranker.py`): TinyBERT scores the 8 pairs, one pair at a time (in a batch, a pair's int8
+   score depended on the others); its order is fused with step 3's, 1:2, and the best 4 are kept.
+
+The closeness `rag.search` returns, which Gate 2 uses, is the vectors' cosine alone. With no embedding BM25 answers alone
+and closeness is 0; if BM25 fails the vectors' order stands; with no cross-encoder the fused order stands. The weights,
+the 10 and the 8 were set on the tuning part of `evals/retrieval.json` only; the held-out part was read after that
+(125 of 137 against 108 for the vectors and the vote alone, 24 Dec 2026). To change any of them: tune with
+`python -m evals.retrieval_eval --tune`, then read the held-out part once. Known limits: paraphrases that avoid the site's
+own words (17 of 23, 19 before) and a long pasted job description, whose words can drown the question.
+
+The index is built in CI only.
 `scripts/build-content.ts` writes `agent/data/knowledge.json` from `content/`: one document per project, paper, role,
 post, service and profile page, and one section page per `site.json` section that lists every item on one line and
 stays one chunk.
 `build_index` cuts the rest into 900-character chunks with 150 overlap, title first, and embeds each chunk on its own
-with bge-small-en-v1.5 int8 ONNX (`agent/embeddings.py`, Cloudflare runs the same model as backup; BM25 only when
+with bge-small-en-v1.5 int8 ONNX (`agent/embeddings.py`, Cloudflare runs the same model as backup; BM25 alone when
 nothing can embed). It also embeds the Gate 2 example banks. Never commit `agent/data` built on Apple silicon: its int8
 vectors differ from the x86 build.
 
@@ -187,7 +204,8 @@ vectors differ from the x86 build.
 Runs on pushes to `main` (and the old `agentic` branch) that touch the chat's path, weekly on Monday, and by hand.
 Python 3.12, Node 22. In order:
 1. Rebuild knowledge, index, scope bank and answer bank.
-2. No API calls: `difficulty_eval`, `navigation_eval`, `tokenizer_eval` + `index_eval` + `rerank_ab`, `judge_eval` +
+2. No API calls: `difficulty_eval`, `navigation_eval`, `tokenizer_eval` + `index_eval` + `rerank_ab`,
+   `retrieval_eval` (step id `retrieval`: hybrid search against the vectors alone, each stage failing), `judge_eval` +
    `grounding_eval --dry`.
 3. `groq_smoke` (the only step given the Groq key directly).
 4. Real model calls: `scope_eval --full` (refusals), `scope_eval --riders`, `run_evals` (retrieval on what the writer

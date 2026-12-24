@@ -1,7 +1,7 @@
 """The agent's tools for reading his site (loop.py), and the passages a turn read.
 
-    search_site(query)  the best passages of his site for one topic: the vectors' 8 closest, then the second vote
-                        keeps 4 (rag.py)
+    search_site(query)  the best passages of his site for one topic: the 8 best by meaning and by words, then
+                        the second vote keeps 4 (rag.py)
     open_page(path)     one of his pages in full, by its path from PAGES; with an #anchor, that item of the page in full
 
 What to search, how often and when to stop is the writer model's call, within the loop's budgets. (A planner model
@@ -17,7 +17,7 @@ from .rag import load as load_index, rerank, search
 @tool
 async def search_site(query: str) -> list[dict]:
     """Search Rishabh's site for one topic (a skill, a tool, a result, a role). Returns the best passages with ids."""
-    docs, _ = await search(query)  # the 8 closest, then the second vote keeps 4
+    docs, _ = await search(query)  # the 8 best, then the second vote keeps 4
     docs, _ = await rerank(query, docs, top_n=4)
     return docs
 

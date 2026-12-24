@@ -9,9 +9,9 @@ Every number below carries its date. None of them is a current CI result.
 A Next.js portfolio with an AI agent, **Dumbledore**, that answers recruiters' questions about Rishabh and takes them
 to the pages that prove the answer. The chat window is only its interface.
 The AI side is **Python** (LangGraph + LangChain): **one agent session per chat**, an **agent loop** in which one model
-searches the site with tools and writes the reply, retrieval by **vectors with a cross-encoder's second vote** (BM25
-only as the fallback), a **five-gate refusal pipeline** with a model-based care check, a **grounding check** on every
-written answer, **one open-source embedding model served two ways**, and a **model gateway** on Cloudflare that routes
+searches the site with tools and writes the reply, **hybrid retrieval** (vectors and BM25, joined by Reciprocal Rank
+Fusion, then a cross-encoder's second vote), a **five-gate refusal pipeline** with a model-based care check, a
+**grounding check** on every written answer, **one open-source embedding model served two ways**, and a **model gateway** on Cloudflare that routes
 three difficulty levels across **23 free models from six providers** (Groq, NVIDIA's API catalog, Gemini, Cloudflare
 Workers AI, OpenRouter, and SambaNova when its key is set). ₹0/month.
 
@@ -63,17 +63,24 @@ what is collected and where it goes is on `/privacy`.
   3 rounds and 8 searches, and writes. Its reply's hidden first line (`BRIEF: … | SCOPE: … | SHOW: …`) names the page
   that proves the answer, `stay`, or `book` for the booking card. The browser sends the history, so the agent checks it
   first: a message the rules refused is dropped with the reply after it, and a "reply" the agent never sent is dropped.
-- **Retrieval: the vectors' order, BM25 as the fallback.** Embeddings understand paraphrases; BM25 matches exact words.
-  Fused (Reciprocal Rank Fusion), BM25 voted for keyword collisions — "research" found the research-to-prototype service
-  before the papers — and ranked worse than the vectors alone on 24 measured questions (19 Nov 2026: the right section
-  among the writer's chunks 8/10 vs 10/10; MRR 0.964 vs 1.000) while tying on 17 rare exact names. So BM25 answers only
-  when nothing can embed the question (`agent/rag.py`). A question about a whole section ("any publications?") finds one
-  document per section page, every item one line, built from the same content (`scripts/build-content.ts`).
+- **Hybrid retrieval, measured on questions kept aside.** Embeddings understand paraphrases; BM25 matches names,
+  numbers and misspellings. Each puts 10 chunks forward, Reciprocal Rank Fusion joins the two orders with equal weight,
+  and the best 8 go to the cross-encoder (`agent/rag.py`). BM25 is ours, in NumPy, on three-letter pieces of words
+  (`agent/bm25.py`), so "publications" finds "publication" and "retinopthy" finds "retinopathy" with no stemmer or
+  synonym list. On 137 held-out questions (`evals/retrieval.json`, 24 Dec 2026) the whole answer is among the writer's 4
+  passages for **125, against 108** with the vectors and the vote alone (20 won, 3 lost; p = 0.0002); MRR 0.812 against
+  0.714. What it costs: questions that avoid the site's own words went from 19 to 17 of 23, and a job description pasted
+  in front of a question can still drown it. Fusion had been switched off on 19 Nov 2026, on 24 questions the vectors
+  already ranked perfectly, a test it could not win. If one stage fails, the others still answer. A question about a
+  whole section ("any publications?") finds one document per section page, every item one line, built from the same
+  content (`scripts/build-content.ts`).
 - **Re-ranking — a second vote, measured.** A cross-encoder reads the question and each chunk *together*. Eight were
   measured in int8 (19 Nov 2026): deciding the order alone, every one ranked worse than the vectors (MRR 0.81–0.93),
   Cloudflare's bge-reranker-base included; fused 1:2 with the first stage, none cost a rank 1. Production runs
   cross-encoder/ms-marco-TinyBERT-L-2-v2 that way on every search and keeps the best 4 — 4 MB, about 25 ms a question
-  on one core (`agent/reranker.py`). `npm run evals:rerank` re-measures the vote against the first stage, no keys needed.
+  on one core (`agent/reranker.py`). Behind the hybrid first stage it adds no answers on the held-out questions, only a
+  better order (MRR 0.793 → 0.812). `npm run evals:rerank` re-measures the vote against the first stage, and
+  `npm run evals:retrieval` every stage on its own; no keys needed.
 - **A refusal pipeline, measured by CI.** Out-of-scope questions are denied before any writer, and answers are checked
   before the visitor sees them (`agent/guard.py`, `agent/scope.py`):
   1. **rules**: harmful requests, jailbreaks, personal questions, off-topic tasks;
@@ -194,7 +201,8 @@ what is collected and where it goes is on `/privacy`.
 | `agent/judge.py` | The judge (clef-flash) and the care check |
 | `agent/pages.py` | The site map: the pages the writer may show, page moves ("go back"), "take me there" links |
 | `agent/embeddings.py` | One embedding model: local ONNX, then Cloudflare, then keyword search |
-| `agent/rag.py` | Vector search (one NumPy matrix product), BM25 as the fallback, the second vote fused by Reciprocal Rank Fusion |
+| `agent/rag.py` | Hybrid search: vectors (one NumPy matrix product) and BM25 joined by Reciprocal Rank Fusion, then the second vote |
+| `agent/bm25.py` | BM25 on three-letter pieces of words, over a chunk's text, title and keywords, in NumPy |
 | `agent/reranker.py` | The second vote: a TinyBERT cross-encoder (int8 ONNX, 4 MB) scores question + chunk pairs |
 | `agent/grounding.py` | The grounding check: a second model reads the answer against its sources and corrects what they don't support |
 | `agent/llm.py` | The model web: every free model, its limits, the pool for each level and side role, AI Gateway routing |
@@ -217,6 +225,7 @@ what is collected and where it goes is on `/privacy`.
 | `evals/harness.py` | How the model evals ask the agent: as the chat endpoint does, with one rule for a turn no model answered |
 | `evals/summary.py` | CI: the evals' reports as one table on the run page |
 | `evals/ragas_eval.py` | RAGAS: faithfulness, answer relevancy, context precision |
+| `evals/retrieval_eval.py` | Hybrid search on 251 labelled questions (`evals/retrieval.json`), tuning and held-out parts: each stage alone, live vs the vectors alone, each stage failing; no keys |
 | `evals/rerank_ab.py` | The second vote vs the first stage alone at the writer's depth (hits, MRR@6), and the BM25 fallback; no keys |
 | `evals/grounding_eval.py` | The grounding check on answers with planted mistakes (caught / false alarms); `--dry` tests its acceptance rules with no keys |
 | `evals/model_bench.py` | Is a free model good enough for a pool? Fact accuracy, latency, tokens |

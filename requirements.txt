@@ -11,7 +11,6 @@ onnxruntime==1.32.0  # the local embedding engine (agent/embeddings.py): the fir
 # Not here on purpose: faiss-cpu and tokenizers. With them the function is over the size at which Vercel installs
 # every package on each cold start (about 2 s). agent/rag.py and agent/wordpiece.py do their jobs; requirements-dev.txt
 # keeps both as the references the evals compare against.
-rank-bm25==0.2.2
 httpx==0.29.0
 upstash-redis==1.10.0
 sentry-sdk[fastapi]==2.73.0
