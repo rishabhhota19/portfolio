@@ -29,6 +29,8 @@ updates:
     ignore:
       - dependency-name: openai # until langchain-openai supports 3 (agent/llm.py, agent/gateway.py)
         update-types: ["version-update:semver-major"]
+      - dependency-name: tokenizers # 1.0 has no enable_truncation, which evals/tokenizer_eval.py compares against
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
