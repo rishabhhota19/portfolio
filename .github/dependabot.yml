@@ -18,6 +18,8 @@ updates:
         update-types: ["version-update:semver-major"]
   - package-ecosystem: pip
     directory: /
+    exclude-paths:
+      - requirements-ragas.txt # its versions only work together: langchain-openai 1.8 cannot use RAGAS's openai 1
     schedule:
       interval: weekly
     open-pull-requests-limit: 5

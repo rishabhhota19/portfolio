@@ -2,8 +2,8 @@
 -r requirements.txt
 uvicorn[standard]==0.58.0
 langchain-text-splitters==1.2.0  # cuts the content into the chunks the live index holds (agent/build_index.py)
-tokenizers==0.23.3  # the reference for agent/wordpiece.py (evals/tokenizer_eval.py); not deployed
-faiss-cpu==1.16.0  # the reference for the vector search in agent/rag.py (evals/index_eval.py); not deployed
+tokenizers==1.0.0  # the reference for agent/wordpiece.py (evals/tokenizer_eval.py); not deployed
+faiss-cpu==1.16.1  # the reference for the vector search in agent/rag.py (evals/index_eval.py); not deployed
 
 # What the packages above pull in, pinned too: CI runs them in steps that hold the site's keys.
 click==8.5.1
