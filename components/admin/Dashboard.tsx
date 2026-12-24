@@ -40,13 +40,14 @@ const shortModel = (m: string) => m.split("/").pop() ?? m;
 const OUTCOME: Record<string, string> = {
   question: "answered", refused: "refused", cached: "from cache", bank: "answer bank", navigate: "navigated",
   greeting: "greeting", contact: "contact", identity: "about Dumbledore", thanks: "thanks",
-  talk: "small talk", care: "care reply", not_on_site: "site doesn't say",
+  talk: "small talk", care: "care reply", not_on_site: "site doesn't say", broken: "broke off part-way",
 };
 
 export function Dashboard() {
   const router = useRouter();
   const [data, setData] = useState<Data | null>(null);
   const [health, setHealth] = useState<Data["health"]>(null);
+  const [healthFailed, setHealthFailed] = useState(false);
   const [updated, setUpdated] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [failed, setFailed] = useState(false);
@@ -60,7 +61,10 @@ export function Dashboard() {
         if (res.status === 401) return router.refresh(); // signed out (or the session expired): show the sign-in
         if (!res.ok) throw new Error(String(res.status));
         const next = (await res.json()) as Data;
-        if (models) setHealth(next.health);
+        if (models) {
+          if (next.health) setHealth(next.health); // a failed check keeps the last numbers
+          setHealthFailed(!next.health);
+        }
         setData(next);
         setUpdated(Date.now());
         setFailed(false);
@@ -217,7 +221,8 @@ export function Dashboard() {
         </div>
         <details className="mt-8 rounded-sm border border-rule bg-surface p-4" onToggle={(e) => setModelsOpen((e.target as HTMLDetailsElement).open)}>
           <summary className="cursor-pointer font-medium">Model web — today&apos;s budgets and the embedding lineup</summary>
-          {health ? <ModelWeb health={health} /> : <p className="label mt-3">Loading…</p>}
+          {healthFailed ? <p className="label mt-3" role="status">The agent didn&apos;t answer{health ? ": these are the last numbers it gave." : "."}</p> : null}
+          {health ? <ModelWeb health={health} /> : healthFailed ? null : <p className="label mt-3">Loading…</p>}
         </details>
       </Section>
     </div>

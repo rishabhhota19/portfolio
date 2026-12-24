@@ -60,6 +60,7 @@ export const bookRequest = z.object({
   topic: z.string().trim().min(3).max(600),
   page: z.string().max(200).default("/"),
   from: z.string().max(60).default(""),
+  sessionId: z.uuid().optional(), // the visit, when they booked from the site's own buttons
   chat: z
     .object({
       sessionId: z.uuid().optional(),

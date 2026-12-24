@@ -62,7 +62,8 @@ export type SessionRow = {
   recruiterNote?: string;
 };
 
-type Item = { row: SessionRow; notify: boolean };
+/** `tries`: how often the script has already failed to email this row (notify). */
+type Item = { row: SessionRow; notify: boolean; tries?: number };
 
 /** Apps Script writes values the way typed input is read: "=…" would become a live formula (visitor text can't be
  * trusted) and a digits-only phone a number that loses its "+" or leading 0. A leading apostrophe keeps them as text
@@ -74,8 +75,10 @@ function asText(row: SessionRow): SessionRow {
   return out;
 }
 const RETRY = "sheet:retry"; // writes that failed (Sheet busy or down), sent again as one batch
+const MAIL_TRIES = 5;
 
-async function send(items: Item[]) {
+/** Writes the rows. False when they were not written; else the visits whose row was written but not emailed. */
+async function send(items: Item[]): Promise<false | Set<string>> {
   const url = process.env.GOOGLE_SHEETS_WEBHOOK_URL!;
   try {
     // Apps Script answers POSTs with a 302 to the result; fetch follows it.
@@ -87,12 +90,37 @@ async function send(items: Item[]) {
       signal: AbortSignal.timeout(20_000),
     });
     const text = await res.text();
-    if (res.ok && text.includes('"ok":true')) return true;
+    if (res.ok && text.includes('"ok":true')) {
+      try {
+        return new Set((JSON.parse(text) as { unmailed?: string[] }).unmailed ?? []);
+      } catch {
+        return new Set(); // the rows are in: a script from before it reported this
+      }
+    }
     console.error("[sheets] logging failed:", res.status, text.slice(0, 300));
   } catch (err) {
     console.error("[sheets] logging error:", err);
   }
   return false;
+}
+
+/** Queues a row for the next write that works. Without the raw IP, which never sits in Upstash: the retried row has the
+ * hashed IP. The phone number is left out too, because it already reached Rishabh in the lead's own email; only a row
+ * that is itself that email (notify) keeps it, or it would be lost. Each queued row lives two days at most
+ * (store.push), as the privacy page says. */
+async function queue({ row, notify, tries }: Item) {
+  const kept: SessionRow = { ...row, ip: undefined, phone: notify ? row.phone : undefined }; // JSON leaves undefined out
+  await store.push(RETRY, JSON.stringify({ row: kept, notify, tries } satisfies Item), 2 * 86_400);
+}
+
+/** Rows that are in the Sheet but whose email the script could not send: only those are tried again, a few times. */
+async function requeueUnmailed(items: Item[], unmailed: Set<string>) {
+  for (const it of items) {
+    if (!it.notify || !unmailed.has(it.row.sessionId)) continue;
+    const tries = (it.tries ?? 0) + 1;
+    if (tries < MAIL_TRIES) await queue({ ...it, tries });
+    else Sentry.captureMessage("A lead's email could not be sent: it is in the Sheet only", "error");
+  }
 }
 
 /** An email to Rishabh: plain text, from his own Gmail via the Sheet's script. */
@@ -139,19 +167,25 @@ export async function logSession(row: SessionRow, { notify = false } = {}) {
     return false;
   }
   row = asText(row);
-  if (!(await send([{ row, notify }]))) {
-    // Queued without the raw IP, which never sits in Upstash: the retried row has the hashed IP. The phone number is
-    // left out too, because it already reached Rishabh in the lead's own email; only a row that is itself that email
-    // (notify) keeps it, or it would be lost. Each queued row lives two days at most (store.push), as the privacy
-    // page says.
-    const kept: SessionRow = { ...row, ip: undefined, phone: notify ? row.phone : undefined }; // JSON leaves undefined out
-    await store.push(RETRY, JSON.stringify({ row: kept, notify }), 2 * 86_400);
+  // This row goes first, on its own: a bad row in the queue must never hold it back.
+  const unmailed = await send([{ row, notify }]);
+  if (!unmailed) {
+    await queue({ row, notify });
     Sentry.captureMessage("Google Sheets write failed — queued for retry", "warning");
     return false;
   }
-  // The Sheet is answering again: send what failed earlier, and only then take it off the queue, so nothing is lost
-  // if this function is stopped half way (rows are matched by visit, so sending one twice is harmless).
+  // The Sheet is answering again: send what failed earlier, and only then take it off the queue, so nothing is lost if
+  // this function is stopped half way. What waited is older than this row, and the last write of a cell stands: so this
+  // row is written once more after them (without its email), or an old report of the same visit would undo it.
   const backlog = await store.peek(RETRY, 50);
-  if (backlog.length && (await send(backlog.map((item) => JSON.parse(item) as Item)))) await store.remove(RETRY, backlog);
+  if (backlog.length) {
+    const older = backlog.map((item) => JSON.parse(item) as Item);
+    const again = await send([...older, { row, notify: false }]);
+    if (again) {
+      await store.remove(RETRY, backlog);
+      await requeueUnmailed(older, again);
+    } else await queue({ row, notify: false });
+  }
+  await requeueUnmailed([{ row, notify }], unmailed);
   return true;
 }

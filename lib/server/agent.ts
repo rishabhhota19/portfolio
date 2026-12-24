@@ -75,29 +75,45 @@ export async function askAgent(
 export async function agentHealth(req: Request): Promise<Record<string, unknown> | null> {
   try {
     const res = await fetch(agentUrl("health"), { headers: agentHeaders(req), signal: AbortSignal.timeout(10_000) });
-    return res.ok ? ((await res.json()) as Record<string, unknown>) : null;
-  } catch {
-    return null;
+    if (res.ok) return (await res.json()) as Record<string, unknown>;
+    console.error("[agent] health answered", res.status);
+  } catch (err) {
+    console.error("[agent] health call failed:", err);
   }
+  return null;
 }
 
 export type AgentMeta = { intent: string; why: string; level: string; model: string; tokens_in: number; tokens_out: number; ms: number };
 
 /** What `splitMeta` hands over when the visitor cancelled before the meta line arrived: the model ran all the same. */
 export const ABORTED = Symbol("aborted");
+/** … and when the agent's own stream broke off part-way: its models ran, but how the turn went was never said. */
+export const BROKEN = Symbol("broken");
 
 /** Takes the agent's "meta" line (which model answered, the level: admin-only) out of the answer stream and hands
- * it over when the stream ends — or ABORTED when the visitor cancels first. Every other line passes through as it
- * arrives. */
+ * it over when the stream ends — or ABORTED when the visitor cancels first, or BROKEN when the agent's stream fails.
+ * Every other line passes through as it arrives. */
 export function splitMeta(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
   let pending = "";
   let meta: AgentMeta | null = null;
-  let aborted = false;
-  let finish!: () => void;
-  const ended = new Promise<AgentMeta | typeof ABORTED | null>((resolve) => (finish = () => resolve(meta ?? (aborted ? ABORTED : null))));
-  signal.addEventListener("abort", () => {
-    aborted = true;
-    finish();
+  let finish!: (cut?: typeof ABORTED | typeof BROKEN) => void;
+  const ended = new Promise<AgentMeta | typeof ABORTED | typeof BROKEN | null>((resolve) => (finish = (cut) => resolve(meta ?? cut ?? null)));
+  signal.addEventListener("abort", () => finish(ABORTED));
+  // A TransformStream isn't told when its source fails, so the source is read here, where that can be seen.
+  const reader = body.getReader();
+  const source = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      } catch (err) {
+        if (!signal.aborted) console.error("[agent] the answer broke off:", err);
+        finish(signal.aborted ? ABORTED : BROKEN);
+        controller.error(err);
+      }
+    },
+    cancel: (reason) => reader.cancel(reason),
   });
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
@@ -108,7 +124,7 @@ export function splitMeta(body: ReadableStream<Uint8Array>, signal: AbortSignal)
     } catch {}
     return false;
   };
-  const stream = body.pipeThrough(
+  const stream = source.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
         const lines = (pending + decoder.decode(chunk, { stream: true })).split("\n");
@@ -170,19 +186,19 @@ function cleanSummary(raw: unknown, messages: ChatMessage[]): ChatSummary {
 /** A model's summary of the chat, and only of the chat: what a visitor types into "Share your details" never goes to
  * a model (the lead route puts it in the row itself). `sharedDetails` tells the model only that the form was filled
  * in, so it can still judge how serious the visitor is. `conversationId` tells the agent the chat is over, so it
- * deletes that conversation's working memory. */
+ * deletes that conversation's working memory. `timeoutMs` is how long the caller can wait before it takes the plain one. */
 export async function summarizeChat(
   req: Request,
   sessionId: string,
   messages: ChatMessage[],
-  { conversationId = "", sharedDetails = false }: { conversationId?: string; sharedDetails?: boolean } = {},
+  { conversationId = "", sharedDetails = false, timeoutMs = 30_000 }: { conversationId?: string; sharedDetails?: boolean; timeoutMs?: number } = {},
 ): Promise<ChatSummary> {
   try {
     const res = await fetch(agentUrl("summarize"), {
       method: "POST",
       headers: agentHeaders(req),
       body: JSON.stringify({ messages, shared_details: sharedDetails, session_id: sessionId, conversation_id: conversationId }),
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (res.ok) return cleanSummary(await res.json(), messages);
     console.error("[agent] summarize failed:", res.status);

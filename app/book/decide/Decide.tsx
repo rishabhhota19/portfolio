@@ -6,11 +6,14 @@ import { useEffect, useRef, useState } from "react";
 type View = { name: string; company: string; email: string; topic: string; when: string };
 type State =
   | { s: "loading" }
-  | { s: "ready"; request: View }
+  | { s: "ready"; request: View; problem?: string }
   | { s: "working"; request: View }
   | { s: "approved"; request: View; meet: string }
   | { s: "declined"; request: View; mailed: boolean }
-  | { s: "error"; message: string };
+  | { s: "error"; message: string; retry: boolean }; // retry: false once the link is refused or the request is gone
+
+type Reply = { ok: boolean; error?: string; request?: View; meet?: string; mailed?: boolean; message?: string };
+const FINAL = new Set(["gone", "forbidden"]);
 
 /** The link's token: in the fragment (#t=…), which no browser sends to a server, so it never reaches Vercel's logs or
  * the analytics; links sent before 3 Dec 2026 carry it as ?t=. Read once, then taken off the address bar, so an
@@ -34,12 +37,24 @@ export function Decide() {
   const call = async (a: "look" | "approve" | "decline") => {
     token.current ??= takeToken();
     const body = JSON.stringify({ id, a, t: token.current });
-    const res = await fetch("/api/book/decide", { method: "POST", headers: { "content-type": "application/json" }, body });
-    return (await res.json().catch(() => ({ ok: false }))) as { ok: boolean; request?: View; meet?: string; mailed?: boolean; message?: string };
+    try {
+      const res = await fetch("/api/book/decide", { method: "POST", headers: { "content-type": "application/json" }, body });
+      return (await res.json()) as Reply;
+    } catch {
+      return { ok: false, message: "The site didn't answer. Check your connection, then try again." } as Reply;
+    }
   };
 
+  const look = () =>
+    call("look").then((r) =>
+      setState(
+        r.ok && r.request
+          ? { s: "ready", request: r.request }
+          : { s: "error", message: r.message ?? "That didn't work.", retry: !FINAL.has(r.error ?? "") },
+      ),
+    );
   useEffect(() => {
-    call("look").then((r) => setState(r.ok && r.request ? { s: "ready", request: r.request } : { s: "error", message: r.message ?? "This link isn't valid." }));
+    look();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const decide = async (a: "approve" | "decline") => {
@@ -47,7 +62,10 @@ export function Decide() {
     const request = state.request;
     setState({ s: "working", request });
     const r = await call(a);
-    if (!r.ok) return setState({ s: "error", message: r.message ?? "That didn't work. Try again." });
+    if (!r.ok) {
+      const message = r.message ?? "That didn't work. Try again.";
+      return setState(FINAL.has(r.error ?? "") ? { s: "error", message, retry: false } : { s: "ready", request, problem: message });
+    }
     setState(a === "approve" ? { s: "approved", request, meet: r.meet ?? "" } : { s: "declined", request, mailed: !!r.mailed });
   };
 
@@ -57,6 +75,18 @@ export function Decide() {
       <div className="panel p-7">
         <p className="label">Call request</p>
         <p className="mt-3 font-serif text-3xl leading-tight">{state.message}</p>
+        {state.retry ? (
+          <button
+            type="button"
+            className="btn-ghost mt-6"
+            onClick={() => {
+              setState({ s: "loading" });
+              look();
+            }}
+          >
+            Try again
+          </button>
+        ) : null}
       </div>
     );
 
@@ -91,14 +121,17 @@ export function Decide() {
           </p>
         </div>
       ) : (
-        <div className={`mt-8 flex flex-wrap gap-3 ${linked === "decline" ? "flex-row-reverse justify-end" : ""}`}>
-          <button type="button" onClick={() => decide("approve")} disabled={state.s === "working"} className="btn-primary disabled:opacity-60">
-            {state.s === "working" ? "Working…" : "Approve and send invite"}
-          </button>
-          <button type="button" onClick={() => decide("decline")} disabled={state.s === "working"} className="btn-ghost disabled:opacity-60">
-            Decline
-          </button>
-        </div>
+        <>
+          {state.s === "ready" && state.problem ? <p className="mt-8 text-sm text-accent" role="alert">{state.problem}</p> : null}
+          <div className={`mt-8 flex flex-wrap gap-3 ${linked === "decline" ? "flex-row-reverse justify-end" : ""}`}>
+            <button type="button" onClick={() => decide("approve")} disabled={state.s === "working"} className="btn-primary disabled:opacity-60">
+              {state.s === "working" ? "Working…" : "Approve and send invite"}
+            </button>
+            <button type="button" onClick={() => decide("decline")} disabled={state.s === "working"} className="btn-ghost disabled:opacity-60">
+              Decline
+            </button>
+          </div>
+        </>
       )}
     </div>
   );

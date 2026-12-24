@@ -741,6 +741,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
             ) : null}
             {booking ? (
               <BookingCard
+                page={currentPage}
                 compact
                 focusOnOpen
                 from="chat"

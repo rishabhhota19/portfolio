@@ -34,10 +34,21 @@ const COUNT = `local function count(key, field, n)
   if redis.call('HEXISTS', key, field) == 1 or redis.call('HLEN', key) < 600 then redis.call('HINCRBY', key, field, n) end
 end`;
 
+// Leads older than 90 days go from both lists (the feed has a copy of each), as the privacy page says. No EXPIRE on the
+// leads list: it would drop the list and leave the feed's copies behind.
+const LEAD_MS = 90 * 86_400_000;
 const PUSH = `${COUNT}
 if ARGV[1] ~= '' then redis.call('LPUSH', KEYS[1], ARGV[1]) redis.call('LTRIM', KEYS[1], 0, ${FEED - 1}) end
-if KEYS[3] then redis.call('LPUSH', KEYS[3], ARGV[1]) redis.call('LTRIM', KEYS[3], 0, 199) redis.call('EXPIRE', KEYS[3], 7776000) end
-for i = 3, #ARGV, 2 do count(KEYS[2], ARGV[i], ARGV[i + 1]) end
+if ARGV[3] == '1' then redis.call('LPUSH', KEYS[3], ARGV[1]) redis.call('LTRIM', KEYS[3], 0, 199) redis.call('PERSIST', KEYS[3]) end
+while true do
+  local oldest = redis.call('LINDEX', KEYS[3], -1)
+  if not oldest then break end
+  local ok, lead = pcall(cjson.decode, oldest)
+  if ok and type(lead) == 'table' and tonumber(lead.t or 0) >= tonumber(ARGV[4]) then break end
+  redis.call('RPOP', KEYS[3])
+  redis.call('LREM', KEYS[1], 1, oldest)
+end
+for i = 5, #ARGV, 2 do count(KEYS[2], ARGV[i], ARGV[i + 1]) end
 redis.call('EXPIRE', KEYS[2], ARGV[2])
 return 1`;
 
@@ -134,7 +145,7 @@ export async function record(event: Record<string, unknown> | null, counts: Coun
   const json = event ? JSON.stringify({ t: Date.now(), ...event }) : "";
   const d = day();
   const isLead = event?.type === "lead";
-  await run(PUSH, ["ev", `st:${d}`, ...(isLead ? ["leads"] : [])], [json, String(DAY_TTL), ...pairs(counts)], () => {
+  await run(PUSH, ["ev", `st:${d}`, "leads"], [json, String(DAY_TTL), isLead ? "1" : "0", String(Date.now() - LEAD_MS), ...pairs(counts)], () => {
     if (json) mem.feed = [json, ...mem.feed].slice(0, FEED);
     if (isLead) mem.leads = [json, ...mem.leads].slice(0, 200);
     bump(d, counts);
