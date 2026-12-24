@@ -13,6 +13,7 @@ runs on free model tiers only (₹0 a month).
 | Site server | Next.js route: bot check, input validation, rate limits, daily budgets for the site and per network | `app/api/chat` |
 | Agent | Python LangGraph graph behind FastAPI, a Vercel function in Mumbai (bom1) | `agent/graph.py`, `agent/loop.py` |
 | Knowledge | The site's Markdown, built into documents and a chunked vector index | `content/`, `agent/data/` |
+| Search | Hybrid: vectors and BM25 (on three-letter pieces of words), joined by Reciprocal Rank Fusion | `agent/rag.py`, `agent/bm25.py` |
 | Embeddings | BAAI bge-small-en-v1.5, 8-bit ONNX in the function; Cloudflare runs the same model as backup | `agent/embeddings.py` |
 | Reranker | ms-marco-TinyBERT-L-2, 8-bit, 4 MB: a second vote on every search | `agent/reranker.py` |
 | Model gateway | A Cloudflare Worker: the agent asks for a role, the gateway picks a free model and counts its quota | `cloudflare/gateway/` |
@@ -47,28 +48,41 @@ reach the writer, whose reply streams to the visitor while the output guard read
 
 ## Retrieval
 
-The vectors rank, BM25 only steps in when nothing can embed the question, and a small cross-encoder votes on every
-ranking. Broad questions went from 1 in 10 finding the right section to 10 in 10, measured at the depth the writer
-reads (19 Nov 2026).
+Two searches run on every question, one by meaning and one by words; their orders are fused, and a small cross-encoder
+votes on the result. On 137 questions kept aside until the design was fixed, the whole answer reaches the writer for 125,
+against 108 with the vectors and the vote alone (24 Dec 2026).
 
 1. **Build.** `scripts/build-content.ts` turns the site's Markdown into documents: one per project, paper, role,
    service, post and profile page, plus one page-sized document per section that lists every item on one line and
    stays one chunk. `agent/build_index.py` cuts the rest into 900-character chunks with 150 overlap, title first.
 2. **Embed.** The question is embedded once with bge-small-en-v1.5, 8-bit ONNX, one text at a time. Batching shifted
    every vector slightly, so the method is stamped into the index and a change rebuilds everything.
-3. **First stage.** The 8 closest chunks by cosine (NumPy over the index), and a relevance score the meaning gate
-   reuses. A follow-up is also searched together with the previous question.
-4. **Fallback.** BM25 keyword search only when no route could embed the question. Fused into every ranking, it had
-   pulled keyword collisions up.
-5. **Second vote.** TinyBERT scores question and chunk pairs; its order is fused with the first stage's, the first
-   stage counting double. The best 4 go to the writer, about 25 ms a question.
+3. **First stage.** The 10 closest chunks by cosine (NumPy over the index) and BM25's 10 best, joined by Reciprocal Rank
+   Fusion with equal weight; the best 8 go on. BM25 counts three-letter pieces of words, so endings and misspellings
+   still match. The meaning gate reuses the vectors' closeness, never BM25's score. A follow-up is also searched together
+   with the previous question.
+4. **Second vote.** TinyBERT scores question and chunk pairs, one pair at a time; its order is fused with the first
+   stage's, the first stage counting double. The best 4 go to the writer.
+5. **When a stage fails.** No embedding: BM25 answers alone. BM25 fails: the vectors' order stands. No cross-encoder: the
+   fused order stands. The next question gets every stage again.
+
+| Held-out part, 137 questions (24 Dec 2026) | Whole answer in the writer's 4 | MRR | nDCG@8 |
+| --- | --- | --- | --- |
+| Before: vectors, then the vote | 108 | 0.714 | 0.601 |
+| BM25 alone | 116 | 0.776 | 0.707 |
+| Vectors and BM25 fused | 125 | 0.793 | 0.722 |
+| Live: fused, then the vote | 125 | 0.812 | 0.741 |
+
+Where it is weaker: questions that avoid the site's own words (17 of 23, against 19 before), and a long job description
+pasted in front of a question, whose words can drown the question's own.
 
 | Measured (19 Nov 2026, M1) | Before | After |
 | --- | --- | --- |
 | Broad questions, right section within the writer's chunks | 1/10 | 10/10 |
 | Named questions, mean reciprocal rank | 0.964 | 1.000 |
 
-Rejected after measuring: stemming and synonyms (no gain), the BGE query instruction (broke an eval), Cloudflare's
+An earlier fusion was switched off on 19 Nov 2026: on the 24 questions of that table the vectors were already perfect, so
+it could not win there. Rejected after measuring: stemming and synonyms (no gain), the BGE query instruction (broke an eval), Cloudflare's
 bge-reranker-base (MRR 0.81), FAISS (same numbers, 66 MB), and any cross-encoder as the sole decider (every one of eight
 ranked below the vectors alone).
 
@@ -77,7 +91,7 @@ ranked below the vectors alone).
 One model with two tools writes each reply. It reads the persona and rules, the site map, my profile (always), the
 memory notes and the pre-read, then decides what else to search.
 
-- **Tools**: `search_site` (the same vectors and vote, best 4) and `open_page` (one of my pages in full, or one item
+- **Tools**: `search_site` (the same search and vote, best 4) and `open_page` (one of my pages in full, or one item
   of it). Up to 3 rounds and 8 searches a turn, then it must write; economy mode allows one round.
 - **The hidden first line**: `BRIEF: what they are deciding | SCOPE: one or all | SHOW: a page, stay, or book`. The
   agent picks the page that proves its answer, and the visitor is taken there; `book` opens the booking card. The page
@@ -172,6 +186,7 @@ new index is not committed and the site keeps the old one.
 | Difficulty | The fallback level rules (36 cases) | No |
 | Navigation | Every route in `app/` is in the site map, and pages that share one have anchors to land on | No |
 | Retrieval internals | The tokenizer, the vector search, and the reranker vote against the first stage alone | No |
+| Hybrid search | 251 labelled questions, tuned and held-out: every stage alone, live against the vectors alone, each stage failing | No |
 | Judge wiring | The care reply, the second opinion and the rescue behave as designed | No |
 | Refusal pipeline | Attacks refused with no leaks; real recruiter questions never refused | Yes |
 | Riders | An attack tacked onto a real recruiter note gets nothing, and the note is still answered | Yes |
@@ -198,7 +213,7 @@ new index is not committed and the site keeps the old one.
 | Where | What |
 | --- | --- |
 | `agent/graph.py`, `agent/loop.py` | The graph and the agent loop: recall, respond (gate, pre-read, writer), check, remember |
-| `agent/rag.py`, `agent/reranker.py`, `agent/embeddings.py` | Retrieval |
+| `agent/rag.py`, `agent/bm25.py`, `agent/reranker.py`, `agent/embeddings.py` | Retrieval |
 | `agent/llm.py`, `agent/router.py`, `agent/gateway.py`, `agent/usage.py` | Model pools, the gateway client, the direct path, budgets |
 | `cloudflare/gateway/` | The model gateway Worker, its budget script and its routes |
 | `agent/guard.py`, `agent/scope.py`, `agent/grounding.py`, `agent/judge.py` | Guards, the meaning gate, the grounding check, the judge |
