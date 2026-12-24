@@ -130,15 +130,16 @@ _TOOLS_SENT = json.loads(cache.WRITER_TOOLS)
 
 
 def request_tokens(prompt: list, final: bool = False) -> int:
-    """A writer call's size exactly as the gateway counts it (worker.ts forwarded and estimateTokens): the request as it
-    is sent, tools' definitions included. The two must agree to the token: a model that fits here and not there is
-    skipped without a word, and one that fits there and not here never gets the chat (evals/history_eval.py compares
-    them on every call)."""
-    sent = {"messages": convert_to_openai_messages(prompt), "tools": _TOOLS_SENT, **({"tool_choice": "none"} if final else {}),
-            "temperature": gateway.TEMPERATURE}
-    text = json.dumps(sent, ensure_ascii=False, separators=(",", ":"))
-    other = sum(1 for c in text if ord(c) > 127)
-    return math.ceil((len(text) - other) / 4 + other * 1.5)
+    """A writer call's size, counted as the gateway counts it (worker.ts forwarded() and estimateTokens()): the JSON it
+    passes on to the provider, tools and all, where a character outside ASCII is 1.5 tokens and an emoji, two units in
+    JavaScript, is 3. It must be the same number: 2 tokens more here and the trace called a prompt too long that the
+    first writer took (24 Dec 2026); fewer here and a model passes that the gateway then skips."""
+    body = {"messages": convert_to_openai_messages(prompt), "tools": _TOOLS_SENT, "temperature": gateway.TEMPERATURE}
+    if final:
+        body["tool_choice"] = "none"
+    text = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+    plain = len(text.encode("ascii", "ignore"))
+    return math.ceil(plain / 4 + (len(text.encode("utf-16-le", "surrogatepass")) // 2 - plain) * 1.5)
 
 
 def _as_dicts(messages: list) -> list[dict]:
