@@ -15,7 +15,7 @@
           from memory of the profile alone (CI, 19 Nov 2026: a writer that skipped the search gave the teddy bear no
           stories and Smartknower no Power BI).
     ─► round: the model reads persona + PAGES + PROFILE + memory + FROM HIS SITE + the chat, and calls tools or writes
-         search_site(query)  the best passages of his site for one topic (vectors, the vote)
+         search_site(query)  the best passages of his site for one topic (vectors + BM25, the vote)
          open_page(path)     a page in full (or one item of it, by its #anchor)
     ─► … up to MAX_ROUNDS rounds, MAX_SEARCHES searches, the request's deadline; economy mode: one round. Then it must
          write: the tools stay in its prompt, and tool_choice="none" keeps it from calling them. A round that
@@ -35,6 +35,7 @@ guard.
 
 import asyncio
 import json
+import math
 import re
 import time
 from functools import lru_cache
@@ -43,7 +44,7 @@ from itertools import groupby
 import sentry_sdk
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage, convert_to_openai_messages
 
-from . import cache, embeddings, guard, judge, llm, pages, rag, router, scope as gate2, usage
+from . import cache, embeddings, gateway, guard, judge, llm, pages, rag, router, scope as gate2, usage
 from .difficulty import difficulty
 from .memory import Memory
 from .prompts import SECOND_OPINION, agent_prompt
@@ -124,11 +125,17 @@ def conversation(messages: list, noted: bool) -> list:
     return [*told, messages[-1]]
 
 
-def request_tokens(prompt: list) -> int:
-    """A writer call's size as the gateway counts it (worker.ts estimateTokens): the messages as they are sent, and the
-    tools' definitions. The text alone comes to about 220 tokens less, enough to pass here a model it skips there."""
-    sent = json.dumps(convert_to_openai_messages(prompt), ensure_ascii=False) + cache.WRITER_TOOLS
-    return llm.estimate_tokens([SystemMessage(sent)])
+def request_tokens(prompt: list, final: bool = False) -> int:
+    """A writer call's size, counted as the gateway counts it (worker.ts forwarded() and estimateTokens()): the JSON it
+    passes on to the provider, tools and all, where a character outside ASCII is 1.5 tokens and an emoji, two units in
+    JavaScript, is 3. It must be the same number: 2 tokens more here and the trace called a prompt too long that the
+    first writer took (24 Dec 2026); fewer here and a model passes that the gateway then skips."""
+    body = {"messages": convert_to_openai_messages(prompt), "tools": json.loads(cache.WRITER_TOOLS), "temperature": gateway.TEMPERATURE}
+    if final:
+        body["tool_choice"] = "none"
+    text = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+    plain = len(text.encode("ascii", "ignore"))
+    return math.ceil(plain / 4 + (len(text.encode("utf-16-le", "surrogatepass")) // 2 - plain) * 1.5)
 
 
 def _as_dicts(messages: list) -> list[dict]:
@@ -335,7 +342,7 @@ class Turn:
             system = SystemMessage(agent_prompt(self.level, self.memory.notes(turns), note, final=final, economy=self.economy,
                                                 context=context))
             asked = [system, *conversation(self.messages[skip:], bool(self.memory.pages)), *self.transcript]
-            return asked, request_tokens(asked)
+            return asked, request_tokens(asked, final)
 
         def carries(m: llm.FreeModel, size: int, effort: str = self.tier.effort) -> bool:
             return llm.fits(m, size, self.tier.max_tokens, effort)

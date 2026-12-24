@@ -108,6 +108,11 @@ jobs:
         continue-on-error: true
         run: python -m evals.tokenizer_eval && python -m evals.index_eval && python -m evals.rerank_ab
 
+      - name: Hybrid search (251 labelled questions; every stage alone, the live search against the vectors alone, each stage failing; no API calls)
+        id: retrieval
+        continue-on-error: true
+        run: python -m evals.retrieval_eval
+
       - name: Judge wiring, session memory and the grounding check's acceptance rules (scripted, no API calls)
         id: scripted
         continue-on-error: true

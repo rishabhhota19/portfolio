@@ -1,7 +1,7 @@
 """The second vote on the first stage's order: a small cross-encoder reads the question and each passage together.
 
     question + the first stage's 8 chunks ─► cross-encoder/ms-marco-TinyBERT-L-2-v2 (int8 ONNX, 4 MB) scores each pair
-                                           ─► its order is fused with the first stage's, 1:2 (rag.rerank) ─► top 6
+    (vectors and BM25 fused, rag.search)   ─► its order is fused with the first stage's, 1:2 (rag.rerank) ─► the best 4
 
 Why a vote and not the decision: measured 19 Nov 2026 on 24 questions (10 about a whole section, 14 naming one page)
 with eight cross-encoders in int8 — bge-reranker-base (the one Cloudflare hosts), MiniLM L-2/L-4/L-6, TinyBERT L-2,
@@ -11,6 +11,10 @@ service first on research questions. Fused with the first stage, the first stage
 and the section questions stayed at 10/10: the cross-encoder breaks near-ties and cannot overrule a clear first stage.
 TinyBERT does that for 4 MB and about 25 ms per question on one CPU core; the others cost 5–80× more for the same
 result. evals/rerank_ab.py re-measures it against the first stage alone.
+
+The first stage was the vectors alone then. Behind the fused one (24 Dec 2026, 137 held-out questions of
+evals/retrieval.json) the vote finds no answer the first stage missed (125 with and without it) but puts the right
+passage nearer the top (MRR 0.793 without, 0.812 with), and deciding alone it is no better (124, 0.790).
 
 The model shares the embedding model's WordPiece vocabulary (bert-base-uncased), so agent/wordpiece.py tokenizes the
 pairs with the tokenizer file already shipped. If the model cannot load, the first stage's order stands and this server
@@ -65,8 +69,14 @@ def _session():
 
 
 def _scores(question: str, texts: tuple[str, ...]) -> np.ndarray:
+    """One relevance score a pair, one pair at a time: in a batch the int8 model picks its scales over all the pairs, so a
+    pair's score moved with the others (the order changed on 5 of 20 questions), and the padding cost a third more time
+    (23 Dec 2026). The embeddings are run the same way for the same reason (embeddings.VERSION)."""
     tokenizer, session = _session()
-    ids, mask, segments = tokenizer.pairs(question, list(texts))
-    logits = session.run(None, {"input_ids": np.array(ids, dtype="int64"), "attention_mask": np.array(mask, dtype="int64"),
-                                "token_type_ids": np.array(segments, dtype="int64")})[0]
-    return logits.reshape(len(texts), -1)[:, 0]  # one relevance logit a pair
+    scores = []
+    for ids, mask, segments in zip(*tokenizer.pairs(question, list(texts))):
+        size = sum(mask)  # without the padding
+        logits = session.run(None, {"input_ids": np.array([ids[:size]], dtype="int64"), "attention_mask": np.array([mask[:size]], dtype="int64"),
+                                    "token_type_ids": np.array([segments[:size]], dtype="int64")})[0]
+        scores.append(float(logits.reshape(-1)[0]))
+    return np.array(scores)

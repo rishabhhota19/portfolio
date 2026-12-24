@@ -16,7 +16,7 @@ import numpy as np
 from agent import embeddings, rag
 
 HERE = Path(__file__).parent
-K = 8  # what rag.search asks for
+K = rag.CANDIDATES  # what rag.search asks for
 
 
 def questions() -> list[str]:

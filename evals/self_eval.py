@@ -3,7 +3,7 @@
     python -m evals.self_eval
 
 Why: on 16 Dec 2026 the live agent told a visitor that this site runs "hybrid RAG (FAISS + BM25, RRF)". That was the
-October version. The page said so in one sentence that held the whole old design in the words people ask with ("RAG",
+October version (hybrid search came back on 24 Dec 2026, without FAISS). The page said so in one sentence that held the whole old design in the words people ask with ("RAG",
 "stack", "FAISS"), while today's design was spread over passages that named its parts ("pre-read", "gate"). So the old
 passage ranked first and today's never reached the writer. Page-level evals passed: both passages are on one page.
 
