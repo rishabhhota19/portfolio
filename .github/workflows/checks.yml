@@ -56,6 +56,9 @@ jobs:
       - run: python -m evals.smoke
       # Whole turns, scripted: the graph, its memory, the judge and the history through this pull request's own packages
       # and code. Without a key and without a model call, so an update of LangGraph or FastAPI shows here, not on main.
+      - run: pip install -r requirements-dev.txt
       - run: python -m evals.turn_eval
       - run: python -m evals.judge_eval && python -m evals.memory_eval && python -m evals.grounding_eval --dry
       - run: python -m evals.history_eval
+      # The agent's own tokenizer and vector search against the libraries they replaced, at this pull request's versions.
+      - run: python -m evals.tokenizer_eval && python -m evals.index_eval

@@ -1,6 +1,6 @@
 {
   "regions": ["bom1"],
-  "ignoreCommand": "git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- . ':(exclude)evals'",
+  "ignoreCommand": "[ \"$VERCEL_GIT_PREVIOUS_SHA\" != \"$(git rev-parse HEAD)\" ] && git diff --quiet \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD -- . ':(exclude)evals' || exit 1",
   "functions": {
     "api/index.py": {
       "maxDuration": 60,
