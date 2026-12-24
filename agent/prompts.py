@@ -180,10 +180,11 @@ START = ' Start with the line "BRIEF: … | SCOPE: … | SHOW: …" (SHOW stay i
 THRIFT = " Quota is thin today: at most one search, and a shorter reply."
 # "names no one": a recruiter's "What's the day rate for consulting?" is about him (rule 9). Without it here, this line
 # said "if not, rule 7's sentence alone" and small writers refused it (CI run #117, audit H10).
-# "or a comparison": the 3-bullet cap overruled the comparison's own shape (two bullets a side), and the research side of
-# "compare his research with his industry work" shrank to "3 published papers", no paper named, in 3 answers of 4 (24 Dec 2026).
-LAST = """ Unless it's one fact, a bio or a comparison: the bold one-line claim and at most 3 short bullets, even for a list
-or a job description, under 90 words. If it's about him (rule 9's questions are, even when they name no one), answer
+# "a comparison: 2 a side": the 3-bullet cap overruled the comparison's own shape, and the research side of "compare his
+# research with his industry work" shrank to "3 published papers", no paper named, in 3 answers of 4 (24 Dec 2026). Leaving
+# comparisons out of this line altogether named the papers and ran past 125 words in 2 of 6: the word limit covers them too.
+LAST = """ Unless it's one fact or a bio: the bold one-line claim, then at once at most 3 short bullets (a comparison: 2 a
+side), even for a list or a job description, under 90 words in all. If it's about him (rule 9's questions are, even when they name no one), answer
 what they asked, naming what they named; if not, rule 7's sentence alone. A short or one-word message (a place, a tool,
 a company) is a question about him: say what his site says that fits it (where he is based, what he has used) and what
 it doesn't; it is never off-topic by itself. Tie a tool or result to a project only if a passage says that project used
