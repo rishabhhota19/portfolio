@@ -6,6 +6,7 @@ import { track } from "@/lib/analytics";
 import { isPrivatePath } from "@/lib/private";
 import { warmAgent } from "@/lib/visit";
 import { useEffect, useRef, useState } from "react";
+import { LazyPart } from "@/components/site/LazyPart";
 import { AgentTabs } from "./AgentTabs";
 import { HIDE_AGENT_EVENT, OPEN_AGENT_EVENT, openAgent, type OpenAgentDetail } from "./events";
 
@@ -25,6 +26,7 @@ export function ChatLauncher() {
   const [open, setOpen] = useState(false);
   const [inChat, setInChat] = useState(false); // a chat is under way (opened, not ended): the tabs stay on a phone
   const [pending, setPending] = useState<PendingQuestion | null>(null);
+  const [failed, setFailed] = useState(false); // the chat's code didn't load: the page stays whole, and says so
   const opener = useRef<HTMLElement | null>(null); // what had keyboard focus when the agent opened
 
   useEffect(() => {
@@ -46,7 +48,7 @@ export function ChatLauncher() {
     if (new URLSearchParams(window.location.search).get("chat") === "1") {
       const url = new URL(window.location.href);
       url.searchParams.delete("chat");
-      window.history.replaceState(null, "", url);
+      window.history.replaceState(window.history.state, "", url); // Next keeps its own state there: without it, Back changes only the address
       openAgent(undefined, "into the agent");
     }
     return () => {
@@ -57,7 +59,7 @@ export function ChatLauncher() {
 
   // The stylesheet moves the site aside while he is on screen, and the header reads the same mark (agent-state.ts).
   const admin = isPrivatePath(pathname); // the dashboard and the booking decision page have no visitor chat
-  const shown = open && !admin;
+  const shown = open && !admin && !failed;
   useEffect(() => {
     if (shown) document.documentElement.dataset.agent = "open";
     else delete document.documentElement.dataset.agent;
@@ -88,16 +90,21 @@ export function ChatLauncher() {
   return (
     <>
       {loaded ? (
-        <ChatPanel
-          open={open}
-          onMinimize={() => setOpen(false)}
-          onEnd={() => setInChat(false)}
-          pendingQuestion={pending}
-          onPendingHandled={() => setPending(null)}
-        />
+        <LazyPart what="The chat" onFail={() => setFailed(true)} className="fixed bottom-4 left-4 z-50 max-w-xs shadow-[var(--lift)]">
+          <ChatPanel
+            open={open}
+            onMinimize={() => setOpen(false)}
+            onEnd={() => {
+              setInChat(false);
+              setPending(null); // a question still waiting its turn belonged to that chat
+            }}
+            pendingQuestion={pending}
+            onPendingHandled={() => setPending(null)}
+          />
+        </LazyPart>
       ) : null}
       {/* On a phone or tablet, with a chat under way and the site showing: the way back to it. */}
-      {inChat && !open ? (
+      {inChat && !open && !failed ? (
         <AgentTabs
           view="site"
           onPick={(view) => {

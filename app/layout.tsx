@@ -30,7 +30,7 @@ export const metadata: Metadata = {
     default: `${site.name} — ${site.role}`,
     template: `%s — ${site.name}`,
   },
-  description: site.tagline,
+  description: "I am Rishabh Hota, an AI engineer and researcher in Bengaluru. I build multi-agent systems, RAG and medical-imaging AI that teams use in production.",
   alternates: { canonical: "/" },
   openGraph: {
     title: `${site.name} — ${site.role}`,

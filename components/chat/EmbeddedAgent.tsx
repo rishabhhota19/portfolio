@@ -35,6 +35,7 @@ export function EmbeddedAgent() {
       open
       pagePath={page}
       onMinimize={() => tellHost({ source: "dumbledore", type: "minimize" })}
+      onEnd={() => setPending(null)}
       pendingQuestion={pending?.text ? pending : null}
       onPendingHandled={() => setPending(null)}
     />

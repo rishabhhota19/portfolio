@@ -7,6 +7,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     ...site.sections.map((s) => ({ url: `${site.url}${s.path === "/" ? "" : s.path}`, lastModified: builtAt })), // content/site.json
     ...projects.map((p) => ({ url: `${site.url}/projects/${p.slug}`, lastModified: builtAt })),
+    ...projects.flatMap((p) => (p.docs ? [{ url: `${site.url}${p.docs}`, lastModified: builtAt }] : [])), // its detailed docs page
     ...posts.map((p) => ({ url: `${site.url}/blog/${p.slug}`, lastModified: p.modified || builtAt })),
   ];
 }

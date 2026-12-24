@@ -30,6 +30,12 @@ export function Header() {
   const last = useRef(0);
   const toggle = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  // Another page (Back, or the logo) closes the phone menu: it would stay over it, with the page behind frozen.
+  const [menuPage, setMenuPage] = useState(pathname);
+  if (menuPage !== pathname) {
+    setMenuPage(pathname);
+    setMenu(false);
+  }
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   const chat = !isPrivatePath(pathname); // the dashboard and the booking decision page have no visitor chat
 
@@ -54,11 +60,19 @@ export function Header() {
       toggle.current?.focus();
     };
     const behind = [...document.querySelectorAll<HTMLElement>(".site-shell > main, .site-shell > footer")];
+    // So does room for the whole bar (a phone turned, a window widened): the menu's button is gone then, and with it the
+    // way to close it. The button is what's checked, not the size: a phone's address bar sliding away resizes too.
+    const shell = document.querySelector(".site-shell");
+    const room = new ResizeObserver(() => {
+      if (toggle.current && !toggle.current.offsetParent) setMenu(false);
+    });
+    if (shell) room.observe(shell);
     window.addEventListener("keydown", onKey);
     document.documentElement.style.overflow = "hidden";
     for (const el of behind) el.inert = true;
     panel.current?.querySelector<HTMLElement>("a, button")?.focus();
     return () => {
+      room.disconnect();
       window.removeEventListener("keydown", onKey);
       document.documentElement.style.overflow = "";
       for (const el of behind) el.inert = false;
@@ -78,7 +92,7 @@ export function Header() {
       className="site-header sticky top-0 z-30 border-b border-rule bg-paper/85 backdrop-blur-md"
     >
       <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-8 md:gap-4">
-        <Link href="/" className="flex shrink-0 items-center gap-3" aria-label={`${site.name}, home`}>
+        <Link href="/" onClick={() => setMenu(false)} className="flex shrink-0 items-center gap-3" aria-label={`${site.name}, home`}>
           <span className="grid size-10 place-items-center rounded-xl bg-accent text-[0.95rem] font-bold text-accent-ink" aria-hidden>
             RH
           </span>

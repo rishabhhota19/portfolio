@@ -16,6 +16,16 @@ export const posts: Post[] = content.blog;
 export const services: Service[] = content.services;
 export const profile = content.profile;
 
+// The paper counts come from content/publications, so no page can drift from the list.
+const count = (status: string) => publications.filter((p) => p.status === status).length;
+const inWords = (n: number) => ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"][n] ?? String(n);
+export const papersPublished = count("Published");
+const papersPresented = count("Presented");
+/** "Three papers published, one presented and six more on the way" */
+export const papersLine = `${inWords(papersPublished)} papers published, ${inWords(papersPresented).toLowerCase()} presented and ${inWords(
+  publications.length - papersPublished - papersPresented,
+).toLowerCase()} more on the way`;
+
 export const featuredProjects = projects.filter((p) => p.featured);
 
 /** Every page on the site (the admin dashboard counts any other path as "other"). "/3d" is Into the Agent, the 3D

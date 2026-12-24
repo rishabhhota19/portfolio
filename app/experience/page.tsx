@@ -5,7 +5,7 @@ import { experience, profile } from "@/lib/content";
 
 export const metadata: Metadata = pageMetadata({
   title: "Experience",
-  description: "Roles, skills, education and certifications of Rishabh Hota.",
+  description: "Rishabh Hota's path from intern to Sr. AI Researcher at Simplilearn: roles, skills, education, certifications and achievements.",
   path: "/experience",
 });
 

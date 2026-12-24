@@ -3,21 +3,13 @@ import { SectionHead, StatusChip, Tag } from "@/components/site/bits";
 import { ProjectPicture } from "@/components/site/ProjectPicture";
 import { AskAgentButton } from "@/components/chat/AskAgentButton";
 import { BookCall, CubeIcon, DocsLink } from "@/components/site/cta";
-import { experience, featuredProjects, projectMeta, publications, site } from "@/lib/content";
-
-// The paper counts come from content/publications, so the recruiter card can't drift from the Research page.
-const count = (...statuses: string[]) => publications.filter((p) => statuses.includes(p.status)).length;
-const inWords = (n: number) => ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"][n] ?? String(n);
-const published = count("Published");
-const presented = count("Presented");
-const onTheWay = publications.length - published - presented;
-const papers = `${inWords(published)} papers published, ${inWords(presented).toLowerCase()} presented and ${inWords(onTheWay).toLowerCase()} more on the way.`;
+import { experience, featuredProjects, papersLine, papersPublished, projectMeta, publications, site } from "@/lib/content";
 
 const paths = [
   {
     kicker: "For recruiters",
     title: "Hiring for an AI role?",
-    body: `I'm a Sr. AI Researcher with 3.5+ years in AI research and engineering, in healthcare and ed-tech. ${papers}`,
+    body: `I'm a Sr. AI Researcher with 3.5+ years in AI research and engineering, in healthcare and ed-tech. ${papersLine}.`,
     from: "recruiters",
     second: { href: site.resume, label: "Download résumé", event: "resume_download" },
   },
@@ -33,7 +25,7 @@ const paths = [
 const stats = [
   { value: "96%", label: "Accuracy grading knee X-rays, in production at Fortis Hospital" },
   { value: "1 day", label: "Of launch work with Steve, down from 7–15 days" },
-  { value: String(publications.length), label: `Papers: ${published} published, in Elsevier, IEEE and Springer` },
+  { value: String(publications.length), label: `Papers: ${papersPublished} published, in Elsevier, IEEE and Springer` },
   { value: "3.5+ yrs", label: "In AI research and engineering" },
 ];
 

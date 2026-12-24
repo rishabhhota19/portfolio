@@ -150,6 +150,7 @@ const publications = readDir("publications").map((p) => ({
   status: str(p.data.status),
   date: formatDate(p.data.date),
   link: str(p.data.link),
+  linkLabel: str(p.data.linkLabel) || "Read the paper", // `linkLabel:` when the link isn't the paper itself
   authors: str(p.data.authors),
   keywords: list(p.data.keywords),
   html: p.html,

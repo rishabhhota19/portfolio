@@ -276,7 +276,7 @@ test("a lead is on the dashboard before any model, email or Sheet call has answe
   const { lead, events, request } = await routes();
   const visit = "7f0b1f0e-8d5a-4a3c-9f55-0b8b8f0f4f11";
   agent.slow = true;
-  const { topic: _, ...contact } = person;
+  const contact = { name: person.name, email: person.email };
   const body = { ...chat(visit), reason: "lead_submitted", token: request.issueChatToken(visit, visit), lead: contact };
   assert.equal((await lead.POST(ask("/api/lead", body))).status, 200);
   const work = later.shift()!();
@@ -290,7 +290,7 @@ test("what a visitor typed about themselves beats what a model read in their cha
   const { lead, end, request, sheets } = await routes();
   const visit = "8f0b1f0e-8d5a-4a3c-9f55-0b8b8f0f4f11";
   const token = request.issueChatToken(visit, visit);
-  const { topic: _, ...contact } = person;
+  const contact = { name: person.name, email: person.email };
   await lead.POST(ask("/api/lead", { ...chat(visit), reason: "lead_submitted", token, lead: contact }));
   await drain();
   agent.summary = { summary: "Asked about work.", visitorName: "Ash", email: "wrong@example.com", company: "Acme" };

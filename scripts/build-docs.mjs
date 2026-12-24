@@ -4,6 +4,8 @@
 import fs from "node:fs";
 import { marked } from "marked";
 
+const { name, url } = JSON.parse(fs.readFileSync("content/site.json", "utf8"));
+
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 const md = (s) => marked.parse(s).replace(/<table>/g, '<div class="scroll"><table>').replace(/<\/table>/g, "</table></div>");
 
@@ -42,6 +44,7 @@ const flow = (steps) => `<ol class="flow">${steps.map(([t, d]) => `<li><b>${t}</
 const pages = {
   "product-launch-system": {
     title: "Steve: the three documents",
+    description: "The documents behind Steve, the agentic launch system Rishabh Hota built: the leadership deck, the user deck and the developer guide.",
     intro: "Steve is the AI Program launcher I built as a Claude Code skill. These are its own documents: the deck I show leadership, the deck its users learn from, and the developer guide to how it is built. Open any page to see it full size, or download the PDF.",
     body:
       docSet([
@@ -71,6 +74,7 @@ const pages = {
   },
   "ai-teddy-bear": {
     title: "AI Teddy Bear: product and voice",
+    description: "Inside the AI teddy bear Rishabh Hota is building: the product, a family's experience step by step, and the voices it speaks with.",
     intro: "The product, the family's experience step by step, and the voice work behind it. Open any slide to see it full size.",
     body:
       deck("ai-teddy-bear", 903, [
@@ -94,6 +98,7 @@ Here the two halves should sound the same: either no emotion was asked for, or t
   },
   "oa-classification": {
     title: "Osteoarthritis grading: system design",
+    description: "From a knee X-ray to a doctor's report in under two minutes: the system design behind Rishabh Hota's osteoarthritis grading.",
     intro: "From a knee X-ray to a doctor's report in under two minutes, and how each step checks the one before it.",
     body:
       `<h2>The path of an X-ray</h2>` +
@@ -139,6 +144,7 @@ Dr. Mahesh Magadum, then deployed at Fortis Hospital, Nagarbhavi, Bengaluru, and
   },
   "portfolio-agent": {
     title: "Dumbledore: system design and pipelines",
+    description: "The system design of Dumbledore, the AI agent on this site: architecture, retrieval, memory, guardrails and the CI that gates every change.",
     intro: "One document, the way I would hand it to a CTO: the architecture and what it can carry on free tiers, then the pipelines inside Dumbledore: the LangGraph graph and its state, what LangGraph does itself and what I built on it, retrieval offline and online, memory, and the CI that gates every change. Open either half full size, or download the PDF.",
     body:
       `<p class="small"><a href="portfolio-agent/dumbledore-system-design.pdf" download>Download the PDF (0.5 MB)</a> · <a href="https://github.com/rishabhhota19/portfolio" target="_blank" rel="noopener">Read the code on GitHub</a></p>` +
@@ -186,7 +192,8 @@ for (const [slug, p] of Object.entries(pages)) {
     `public/docs/${slug}.html`,
     `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(p.title)} · Rishabh Hota</title><meta name="description" content="${esc(p.intro)}"><link rel="icon" href="/icon.svg">
+<title>${esc(p.title)} · ${name}</title><meta name="description" content="${esc(p.description)}"><link rel="icon" href="/icon.svg">
+<link rel="canonical" href="${url}/docs/${slug}.html"><meta property="og:type" content="article"><meta property="og:site_name" content="${name}"><meta property="og:url" content="${url}/docs/${slug}.html"><meta property="og:title" content="${esc(p.title)} · ${name}"><meta property="og:description" content="${esc(p.description)}"><meta property="og:image" content="${url}/opengraph-image"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <script>/* ?in=3d: inside the 3D site's reader. Jumps within the page scroll without adding to the tab's history, so Back closes the reader. */
 try{var t=localStorage.getItem('theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){}
 if(new URLSearchParams(location.search).get('in')==='3d'){document.documentElement.dataset.in='3d';addEventListener('keydown',function(e){if(e.key==='Escape')parent.postMessage({docs:'close'},'*')});addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]'),t=a&&document.getElementById(a.getAttribute('href').slice(1));if(t){e.preventDefault();t.scrollIntoView({behavior:'smooth'})}})}</script>
