@@ -1,0 +1,3 @@
+# Binary, so Git neither converts their line endings nor prints them as text in a diff.
+*.pdf binary
+*.docx binary

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ChatPanel, tellHost } from "./ChatPanel";
 import type { PendingQuestion } from "./ChatLauncher";
+import { visitToken } from "@/lib/visit";
 
 /** What the page that hosts the chat may tell it (checked to come from this site's own origin). */
 type HostMessage = { source: "into-the-agent"; type: "ask"; question?: string } | { source: "into-the-agent"; type: "page"; path: string };
@@ -26,6 +27,9 @@ export function EmbeddedAgent() {
     };
     window.addEventListener("message", onMessage);
     tellHost({ source: "dumbledore", type: "ready" });
+    // The 3D page has no bot check of its own, so a visit that began there has no token until this frame asks for one.
+    // It is saved with the visit the two share, and that page's own pings and report carry it from then on.
+    void visitToken();
     return () => window.removeEventListener("message", onMessage);
   }, []);
 

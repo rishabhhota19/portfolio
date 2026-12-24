@@ -2,7 +2,8 @@
 
 Updated 5 Dec 2026, from the code on `main`. Paths are from the repo root. Check a detail against
 `agent/graph.py` and `agent/loop.py` before you rely on it, and update this note in the same commit when the path
-changes. The reader-facing version is `docs/AI-PIPELINE.md`.
+changes. The reader-facing version is `docs/AI-PIPELINE.md`; the
+pictures on the site's docs page are drawn from `docs/design-sheet/sheet.html` (`render.py` beside it).
 
 ```
 browser ─► app/api/chat/route.ts ─► api/index.py ─► agent/graph.py
@@ -221,8 +222,8 @@ Runs on pushes to `main` that touch the chat's path (`cloudflare/**` included), 
    gate passed and no newer content landed meanwhile. That push redeploys.
 
 All lanes judge against one snapshot of the baseline, taken from the tip of `main` when the run starts, so a run that
-waited behind another sees what that one recorded. `.github/workflows/checks.yml` is the quick one: tests, types, lint
-and a start of the agent on every pull request, without a key.
+waited behind another sees what that one recorded. `.github/workflows/checks.yml` is the quick one: tests, types, lint,
+a start of the agent and the scripted turns on every pull request, without a key.
 
 What CI does and does not see:
 - With `GATEWAY_URL` set, CI calls the same gateway roles as the site, so it spends the site's own model budgets,
