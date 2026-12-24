@@ -32,6 +32,7 @@ from agent import embeddings, llm, rag, reranker
 from agent.difficulty import difficulty
 
 HERE = Path(__file__).parent
+MIN_HITS = 0.92  # of the questions, their page within the writer's depth (26 of 27 on 24 Dec 2026): a scrambled or old index fails here
 
 
 def depth(question: str) -> int:
@@ -106,6 +107,10 @@ async def main() -> int:
     print("any one question: " + ("; ".join(broken) or "long ones get their vote, and one that breaks the model costs only its own"))
     if broken:
         print("::error::One question can take the second vote from others (agent/reranker.py, agent/wordpiece.py)")
+        return 1
+    if hits(1) < MIN_HITS * len(rows):
+        print(f"::error::Search finds the right page for {hits(1)} of {len(rows)} questions at the writer's depth (at least {MIN_HITS:.0%}): "
+              "is the index built from this content (agent/build_index.py)?")
         return 1
     if hits(1) < hits(0):
         print("::error::The second vote leaves the writer fewer right chunks than the first stage alone — re-measure before shipping it (agent/reranker.py)")
