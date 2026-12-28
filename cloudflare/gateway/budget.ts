@@ -99,8 +99,9 @@ export const RESERVE: Script = {
       if (limit > 0 && r.get(keys[i]) + amount > limit) return i + 1;
     }
     for (let i = 2; i < keys.length; i++) {
+      const created = !r.exists(keys[i]);
       r.incrby(keys[i], Number(args[(i - 2) * 3]));
-      r.expire(keys[i], Number(args[(i - 2) * 3 + 2]));
+      if (created) r.expire(keys[i], Number(args[(i - 2) * 3 + 2]));
     }
     return 1;
   },
@@ -212,7 +213,8 @@ export type Booking = { keys: string[]; amounts: number[]; tokensAt: number[]; n
 const day = (now: number) => new Date(now).toISOString().slice(0, 10);
 const label = (m: Model) => `${m.provider}/${m.model}`;
 
-/** Every counter a call books: usage._counters, key for key. paced: the hourly pace is enforced (false: still counted).
+/** Every counter a call books: usage._counters, key for key (a window that can never refuse and nobody reads is left out
+ * there too: each counter is a billed Upstash command). paced: the hourly pace is enforced (false: still counted).
  * who: the caller's network, whose fair share of each daily limit is booked too. share: the part of each daily limit
  * this caller may fill (x-budget-share, CI's cap), counted in the same counters as everyone's. */
 export function counters(m: Model, limits: Limits, tokens: number, neurons: number, paced: boolean, who: string,
@@ -225,10 +227,10 @@ export function counters(m: Model, limits: Limits, tokens: number, neurons: numb
   const { minute: M, hour: H, day: D } = B.ttl;
   const c: Counter[] = [];
   const add = (key: string, amount: number, limit: number, ttl: number, window: string) => c.push({ key, amount, limit, ttl, window });
-  add(`use:${n}:req:${minute}`, 1, m.rpm, M, "minute");
+  if (m.rpm) add(`use:${n}:req:${minute}`, 1, m.rpm, M, "minute");
   add(`use:${n}:tok:${minute}`, tokens, m.tpm, M, "minute");
-  add(`use:${n}:req:h${hour}`, 1, hourly(m.rpd), H, "hour");
-  add(`use:${n}:tok:h${hour}`, tokens, hourly(m.tpd), H, "hour");
+  if (m.rpd) add(`use:${n}:req:h${hour}`, 1, hourly(m.rpd), H, "hour");
+  if (m.tpd) add(`use:${n}:tok:h${hour}`, tokens, hourly(m.tpd), H, "hour");
   add(`use:${n}:req:${today}`, 1, cap(m.rpd), D, "day");
   add(`use:${n}:tok:${today}`, tokens, cap(m.tpd), D, "day");
   if (who && m.rpd) add(`use:${n}:req:${today}:${who}`, 1, fair(m.rpd), D, "share");

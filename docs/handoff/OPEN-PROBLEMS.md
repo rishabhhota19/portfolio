@@ -35,5 +35,9 @@ is in the git history and in the pull requests.
    in GitHub's `GATEWAY_KEY`, so the Worker itself holds CI to its 40% share.
 4. **Optional:** `CLOUDFLARE_API_TOKEN` in GitHub (the analytics Worker then deploys itself), and
    `GOOGLE_GENERATIVE_AI_API_KEY_CI` from a separate Google project (the weekly RAGAS scores).
-5. **Unused GitHub secrets** that can go: `CF_AIG_TOKEN`, `CF_GATEWAY_ID`, `CF_WORKERS_AI_TOKEN`,
+5. **The quota watchdog can't see the quotas** (`cloudflare/warm/watchdog.ts`): each needs its secrets on the warm Worker,
+   `npx wrangler secret put NAME --config cloudflare/warm/wrangler.jsonc`. Upstash first (`UPSTASH_EMAIL`,
+   `UPSTASH_API_KEY`, `UPSTASH_ENDPOINT`): 90% of December's 500,000 commands were gone by the 24th and only Upstash's
+   own mail said so. Then `VERCEL_TOKEN` and `CF_ANALYTICS_TOKEN`.
+6. **Unused GitHub secrets** that can go: `CF_AIG_TOKEN`, `CF_GATEWAY_ID`, `CF_WORKERS_AI_TOKEN`,
    `GOOGLE_GENERATIVE_AI_API_KEY`.

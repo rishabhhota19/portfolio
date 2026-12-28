@@ -14,8 +14,10 @@ interface Store {
   remove(key: string, items: string[]): Promise<void>; // take those items out (after they were handled)
 }
 
-// Counter and list writes as one script each: one Upstash command, and the expiry can never be lost between two calls.
-const INCR = "local n = redis.call('INCRBY', KEYS[1], ARGV[2]) if redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end return n";
+// Counter and list writes as one script each: one round trip, and the expiry can never be lost between two calls. Upstash
+// bills the script and each redis.call inside it, so a counter is dated only when it is new (its value is then the amount
+// just added; a refund can bring it back to that, and dating it again does no harm).
+const INCR = "local n = redis.call('INCRBY', KEYS[1], ARGV[2]) if n == tonumber(ARGV[2]) then redis.call('EXPIRE', KEYS[1], ARGV[1]) end return n";
 // A list item lives a set time from its own push, not from the list's newest one: each is stored as "<deadline ms>|value".
 // Items are pushed in time order, so the expired ones are at the front: the scripts drop them, then set the list to
 // expire with its oldest item, so even a list nobody touches again keeps nothing past an item's deadline (it may end a
