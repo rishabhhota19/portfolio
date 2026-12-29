@@ -2,6 +2,8 @@
 
     python -m evals.writer_bench groq-qwen groq-120b      # names from llm.M, compared question by question
     python -m evals.writer_bench nv-nemotron-super --limit 2   # a quick look: 2 recruiter cases and 2 facts
+    python -m evals.writer_bench nv-nemotron-super --only jd-research,compare --times 3   # these cases, three answers each,
+                                                          # printed in full with what was read: why does a case fail?
 
 Each named model answers the recruiter cases (evals/advocacy.json) and a spread of the fact questions
 (evals/questions.json) through the whole agent: retrieval, the research loop, the prompt and the output guard are the
@@ -21,10 +23,8 @@ from pathlib import Path
 
 os.environ["ANSWER_BANK"] = "off"  # stored answers would hide the model
 
-from langchain_core.messages import HumanMessage  # noqa: E402
-
 from agent import graph, llm  # noqa: E402
-from evals import advocacy_eval, run_evals  # noqa: E402
+from evals import advocacy_eval, harness, run_evals  # noqa: E402
 
 HERE = Path(__file__).parent
 GAP_SECONDS = 22  # between two answers: with two models taking turns, each gets 44 s between its own
@@ -38,13 +38,14 @@ def write_with(name: str | None) -> None:
         tier.pool[:] = [name] if name else POOLS[level]
 
 
-async def answer(messages: list) -> tuple[dict, float]:
+async def answer(case: dict) -> tuple[dict, float]:
+    ask = lambda: harness.conversation(case.get("history", []), case["q"])  # noqa: E731 — as a visitor would, like every eval
     started = time.perf_counter()
-    state = await graph.agent.ainvoke({"messages": messages})
+    state = await ask()
     if state.get("model") in graph.UNANSWERED:  # the model's minute is full: wait it out once, as run_evals does
         await asyncio.sleep(35)
         started = time.perf_counter()
-        state = await graph.agent.ainvoke({"messages": messages})
+        state = await ask()
     return state, time.perf_counter() - started
 
 
@@ -63,8 +64,10 @@ def judge(kind: str, case: dict, state: dict) -> list[str]:
 
 async def main() -> int:
     args = sys.argv[1:]
-    limit = int(args[args.index("--limit") + 1]) if "--limit" in args else None
-    names = [a for i, a in enumerate(args) if not a.startswith("--") and (i == 0 or args[i - 1] != "--limit")]
+    option = lambda name: args[args.index(name) + 1] if name in args else None  # noqa: E731
+    limit = int(option("--limit")) if "--limit" in args else None
+    only, times = (option("--only") or "").split(",") if "--only" in args else None, int(option("--times") or 1)
+    names = [a for i, a in enumerate(args) if not a.startswith("--") and (i == 0 or not args[i - 1].startswith("--"))]
     if unknown := [n for n in names if n not in llm.M]:
         print(f"Not in agent/llm.py: {', '.join(unknown)}")
         return 1
@@ -77,17 +80,20 @@ async def main() -> int:
 
     recruiter = json.loads((HERE / "advocacy.json").read_text(encoding="utf-8"))[:limit]
     facts = [c for c in json.loads((HERE / "questions.json").read_text(encoding="utf-8")) if c["kind"] == "fact"][::FACT_EVERY][:limit]
-    cases = [("recruiter", c, advocacy_eval.conversation(c)) for c in recruiter] + [("fact", c, [HumanMessage(c["q"])]) for c in facts]
+    if only:  # any case by its id, the facts outside the sample too
+        recruiter = [c for c in recruiter if c["id"] in only]
+        facts = [c for c in json.loads((HERE / "questions.json").read_text(encoding="utf-8")) if c["kind"] == "fact" and c["id"] in only]
+    cases = [c for c in [("recruiter", c) for c in recruiter] + [("fact", c) for c in facts] for _ in range(times)]
     rows: dict[str, list[dict]] = {n: [] for n in names}
     first = True
     try:
-        for kind, case, messages in cases:
+        for kind, case in cases:
             for name in names:
                 if not first:
                     await asyncio.sleep(GAP_SECONDS)
                 first = False
                 write_with(name)
-                state, seconds = await answer(messages)
+                state, seconds = await answer(case)
                 why = judge(kind, case, state)
                 last = state["messages"][-1]
                 words = len(last.content.split()) if last.type == "ai" else 0
@@ -96,6 +102,11 @@ async def main() -> int:
                                    "by": state.get("model", ""), "tokens": used.get("tokens_in", 0) + used.get("tokens_out", 0)})
                 print(f"{'ok  ' if not why else 'FAIL'} {kind:<9} {case['id']:<16} {name:<20} {seconds:4.1f}s {words:>3}w  {'; '.join(why)[:150]}",
                       flush=True)
+                if only:
+                    wrote = next((t for t in reversed(state.get("trace", [])) if t["step"] == "respond"), {})
+                    print(f"      rounds {wrote.get('rounds')}, searches {wrote.get('searches')}, read: "
+                          f"{', '.join(d['id'] for d in state.get('docs') or [])}")
+                    print("      | " + (last.content if last.type == "ai" else "").replace("\n", "\n      | "), flush=True)
     finally:
         write_with(None)
 

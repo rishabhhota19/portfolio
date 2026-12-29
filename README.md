@@ -369,7 +369,7 @@ other workflow pushes to `main`.
 
 `.github/workflows/agent.yml` ("Agent index + evals") runs on pushes to `main` that touch the chat's path (`content/`,
 `agent/`, `evals/`, `api/`, `lib/server/`, `app/api/`, `cloudflare/`, `scripts/build-content.ts`, `requirements*.txt`,
-the workflow itself), weekly on Monday, and by hand. Three jobs:
+the workflow itself), weekly on Monday, by hand, and once more the next day when main's last run failed (free quota is back by then). Three jobs:
 1. **build** rebuilds the search data (the index and scope bank, embedded locally) and the answer bank, then runs every
    eval that asks no model, the gateway's checks and the two-question Groq smoke test.
 2. **evals** runs the model evals in three lanes at once: refusals; facts, grounding and one-or-all; riders, showing and

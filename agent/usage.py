@@ -40,40 +40,60 @@ def time_left() -> float | None:
     deadline = DEADLINE.get()
     return deadline - time.monotonic() if deadline else None
 
+# What a script costs: Upstash bills one command for the EVAL and one more for every redis.call inside it (its billing
+# page), and the free plan stops at 500,000 a month. Until 28 Dec 2026 a booking read, wrote and dated each counter with
+# a call of its own, 18 to 27 commands before a model was asked; 90% of December's were gone on the 24th. So every script
+# here reads all its keys in one MGET (or HMGET), and gives a counter its expiry in the call that creates it: each
+# counter's name holds its own window (minute, hour, day) and every TTL is at least twice that window.
+
 # Reserve: KEYS[1] model pause flag, KEYS[2] provider pause flag, KEYS[3..] counters; ARGV = amount, limit, ttl per counter.
 # Returns 1 = reserved, 0 = paused, n >= 3 = the counter (1-based key index) that had no room.
 RESERVE = """
-if redis.call('EXISTS', KEYS[1]) == 1 or redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
+local now = redis.call('MGET', unpack(KEYS))
+if now[1] or now[2] then return 0 end
 for i = 3, #KEYS do
   local amount, limit = tonumber(ARGV[(i - 3) * 3 + 1]), tonumber(ARGV[(i - 3) * 3 + 2])
-  if limit > 0 and tonumber(redis.call('GET', KEYS[i]) or '0') + amount > limit then return i end
+  if limit > 0 and tonumber(now[i] or '0') + amount > limit then return i end
 end
 for i = 3, #KEYS do
-  redis.call('INCRBY', KEYS[i], ARGV[(i - 3) * 3 + 1])
-  redis.call('EXPIRE', KEYS[i], ARGV[(i - 3) * 3 + 3])
+  local amount, ttl = ARGV[(i - 3) * 3 + 1], ARGV[(i - 3) * 3 + 3]
+  if now[i] then redis.call('INCRBY', KEYS[i], amount) else redis.call('SET', KEYS[i], amount, 'EX', ttl) end
 end
 return 1
 """
 # Adjust: add ARGV[i] (may be negative) to KEYS[i] — corrects a reservation to the real usage, or refunds it.
 # Counters that already expired are left alone (so nothing is re-created without an expiry).
-ADJUST = "for i = 1, #KEYS do if redis.call('EXISTS', KEYS[i]) == 1 then redis.call('INCRBY', KEYS[i], ARGV[i]) end end return 1"
+ADJUST = "local now = redis.call('MGET', unpack(KEYS)) for i = 1, #KEYS do if now[i] then redis.call('INCRBY', KEYS[i], ARGV[i]) end end return 1"
 # Pause: SET KEYS[1] for ARGV[1] seconds, unless it is already paused for longer (an hour-long "quota gone" pause is
 # never cut short by a 30-second outage pause).
 PAUSE = "if redis.call('TTL', KEYS[1]) < tonumber(ARGV[1]) then redis.call('SET', KEYS[1], '1', 'EX', ARGV[1]) end return 1"
 # Raise: KEYS[i] = max(KEYS[i], value) — syncs a counter to the provider's own count (never lowers it).
 # ARGV = value, ttl for each key.
 RAISE = """
+local now = redis.call('MGET', unpack(KEYS))
 for i = 1, #KEYS do
-  local cur, want = tonumber(redis.call('GET', KEYS[i]) or '0'), tonumber(ARGV[i * 2 - 1])
-  if cur < want then redis.call('INCRBY', KEYS[i], want - cur) redis.call('EXPIRE', KEYS[i], ARGV[i * 2]) end
+  if tonumber(now[i] or '0') < tonumber(ARGV[i * 2 - 1]) then redis.call('SET', KEYS[i], ARGV[i * 2 - 1], 'EX', ARGV[i * 2]) end
 end
 return 1
 """
-# Session: HINCRBY KEYS[1] for each field/amount pair; one answer per model in KEYS[2]. ARGV = ttl, model, f1, a1, ...
-SESSION = """
-for i = 3, #ARGV, 2 do redis.call('HINCRBY', KEYS[1], ARGV[i], ARGV[i + 1]) end
-if ARGV[2] ~= '' then redis.call('HINCRBY', KEYS[2], ARGV[2], 1) end
-redis.call('EXPIRE', KEYS[1], ARGV[1]) redis.call('EXPIRE', KEYS[2], ARGV[1])
+# Adds field/amount pairs, ARGV[from] onward, to the hash KEYS[1]: two commands however many fields.
+ADD_FIELDS = """
+local function add(from)
+  local fields, sums = {}, {}
+  for i = from, #ARGV, 2 do fields[#fields + 1] = ARGV[i] end
+  local now = redis.call('HMGET', KEYS[1], unpack(fields))
+  for i, field in ipairs(fields) do
+    sums[#sums + 1] = field
+    sums[#sums + 1] = string.format('%.0f', tonumber(now[i] or '0') + tonumber(ARGV[from + i * 2 - 1]))
+  end
+  redis.call('HSET', KEYS[1], unpack(sums))
+end
+"""
+# Session: adds each field/amount pair to KEYS[1]; one answer per model in KEYS[2]. ARGV = ttl, model, f1, a1, ...
+SESSION = ADD_FIELDS + """
+add(3)
+redis.call('EXPIRE', KEYS[1], ARGV[1])
+if ARGV[2] ~= '' then redis.call('HINCRBY', KEYS[2], ARGV[2], 1) redis.call('EXPIRE', KEYS[2], ARGV[1]) end
 return 1
 """
 
@@ -132,17 +152,19 @@ class Reservation:
 
 def _counters(m: FreeModel, tokens: int, neurons: int, paced: bool = True) -> tuple[list[tuple[str, int, int, int, str]], list[int], list[int]]:
     """Every counter this call touches: (key, amount, limit, ttl, window). Limit 0 = just count it.
-    paced=False still counts the hourly use but doesn't enforce it (pacing only decides the order of models)."""
+    paced=False still counts the hourly use but doesn't enforce it (pacing only decides the order of models). A window
+    that can never refuse and that nobody reads is not counted: the hours of a model with no daily limit, and the
+    minute's requests of one with no limit on them (NVIDIA's models have neither)."""
     now = time.time()
     minute, hour, day = int(now // 60), int(now // 3600), time.strftime("%Y-%m-%d", time.gmtime(now))
     hourly = lambda daily: math.ceil(daily / 24 * PACE) if daily and paced else 0  # noqa: E731 — pacing
     share = lambda daily: max(1, int(daily * FAIR_SHARE))  # noqa: E731 — this network's part of a daily limit
     n, who = m.name, CALLER.get()
-    c = [
-        (f"use:{n}:req:{minute}", 1, m.rpm, MINUTE_TTL, "minute"),
-        (f"use:{n}:tok:{minute}", tokens, m.tpm, MINUTE_TTL, "minute"),
-        (f"use:{n}:req:h{hour}", 1, hourly(m.rpd), HOUR_TTL, "hour"),
-        (f"use:{n}:tok:h{hour}", tokens, hourly(m.tpd), HOUR_TTL, "hour"),
+    c = [(f"use:{n}:req:{minute}", 1, m.rpm, MINUTE_TTL, "minute")] if m.rpm else []
+    c += [(f"use:{n}:tok:{minute}", tokens, m.tpm, MINUTE_TTL, "minute")]
+    c += [(f"use:{n}:req:h{hour}", 1, hourly(m.rpd), HOUR_TTL, "hour")] if m.rpd else []
+    c += [(f"use:{n}:tok:h{hour}", tokens, hourly(m.tpd), HOUR_TTL, "hour")] if m.tpd else []
+    c += [
         (f"use:{n}:req:{day}", 1, m.rpd, DAY_TTL, "day"),
         (f"use:{n}:tok:{day}", tokens, m.tpd, DAY_TTL, "day"),
     ]
@@ -213,6 +235,11 @@ async def refund(r: Reservation) -> None:
     await _adjust(r.keys, [-a for a in r.amounts])
 
 
+def _day_key(m: FreeModel, what: str) -> str:
+    """A model's own counter for today, as _counters names it: "req" requests, "tok" tokens."""
+    return f"use:{m.name}:{what}:{time.strftime('%Y-%m-%d', time.gmtime())}"
+
+
 async def sync_groq(m: FreeModel, headers: dict) -> None:
     """Groq reports its exact remaining quota in response headers; raise our counters to match (never lower them)."""
     try:
@@ -220,8 +247,7 @@ async def sync_groq(m: FreeModel, headers: dict) -> None:
         used_minute = int(headers["x-ratelimit-limit-tokens"]) - int(headers["x-ratelimit-remaining-tokens"])
     except (KeyError, ValueError):
         return
-    counters, *_ = _counters(m, 0, 0)
-    keys = [counters[4][0], counters[1][0]]  # requests today, tokens this minute
+    keys = [_day_key(m, "req"), f"use:{m.name}:tok:{int(time.time() // 60)}"]  # requests today, tokens this minute
     if await _run(RAISE, keys, [used_today, DAY_TTL, used_minute, MINUTE_TTL]) is None:
         for k, v in zip(keys, (used_today, used_minute)):
             if _get(k) < v:
@@ -230,8 +256,7 @@ async def sync_groq(m: FreeModel, headers: dict) -> None:
 
 async def sync_day(m: FreeModel, tokens: int = 0, requests: int = 0) -> None:
     """A provider told us its exact daily use (Groq's 429 message): raise today's counters to match."""
-    counters, *_ = _counters(m, 0, 0)
-    pairs = [(k, v) for k, v in ((counters[5][0], tokens), (counters[4][0], requests)) if v]  # tokens / requests today
+    pairs = [(k, v) for k, v in ((_day_key(m, "tok"), tokens), (_day_key(m, "req"), requests)) if v]
     if not pairs:
         return
     if await _run(RAISE, [k for k, _ in pairs], [x for _, v in pairs for x in (v, DAY_TTL)]) is None:
@@ -409,11 +434,11 @@ async def session(session_id: str) -> tuple[dict[str, int], dict[str, int]]:
 
 # ── named counters kept together (the judge's shadow tallies) ───────────────
 
-TALLY = "for i = 2, #ARGV, 2 do redis.call('HINCRBY', KEYS[1], ARGV[i], ARGV[i + 1]) end redis.call('EXPIRE', KEYS[1], ARGV[1]) return 1"
+TALLY = ADD_FIELDS + "add(2) redis.call('EXPIRE', KEYS[1], ARGV[1]) return 1"
 
 
 async def tally(key: str, counts: dict[str, int], ttl: int = 40 * 86400) -> None:
-    """Adds to several named counters under one key: one Redis command however many counters."""
+    """Adds to several named counters under one key: four Redis commands however many counters."""
     if not counts:
         return
     if await _run(TALLY, [key], [ttl, *[v for name, amount in counts.items() for v in (name, amount)]]) is None:

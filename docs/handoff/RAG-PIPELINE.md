@@ -206,7 +206,8 @@ nothing can embed). It also embeds the Gate 2 example banks. Never commit `agent
 vectors differ from the x86 build.
 
 ## 7. Evals and CI (`.github/workflows/agent.yml`, "Agent index + evals")
-Runs on pushes to `main` that touch the chat's path (`cloudflare/**` included), weekly on Monday, and by hand. Python
+Runs on pushes to `main` that touch the chat's path (`cloudflare/**` included), weekly on Monday, by hand, and once more
+the next day (14:00 IST) when main's last run failed. Python
 3.12, Node 22. Three jobs; every gate runs and reports, and the last job decides:
 1. **build** (~8 min): rebuild knowledge, index, scope bank and answer bank. Then, with no model: `bank_eval`,
    `bank_match_eval`, `difficulty_eval`, `navigation_eval`, `tokenizer_eval` + `index_eval` + `rerank_ab` (at least 92%

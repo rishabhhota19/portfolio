@@ -12,7 +12,7 @@ import { redis } from "@/lib/server/store";
 //   lv:<visit>    hash: page, city, network… (10 minutes)  → what each of them is looking at
 //   vs:<visit>    hash: first-seen flag, active seconds    → count a visit once, add only new time
 //
-// Every write is ONE Lua script, so one Upstash command (the free plan counts commands), and atomic.
+// Every write is ONE Lua script: one round trip, and atomic. (Upstash bills each redis.call inside it, not one command a script.)
 // No chat text is ever stored here: turns carry level, model and tokens; chats only their AI summary.
 //
 // With NEXT_PUBLIC_ANALYTICS_URL and ANALYTICS_SECRET set, all of this lives in a Cloudflare Durable Object instead

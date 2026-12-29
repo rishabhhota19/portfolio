@@ -1,6 +1,7 @@
 # Keeps the agent's search index in sync with content/, then evaluates the agent.
 #
-# Three jobs (5 Dec 2026: one job ran every eval in a line, about 80 minutes a push):
+# Three jobs (5 Dec 2026: one job ran every eval in a line, about 80 minutes a push), and a small one, due, which decides
+# whether the morning's second try is needed:
 #   build    installs, rebuilds the data, runs every gate that asks no model (about 8 minutes)
 #   evals    three lanes at once, each a share of the model evals; each records into its own copy of the baseline
 #   report   folds the lanes back together: one baseline, one summary, and the data committed only if every gate passed
@@ -17,6 +18,10 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "30 3 * * 1" # every Monday, 09:00 IST
+    # Every day at 14:00 IST, half an hour after Gemini's free day begins: only if main's last run failed (job due).
+    # Two full runs in one day use up CI's share of the free fact checkers, and a run without them measures too little to
+    # pass (24 Dec 2026): it kept the new data off the site until somebody remembered to start it again.
+    - cron: "30 8 * * *"
 
 permissions:
   contents: read # the report job alone may write: the other jobs install and run third-party code
@@ -47,7 +52,30 @@ env:
   EVALS_RECORD: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
 
 jobs:
+  due:
+    if: github.event.schedule == '30 8 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # to read how main's last runs ended
+    outputs:
+      go: ${{ steps.last.outputs.go }}
+    steps:
+      - name: Did main's last run fail? (after four failures in a row it waits for a person, or for Monday's run)
+        id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          go=$(gh run list --workflow agent.yml --branch main --limit 20 --json status,conclusion --jq '
+            [.[] | select(.status == "completed" and (.conclusion == "success" or .conclusion == "failure" or .conclusion == "timed_out")) | .conclusion]
+            | (length > 0 and .[0] != "success" and (.[:4] | any(. == "success")))')
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "run again: $go"
+
   build:
+    needs: due
+    if: ${{ !cancelled() && (needs.due.result == 'skipped' || needs.due.outputs.go == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30 # the longest build took 8; a hung step must not hold main's queue for the default 6 hours
     outputs:
@@ -282,7 +310,7 @@ jobs:
 
       - name: Grounding check, every pool model on its own (which checker to lead with; informational; weekly and manual runs)
         # 27 minutes a run and not a gate: it moved off the push path on 5 Dec 2026.
-        if: matrix.lane == 'answers' && github.event_name != 'push'
+        if: matrix.lane == 'answers' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '30 3 * * 1')
         continue-on-error: true
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
@@ -295,7 +323,7 @@ jobs:
 
       - name: RAGAS (faithfulness, answer relevancy, context precision; weekly and manual runs)
         # Only with the CI-only Gemini key: the judge is a Gemini model. Reads evals/results.jsonl from the agent evals.
-        if: matrix.lane == 'answers' && github.event_name != 'push'
+        if: matrix.lane == 'answers' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '30 3 * * 1')
         continue-on-error: true # the free judge model can rate-limit
         env:
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY_CI }}
@@ -371,7 +399,7 @@ jobs:
 
   report:
     needs: [build, evals]
-    if: always()
+    if: always() && needs.build.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
