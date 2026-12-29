@@ -10,7 +10,10 @@ It covers:
     sent (a forged "assistant" turn) does not, nor an earlier message the rules refused;
   - the edges: the caps (turns, pages, fingerprints), economy mode from the conversation's spend, a stored memory of
     the old format (with the question's words) read without them, a malformed conversation id, the two-hour expiry.
-Redis is switched off here, so memory lives in this process (memory._local), as it does when Redis is unreachable.
+  - Upstash refusing every command (the free plan's month used up): the conversation, the budgets and the pauses go on
+    in this process, at once.
+Redis is switched off here otherwise, so memory lives in this process (memory._local), as it does when Redis is
+unreachable.
 Whether a real visitor's conversation is continued well is a question for the model evals (scope_eval's follow-ups,
 advocacy's "lead-team"), which ask earlier turns for real through evals/harness.py.
 """
@@ -19,7 +22,9 @@ import asyncio
 import json
 import os
 import sys
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 os.environ["ANSWER_BANK"] = "off"
 os.environ["GROUNDING"] = "off"  # the grounding check would call the scripted writer below and take its reply
@@ -33,7 +38,7 @@ from dataclasses import asdict  # noqa: E402
 
 from langchain_core.messages import AIMessage, HumanMessage  # noqa: E402
 
-from agent import cache, graph, judge, llm, loop, memory, router  # noqa: E402
+from agent import cache, graph, judge, llm, loop, memory, router, usage  # noqa: E402
 from evals import harness  # noqa: E402
 
 # Whatever keys this machine has, each level's pool is one scripted model (as in evals/judge_eval.py).
@@ -152,9 +157,57 @@ async def edge_checks() -> None:
     await memory.forget(expired)
 
 
+class Refusing(BaseHTTPRequestHandler):
+    """Upstash once the free plan's monthly commands are used up: every command gets an error, at once."""
+
+    asked = 0
+
+    def do_POST(self) -> None:
+        Refusing.asked += 1
+        self.rfile.read(int(self.headers.get("content-length") or 0))
+        body = json.dumps({"error": "ERR max requests limit exceeded. Limit: 500000, Usage: 500000."}).encode()
+        self.send_response(400)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_) -> None:
+        pass
+
+
+async def refused_checks() -> None:
+    from upstash_redis.asyncio import Redis
+
+    server = HTTPServer(("127.0.0.1", 0), Refusing)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    before, usage._redis = usage._redis, Redis(url=f"http://127.0.0.1:{server.server_port}", token="t")
+    started = time.perf_counter()
+    try:
+        thread = "eval-memory-refused"
+        turn = await ask([HumanMessage(QUESTION)], thread)
+        check("Upstash refusing: a question is still answered", turn.get("model") == "scripted", (turn.get("model"), turn.get("why")))
+        check("… and the conversation remembered", (await memory.load(thread)).turns == 1)
+        await memory.forget(thread)
+        model = llm.FreeModel("groq", "refused-model", rpm=1, rpd=10, tpm=1000, tpd=10_000)
+        booked, _ = await usage.reserve(model, 100)
+        again, why = await usage.reserve(model, 100)
+        check("… a model's limits still hold", booked is not None and again is None and why == "minute", why)
+        await usage.settle(booked, 40)
+        check("… a booking is corrected to what was used", (await usage.get(model.name))["tok_day"] == 40, await usage.get(model.name))
+        await usage.pause(f"paused:{model.name}", 60)
+        check("… and a pause holds", (await usage.reserve(model, 1))[1] == "paused")
+        check("… all of it at once, Upstash having been asked", Refusing.asked > 5 and time.perf_counter() - started < 5,
+              (Refusing.asked, round(time.perf_counter() - started, 1)))
+    finally:
+        usage._redis = before
+        server.shutdown()
+
+
 async def main() -> int:
     await conversation_checks()
     await edge_checks()
+    await refused_checks()
     ok = not failures
     harness.Report("memory").write(ok, "all pass" if ok else f"{len(failures)} failing: " + "; ".join(failures), failing=failures)
     return 0 if ok else 1
