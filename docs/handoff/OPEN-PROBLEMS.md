@@ -17,6 +17,23 @@ is in the git history and in the pull requests.
 - **The gateway, warm and analytics Workers are deployed by hand** (`npm run gateway:deploy`, `warm:deploy`,
   `analytics:deploy`). Every CI run says in a note whether the deployed gateway is this commit's, its routing table and
   its code.
+- **Upstash commands** (free: 500,000 a month; December 2026's were gone on the 30th). Every command counts, and so does
+  each `redis.call` in a script. Most of them are CI's evals, which book in the live counters: about 700 model calls a
+  run. Measured with the real code against a counting stand-in, 30 Dec:
+
+  | Event | Until 28 Dec | 29 Dec | Now |
+  |---|---|---|---|
+  | A model call through the gateway | 25–38 | 10–16 | 6 |
+  | Each full or paused model passed over first | 2–11 | 2 | 0 |
+  | A CI eval run's model calls | 26,983 | 10,414 | 4,432 |
+  | A chat turn, without its model calls and the judge | 33–46 | 21–33 | 21–33 |
+  | A new visit | 19 | 16 | 16 |
+  | A warm-up (every 4 minutes) | 1–2 | 1–2 | 1–2 |
+  | The dashboard's model report | 28 | 28 | 2 |
+
+  With 26 CI runs (December's number) and, assumed, 50 visits and 20 chat turns a day, a month is about 210,000. CI is
+  what can use it up: about 5,000 a run. The scripts write with `MSETEX`, which Upstash documents; a Redis without it
+  gets one write per key, with the same limits, and a run costs about 9,200.
 - **Gateway CPU:** the free plan allows 10 ms a request; the 90th percentile was 13.9 ms on 3 Dec. Look at it in the
   Cloudflare dashboard now and then.
 - **The CSP allows `unsafe-eval`** for the bot check (`next.config.ts` explains it).
@@ -37,7 +54,7 @@ is in the git history and in the pull requests.
    `GOOGLE_GENERATIVE_AI_API_KEY_CI` from a separate Google project (the weekly RAGAS scores).
 5. **The quota watchdog can't see the quotas** (`cloudflare/warm/watchdog.ts`): each needs its secrets on the warm Worker,
    `npx wrangler secret put NAME --config cloudflare/warm/wrangler.jsonc`. Upstash first (`UPSTASH_EMAIL`,
-   `UPSTASH_API_KEY`, `UPSTASH_ENDPOINT`): 90% of December's 500,000 commands were gone by the 24th and only Upstash's
-   own mail said so. Then `VERCEL_TOKEN` and `CF_ANALYTICS_TOKEN`.
+   `UPSTASH_API_KEY`, `UPSTASH_ENDPOINT`): 90% of December's 500,000 commands were gone by the 24th, all of them by
+   the 30th, and only Upstash's own mail said so. Then `VERCEL_TOKEN` and `CF_ANALYTICS_TOKEN`.
 6. **Unused GitHub secrets** that can go: `CF_AIG_TOKEN`, `CF_GATEWAY_ID`, `CF_WORKERS_AI_TOKEN`,
    `GOOGLE_GENERATIVE_AI_API_KEY`.

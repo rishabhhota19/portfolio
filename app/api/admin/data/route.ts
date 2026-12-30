@@ -15,7 +15,7 @@ function top(days: Counts[], prefix: string, n = 8): [string, number][] {
 
 /**
  * Everything the dashboard shows. Owner only (signed cookie). The live part is one Redis command; the model web
- * (`?models=1`) is ~70, so the dashboard asks for it only while that panel is open.
+ * (`?models=1`) is a handful more, so the dashboard asks for it only while that panel is open.
  */
 export async function GET(req: Request) {
   if (!(await validSession((await cookies()).get(COOKIE)?.value))) return json({ ok: false, error: "signed_out" }, 401);

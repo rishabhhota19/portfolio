@@ -1,5 +1,5 @@
 {
- "version": "e203cf8fe6c5",
+ "version": "aa782b8a5319",
  "providers": {
   "groq": {
    "url": "https://api.groq.com/openai/v1",
@@ -543,8 +543,8 @@
   }
  },
  "budget": {
-  "reserve": "local now = redis.call('MGET', unpack(KEYS))\nif now[1] or now[2] then return 0 end\nfor i = 3, #KEYS do\n  local amount, limit = tonumber(ARGV[(i - 3) * 3 + 1]), tonumber(ARGV[(i - 3) * 3 + 2])\n  if limit > 0 and tonumber(now[i] or '0') + amount > limit then return i end\nend\nfor i = 3, #KEYS do\n  local amount, ttl = ARGV[(i - 3) * 3 + 1], ARGV[(i - 3) * 3 + 3]\n  if now[i] then redis.call('INCRBY', KEYS[i], amount) else redis.call('SET', KEYS[i], amount, 'EX', ttl) end\nend\nreturn 1",
-  "adjust": "local now = redis.call('MGET', unpack(KEYS)) for i = 1, #KEYS do if now[i] then redis.call('INCRBY', KEYS[i], ARGV[i]) end end return 1",
+  "reserve": "local function put(kv, ...)\n  local command = {string.format('%.0f', #kv / 2), unpack(kv)}\n  for _, option in ipairs({...}) do command[#command + 1] = option end\n  local reply = redis.pcall('MSETEX', unpack(command))\n  if type(reply) == 'table' and reply.err then\n    for i = 1, #kv, 2 do redis.call('SET', kv[i], kv[i + 1], ...) end\n  end\nend\nlocal function sum(now, amount) return string.format('%.0f', tonumber(now or '0') + tonumber(amount)) end\n\nlocal now, key, arg, codes = redis.call('MGET', unpack(KEYS)), 0, 1, {}\nwhile key < #KEYS do\n  local n, code = tonumber(ARGV[arg]), 1\n  if now[key + 1] or now[key + 2] then code = 0 end\n  for i = 1, code == 1 and n or 0 do\n    local amount, limit = tonumber(ARGV[arg + i * 3 - 2]), tonumber(ARGV[arg + i * 3 - 1])\n    if limit > 0 and tonumber(now[key + 2 + i] or '0') + amount > limit then code = i + 2 break end\n  end\n  codes[#codes + 1] = code\n  if code == 1 then\n    local kv, life = {}, 0\n    for i = 1, n do\n      kv[i * 2 - 1], kv[i * 2] = KEYS[key + 2 + i], sum(now[key + 2 + i], ARGV[arg + i * 3 - 2])\n      life = math.max(life, tonumber(ARGV[arg + i * 3]))\n    end\n    put(kv, 'EX', string.format('%.0f', life))\n    break\n  end\n  key, arg = key + 2 + n, arg + 1 + n * 3\nend\nreturn codes",
+  "adjust": "\nlocal function put(kv, ...)\n  local command = {string.format('%.0f', #kv / 2), unpack(kv)}\n  for _, option in ipairs({...}) do command[#command + 1] = option end\n  local reply = redis.pcall('MSETEX', unpack(command))\n  if type(reply) == 'table' and reply.err then\n    for i = 1, #kv, 2 do redis.call('SET', kv[i], kv[i + 1], ...) end\n  end\nend\nlocal function sum(now, amount) return string.format('%.0f', tonumber(now or '0') + tonumber(amount)) end\n\nlocal now, kv = redis.call('MGET', unpack(KEYS)), {}\nfor i = 1, #KEYS do\n  if now[i] then kv[#kv + 1] = KEYS[i] kv[#kv + 1] = sum(now[i], ARGV[i]) end\nend\nif #kv > 0 then put(kv, 'KEEPTTL') end\nreturn 1\n",
   "pause": "if redis.call('TTL', KEYS[1]) < tonumber(ARGV[1]) then redis.call('SET', KEYS[1], '1', 'EX', ARGV[1]) end return 1",
   "fair_share": 0.1,
   "pace": 3,
@@ -556,7 +556,7 @@
   "ttl": {
    "minute": 120,
    "hour": 7200,
-   "day": 172800
+   "day": 93600
   },
   "outage": {
    "networks": 2,

@@ -142,8 +142,8 @@ has 45 s (`usage.DEADLINE`); Vercel stops the function at 60 s.
   Cloudflare Workers AI, OpenRouter and SambaNova (21 without the optional SambaNova key).
 - **The model gateway** (`cloudflare/gateway/`, Worker `rishabh-gateway`). With `GATEWAY_URL` and `GATEWAY_KEY` set,
   `router.run` hands every role call to it (`router.via_gateway`, client in `agent/gateway.py`). The gateway walks the
-  role's pool from `routes.json` (exported from `llm.py` and `usage.py` by `agent/export_routes.py`), books each model
-  in the same Upstash counters and scripts as the direct path (`budget.ts`), checks the reply's first line against
+  role's pool from `routes.json` (exported from `llm.py` and `usage.py` by `agent/export_routes.py`), books the first
+  model with room in the same Upstash counters and scripts as the direct path (`budget.ts`), checks the reply's first line against
   `x-contract-first-line`, refuses a tool call written as text, and falls through to the next model. Headers the agent
   sends: `x-deadline-ms`, `x-caller`, `x-exclude-model`, `x-contract-first-line`, and in CI or evals `x-budget-share`
   and `x-only-model` (from `GATEWAY_SHARE`, `GATEWAY_WRITER`, `GATEWAY_CHECKER`). The CI key (`GATEWAY_CI_KEY` on the

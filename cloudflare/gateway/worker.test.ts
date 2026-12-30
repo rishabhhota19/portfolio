@@ -111,13 +111,15 @@ async function call(path: string, init: RequestInit & { key?: string | null } = 
 const chat = (body: Record<string, unknown>, headers: Record<string, string> = {}, key?: string) =>
   call("/v1/chat/completions", { method: "POST", body: JSON.stringify({ model: "dumbledore/writer-L1", messages: [{ role: "user", content: "Hi" }], ...body }), headers, key });
 
-/** The limit the last booking of `key` was made against (from what was sent to Upstash). */
+const bookings = () => commands.filter((c) => c[0] === "EVAL" && c[1] === RESERVE.lua);
+
+/** The limit the last booking of `key`, for one model alone, was made against (from what was sent to Upstash). */
 function bookedLimit(key: string): number {
-  const command = commands.filter((c) => c[0] === "EVAL" && c[1] === RESERVE.lua).at(-1)!;
+  const command = bookings().at(-1)!;
   const keys = command.slice(3, 3 + Number(command[2])).map(String);
-  const i = keys.indexOf(key) - 2;
+  const i = keys.indexOf(key) - 2; // after the two pause flags; the arguments begin with the number of counters
   assert.ok(i >= 0, `${key} was not booked`);
-  return Number(command[3 + keys.length + i * 3 + 1]);
+  return Number(command[3 + keys.length + 1 + i * 3 + 1]);
 }
 
 beforeEach(() => {
@@ -201,6 +203,37 @@ test("a provider error gives the booking back; the next model answers and its ca
   assert.equal(upstash.get(`use:${label(secondName)}:req:${minute()}`), 1);
   assert.equal(upstash.get(`use:${label(secondName)}:tok:${minute()}`), 83); // settled to the provider's count
   assert.equal(res.headers.get("x-dumbledore-model"), label(secondName));
+});
+
+// Upstash's free plan bills every command: asking for each model on its own used up December 2026's by the 30th.
+test("one booking finds the first model with room, however many before it are full or paused", async () => {
+  const [first, second, third] = R.roles["writer-L1"].pool.filter((n) => ["groq", "gemini", "nvidia", "openrouter"].includes(R.models[n].provider));
+  upstash.setex(`paused:${label(first)}`, 60);
+  upstash.incrby(`use:${label(second)}:req:${today()}`, 1_000_000); // its day is used up
+  answers = [() => reply("Hello")];
+  const { res } = await chat({});
+  assert.equal(res.headers.get("x-dumbledore-model"), label(third));
+  assert.equal(bookings().length, 1);
+  assert.equal(upstash.get(`use:${label(first)}:req:${minute()}`), 0); // nothing is booked on the models passed over
+  assert.equal(upstash.get(`use:${label(third)}:req:${minute()}`), 1);
+});
+
+test("no model is left out when a whole booking's worth of them is paused", async () => {
+  const pool = R.roles["writer-L1"].pool.filter((n) => ["groq", "gemini", "nvidia", "openrouter"].includes(R.models[n].provider));
+  for (const name of pool.slice(0, 8)) upstash.setex(`paused:${label(name)}`, 60);
+  answers = [() => reply("Hello")];
+  const { res } = await chat({});
+  assert.equal(res.headers.get("x-dumbledore-model"), label(pool[8]));
+  assert.equal(bookings().length, 2);
+});
+
+test("a model only over its hourly pace is asked last, not left out", async () => {
+  const only = "groq-20b", others = Object.values(R.models).map((m) => `${m.provider}/${m.model}`).filter((l) => l !== label(only));
+  upstash.incrby(`use:${label(only)}:req:h${Math.floor(Date.now() / 3_600_000)}`, 125); // its pace for this hour
+  answers = [() => reply("Hello")];
+  const { res } = await chat({}, { "x-exclude-model": others.join(",") });
+  assert.equal(res.headers.get("x-dumbledore-model"), label(only));
+  assert.equal(bookings().length, 2); // the paced pass, then the unpaced one
 });
 
 test("a reply the gateway refuses was still answered by the provider: settled, not refunded", async () => {
