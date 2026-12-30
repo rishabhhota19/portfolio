@@ -186,6 +186,15 @@ body::after {
     overflow: hidden;
     overscroll-behavior: none;
   }
+  /* With the keyboard up the sheet ends where the keys begin (components/chat/phone.ts). Its paper goes on behind them:
+     some keyboards are see-through at the edges, and every one of them slides. */
+  .chat-sheet::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 100vh;
+    background: inherit;
+  }
 }
 @keyframes agent-in {
   from {

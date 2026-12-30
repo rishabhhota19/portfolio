@@ -768,7 +768,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
       {/* Header. Beside the site and in the 3D page's window it carries two round buttons; on a phone the tabs row above
           does both jobs, and who he is opens the conversation instead. */}
       {beside || embedded ? (
-        <header className={`flex items-center gap-3 px-5 pt-4 vp-lg:pt-5 ${embedded ? "pb-2" : "pb-3"}`}>
+        <header className={`flex items-center pt-4 vp-lg:pt-5 ${embedded ? "gap-2.5 px-4 pb-2" : "gap-3 px-5 pb-3"}`}>
           {identity}
           {ending ? (
             endConfirm
@@ -834,7 +834,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
                       <button
                         type="button"
                         onClick={onMinimize}
-                        className="mt-3 inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-left text-sm font-medium text-accent-ink shadow-[0_8px_24px_-12px_var(--accent)] pointer-coarse:min-h-11"
+                        className="mt-3 inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-left text-sm font-medium text-accent-ink shadow-[0_8px_24px_-12px_var(--accent)] pointer-coarse:min-h-11 pointer-coarse:shadow-none"
                       >
                         View {m.opened} →
                       </button>
@@ -997,7 +997,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
           {tight
             ? "Messages go to AI models; a short summary is kept."
             : "Your messages go to the AI models that answer them. Dumbledore remembers which pages he used, never your words, and forgets the chat when you end it; a short summary is kept so Mr. Hota can follow up."}{" "}
-          <button type="button" onClick={() => goTo("/privacy", "button")} className="underline underline-offset-2 hover:text-accent pointer-coarse:-m-3 pointer-coarse:p-3">
+          <button type="button" onClick={() => goTo("/privacy", "button")} className="underline underline-offset-2 hover:text-accent pointer-coarse:-mx-3 pointer-coarse:-my-3.5 pointer-coarse:px-3 pointer-coarse:py-3.5">
             Privacy
           </button>
         </p>

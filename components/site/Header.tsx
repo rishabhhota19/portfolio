@@ -92,7 +92,7 @@ export function Header() {
       className="site-header sticky top-0 z-30 border-b border-rule bg-paper/85 backdrop-blur-md"
     >
       <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-8 md:gap-4">
-        <Link href="/" onClick={() => setMenu(false)} className="flex shrink-0 items-center gap-3" aria-label={`${site.name}, home`}>
+        <Link href="/" onClick={() => setMenu(false)} className="flex shrink-0 items-center gap-3 pointer-coarse:min-h-11" aria-label={`${site.name}, home`}>
           <span className="grid size-10 place-items-center rounded-xl bg-accent text-[0.95rem] font-bold text-accent-ink" aria-hidden>
             RH
           </span>
