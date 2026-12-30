@@ -572,7 +572,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
           setEnding(false);
           focusComposer();
         }}
-        className="min-h-11 rounded-full px-3 text-muted outline-none transition-colors duration-300 hover:text-ink"
+        className="min-h-11 rounded-full px-3 text-muted transition-colors duration-300 hover:text-ink"
       >
         Keep
       </button>
