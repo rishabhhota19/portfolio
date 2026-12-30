@@ -11,7 +11,8 @@ It covers:
   - the edges: the caps (turns, pages, fingerprints), economy mode from the conversation's spend, a stored memory of
     the old format (with the question's words) read without them, a malformed conversation id, the two-hour expiry.
   - Upstash refusing every command (the free plan's month used up): the conversation, the budgets and the pauses go on
-    in this process, at once.
+    in this process, at once;
+  - Upstash answering: a booking and a report on every model are one request each, and the reply is read right.
 Redis is switched off here otherwise, so memory lives in this process (memory._local), as it does when Redis is
 unreachable.
 Whether a real visitor's conversation is continued well is a question for the model evals (scope_eval's follow-ups,
@@ -204,10 +205,51 @@ async def refused_checks() -> None:
         server.shutdown()
 
 
+class Answering(Refusing):
+    """Upstash answering each request with the next of `replies`."""
+
+    replies: list = []
+    sent: list = []
+
+    def do_POST(self) -> None:
+        Answering.sent.append(json.loads(self.rfile.read(int(self.headers.get("content-length") or 0))))
+        body = json.dumps({"result": Answering.replies.pop(0)}).encode()
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+async def answered_checks() -> None:
+    """The free plan bills every command: December 2026's 500,000 were gone by the 30th."""
+    from upstash_redis.asyncio import Redis
+
+    server = HTTPServer(("127.0.0.1", 0), Answering)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    before, usage._redis = usage._redis, Redis(url=f"http://127.0.0.1:{server.server_port}", token="t")
+    try:
+        model = llm.FreeModel("groq", "answered-model", rpm=1, rpd=10, tpm=1000, tpd=10_000)
+        Answering.replies = [[1], [3], [0], [None, "NDA=", "NQ==", None] + [None] * 4]  # base64: 40 and 5
+        booked, _ = await usage.reserve(model, 100)
+        full, why = await usage.reserve(model, 100)
+        paused, whom = await usage.reserve(model, 100)
+        check("Upstash answering: a booking, a full minute and a pause are told apart", booked is not None and full is None
+              and paused is None and (why, whom) == ("minute", "paused"), (booked, why, whom))
+        shown = await usage.get_all([model.name, "another"])
+        check("… every model's use is read in one command", len(Answering.sent) == 4 and Answering.sent[-1][0] == "MGET"
+              and shown[model.name] == {"req_day": 0, "tok_day": 40, "tok_min": 5, "paused": 0} and not any(shown["another"].values()),
+              (len(Answering.sent), shown))
+    finally:
+        usage._redis = before
+        server.shutdown()
+
+
 async def main() -> int:
     await conversation_checks()
     await edge_checks()
     await refused_checks()
+    await answered_checks()
     ok = not failures
     harness.Report("memory").write(ok, "all pass" if ok else f"{len(failures)} failing: " + "; ".join(failures), failing=failures)
     return 0 if ok else 1

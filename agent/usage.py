@@ -24,7 +24,9 @@ from dataclasses import dataclass
 from .config import env
 from .llm import PACE, PROVIDER_LIMITS, FreeModel
 
-DAY_TTL, HOUR_TTL, MINUTE_TTL, SESSION_TTL = 2 * 86400, 7200, 120, 2 * 86400
+# How long a counter lives. Its name holds its window, so it only has to outlive that. A day's counter gets two hours more
+# than the day (servers' clocks differ) and no longer: each booking dates it again (RESERVE).
+DAY_TTL, HOUR_TTL, MINUTE_TTL, SESSION_TTL = 26 * 3600, 7200, 120, 2 * 86400
 FAIR_SHARE = 0.1  # of each daily limit, per network per day: one visitor can never use up a model for everyone
 NEURON_MARGIN = 0.97  # of Cloudflare's daily neurons: the rest is a safety margin
 # An outage, not one visitor: failures (5xx, timeouts, no connection) from this many different networks within a minute
@@ -42,28 +44,63 @@ def time_left() -> float | None:
 
 # What a script costs: Upstash bills one command for the EVAL and one more for every redis.call inside it (its billing
 # page), and the free plan stops at 500,000 a month. Until 28 Dec 2026 a booking read, wrote and dated each counter with
-# a call of its own, 18 to 27 commands before a model was asked; 90% of December's were gone on the 24th. So every script
-# here reads all its keys in one MGET (or HMGET), and gives a counter its expiry in the call that creates it: each
-# counter's name holds its own window (minute, hour, day) and every TTL is at least twice that window.
+# a call of its own, 18 to 27 commands before a model was asked, and again for every model that had no room; 90% of
+# December's were gone on the 24th, most of them on CI's evals. So a script reads all its keys in one MGET and writes
+# them in one MSETEX, however many there are, and one booking looks at several models: 3 commands to book, 3 to
+# correct.
 
-# Reserve: KEYS[1] model pause flag, KEYS[2] provider pause flag, KEYS[3..] counters; ARGV = amount, limit, ttl per counter.
-# Returns 1 = reserved, 0 = paused, n >= 3 = the counter (1-based key index) that had no room.
-RESERVE = """
-local now = redis.call('MGET', unpack(KEYS))
-if now[1] or now[2] then return 0 end
-for i = 3, #KEYS do
-  local amount, limit = tonumber(ARGV[(i - 3) * 3 + 1]), tonumber(ARGV[(i - 3) * 3 + 2])
-  if limit > 0 and tonumber(now[i] or '0') + amount > limit then return i end
+# put({key, value, ...}, option...): writes them all in one command, MSETEX. A Redis that doesn't know it (it came with
+# 8.4) gets a SET for each instead: the same result, at the old price.
+PUT = """
+local function put(kv, ...)
+  local command = {string.format('%.0f', #kv / 2), unpack(kv)}
+  for _, option in ipairs({...}) do command[#command + 1] = option end
+  local reply = redis.pcall('MSETEX', unpack(command))
+  if type(reply) == 'table' and reply.err then
+    for i = 1, #kv, 2 do redis.call('SET', kv[i], kv[i + 1], ...) end
+  end
 end
-for i = 3, #KEYS do
-  local amount, ttl = ARGV[(i - 3) * 3 + 1], ARGV[(i - 3) * 3 + 3]
-  if now[i] then redis.call('INCRBY', KEYS[i], amount) else redis.call('SET', KEYS[i], amount, 'EX', ttl) end
+local function sum(now, amount) return string.format('%.0f', tonumber(now or '0') + tonumber(amount)) end
+"""
+# Reserve: books the first of the models given, in their order, that has room under every limit; all or nothing.
+# KEYS = for each model: its pause flag, its provider's, then its counters. ARGV = for each model: how many counters, then
+# amount, limit (0 = just count it) and ttl for each of them.
+# Returns a code for each model looked at: 1 = booked (always the last one), 0 = paused, n >= 3 = the counter (the n-th
+# of that model's keys) that had no room. The counters are all written with the longest ttl among them: a minute's
+# counter that stays a day is never read again, and one write is one command.
+RESERVE = PUT + """
+local now, key, arg, codes = redis.call('MGET', unpack(KEYS)), 0, 1, {}
+while key < #KEYS do
+  local n, code = tonumber(ARGV[arg]), 1
+  if now[key + 1] or now[key + 2] then code = 0 end
+  for i = 1, code == 1 and n or 0 do
+    local amount, limit = tonumber(ARGV[arg + i * 3 - 2]), tonumber(ARGV[arg + i * 3 - 1])
+    if limit > 0 and tonumber(now[key + 2 + i] or '0') + amount > limit then code = i + 2 break end
+  end
+  codes[#codes + 1] = code
+  if code == 1 then
+    local kv, life = {}, 0
+    for i = 1, n do
+      kv[i * 2 - 1], kv[i * 2] = KEYS[key + 2 + i], sum(now[key + 2 + i], ARGV[arg + i * 3 - 2])
+      life = math.max(life, tonumber(ARGV[arg + i * 3]))
+    end
+    put(kv, 'EX', string.format('%.0f', life))
+    break
+  end
+  key, arg = key + 2 + n, arg + 1 + n * 3
 end
-return 1
+return codes
 """
 # Adjust: add ARGV[i] (may be negative) to KEYS[i] — corrects a reservation to the real usage, or refunds it.
-# Counters that already expired are left alone (so nothing is re-created without an expiry).
-ADJUST = "local now = redis.call('MGET', unpack(KEYS)) for i = 1, #KEYS do if now[i] then redis.call('INCRBY', KEYS[i], ARGV[i]) end end return 1"
+# Counters that already expired are left alone (so nothing is re-created without an expiry); the others keep theirs.
+ADJUST = PUT + """
+local now, kv = redis.call('MGET', unpack(KEYS)), {}
+for i = 1, #KEYS do
+  if now[i] then kv[#kv + 1] = KEYS[i] kv[#kv + 1] = sum(now[i], ARGV[i]) end
+end
+if #kv > 0 then put(kv, 'KEEPTTL') end
+return 1
+"""
 # Pause: SET KEYS[1] for ARGV[1] seconds, unless it is already paused for longer (an hour-long "quota gone" pause is
 # never cut short by a 30-second outage pause).
 PAUSE = "if redis.call('TTL', KEYS[1]) < tonumber(ARGV[1]) then redis.call('SET', KEYS[1], '1', 'EX', ARGV[1]) end return 1"
@@ -116,13 +153,14 @@ def _client():
     return _redis or None
 
 
-async def _run(script: str, keys: list[str], args: list) -> int | None:
+async def _run(script: str, keys: list[str], args: list) -> int | list[int] | None:
     """Runs a script on Redis; None if Redis isn't configured or failed (the caller falls back to memory)."""
     redis = _client()
     if not redis:
         return None
     try:
-        return int(await redis.eval(script, keys=keys, args=[str(a) for a in args]))
+        reply = await redis.eval(script, keys=keys, args=[str(a) for a in args])
+        return [int(x) for x in reply] if isinstance(reply, list) else int(reply)
     except Exception as err:
         print(f"[usage] redis failed, using memory: {err}")
         return None
@@ -196,7 +234,8 @@ async def reserve(m: FreeModel, tokens: int, neurons: int = 0, paced: bool = Tru
     pauses = [f"paused:{m.name}", f"paused:provider:{m.provider}"]
     keys = [k for k, *_ in counters]
     args = [v for _, amount, limit, ttl, _ in counters for v in (amount, limit, ttl)]
-    result = await _run(RESERVE, pauses + keys, args)
+    codes = await _run(RESERVE, pauses + keys, [len(keys), *args])
+    result = codes[0] if codes else None
     if result is None:  # memory: same logic (no await between the check and the update, so it's atomic too)
         if any(_get(p) for p in pauses):
             result = 0
@@ -309,20 +348,27 @@ def account_wide(provider: str, daily: bool) -> bool:
     return bool(limits.get("rpd") or limits.get("neurons_day")) if daily else bool(limits.get("rpm"))
 
 
-async def get(name: str) -> dict[str, int]:
-    """Today's and this minute's usage for a model (for the health endpoint)."""
+async def get_all(names: list[str]) -> dict[str, dict[str, int]]:
+    """Today's and this minute's usage for each of these models (for the health endpoint): one Redis command for all."""
     now = time.time()
     minute, day = int(now // 60), time.strftime("%Y-%m-%d", time.gmtime(now))
-    keys = {"req_day": f"use:{name}:req:{day}", "tok_day": f"use:{name}:tok:{day}", "tok_min": f"use:{name}:tok:{minute}",
-            "paused": f"paused:{name}"}
+    shown = ("req_day", "tok_day", "tok_min", "paused")
+    keys = [k for n in names for k in (f"use:{n}:req:{day}", f"use:{n}:tok:{day}", f"use:{n}:tok:{minute}", f"paused:{n}")]
     redis = _client()
-    if redis:
+    values = None
+    if redis and keys:
         try:
-            values = await redis.mget(*keys.values())
-            return {k: int(v or 0) for k, v in zip(keys, values)}
+            values = [int(v or 0) for v in await redis.mget(*keys)]
         except Exception as err:
             print(f"[usage] redis read failed, using memory: {err}")
-    return {k: _get(key) for k, key in keys.items()}
+    if values is None:
+        values = [_get(k) for k in keys]
+    return {n: dict(zip(shown, values[i * 4:i * 4 + 4])) for i, n in enumerate(names)}
+
+
+async def get(name: str) -> dict[str, int]:
+    """Today's and this minute's usage for one model."""
+    return (await get_all([name]))[name]
 
 
 async def mark(key: str, seconds: int) -> None:

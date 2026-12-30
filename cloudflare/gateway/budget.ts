@@ -86,24 +86,35 @@ export class Memory {
 }
 
 // ── the scripts: Lua for Upstash, and the same steps in this isolate's memory ────────────────────────────────────────
-export type Script = { lua: string; run: (r: Memory, keys: string[], args: string[]) => number };
+export type Script = { lua: string; run: (r: Memory, keys: string[], args: string[]) => number | number[] };
 
-/** usage.RESERVE: KEYS = the model's and the provider's pause flags, then the counters; ARGV = amount, limit, ttl per
- * counter. 1 = booked, 0 = paused, n >= 3 = the counter (1-based key) that had no room. */
+/** usage.RESERVE: books the first of the models given that has room. KEYS = for each model, its pause flag, its
+ * provider's, then its counters; ARGV = for each model, how many counters, then amount, limit and ttl for each. Returns
+ * a code for each model looked at: 1 = booked (the last), 0 = paused, n >= 3 = the counter (the n-th of that model's
+ * keys) that had no room. In memory each counter keeps its own ttl; Upstash gives them all the longest (one command). */
 export const RESERVE: Script = {
   lua: B.reserve,
   run: (r, keys, args) => {
-    if (r.exists(keys[0]) || r.exists(keys[1])) return 0;
-    for (let i = 2; i < keys.length; i++) {
-      const amount = Number(args[(i - 2) * 3]), limit = Number(args[(i - 2) * 3 + 1]);
-      if (limit > 0 && r.get(keys[i]) + amount > limit) return i + 1;
+    const codes: number[] = [];
+    for (let k = 0, a = 0; k < keys.length;) {
+      const n = Number(args[a]);
+      const own = Array.from({ length: n }, (_, i) => ({ key: keys[k + 2 + i], amount: Number(args[a + 1 + i * 3]),
+        limit: Number(args[a + 2 + i * 3]), ttl: Number(args[a + 3 + i * 3]) }));
+      const full = own.findIndex((c) => c.limit > 0 && r.get(c.key) + c.amount > c.limit);
+      const code = r.exists(keys[k]) || r.exists(keys[k + 1]) ? 0 : full < 0 ? 1 : full + 3;
+      codes.push(code);
+      if (code === 1) {
+        for (const c of own) {
+          const created = !r.exists(c.key);
+          r.incrby(c.key, c.amount);
+          if (created) r.expire(c.key, c.ttl);
+        }
+        break;
+      }
+      k += 2 + n;
+      a += 1 + n * 3;
     }
-    for (let i = 2; i < keys.length; i++) {
-      const created = !r.exists(keys[i]);
-      r.incrby(keys[i], Number(args[(i - 2) * 3]));
-      if (created) r.expire(keys[i], Number(args[(i - 2) * 3 + 2]));
-    }
-    return 1;
+    return codes;
   },
 };
 
@@ -179,11 +190,12 @@ async function upstash(env: Env, command: (string | number)[]): Promise<unknown>
 }
 
 /** Runs a script on Upstash, or in this isolate's memory when Upstash is not configured or failing. */
-async function run(env: Env, script: Script, keys: string[], args: (string | number)[]): Promise<number> {
+async function run(env: Env, script: Script, keys: string[], args: (string | number)[]): Promise<number | number[]> {
   const strings = args.map(String);
   if (configured(env) && Date.now() >= isolate.retryAt) {
     try {
-      const result = Number(await upstash(env, ["EVAL", script.lua, keys.length, ...keys, ...strings]));
+      const reply = await upstash(env, ["EVAL", script.lua, keys.length, ...keys, ...strings]);
+      const result = Array.isArray(reply) ? reply.map(Number) : Number(reply);
       if (isolate.failingSince) console.log("[gateway] Upstash answers again: counting there");
       isolate.failingSince = 0;
       return result;
@@ -209,12 +221,14 @@ export function storeStatus(env: Env): { store: string; failing?: string } {
 // ── booking ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 type Counter = { key: string; amount: number; limit: number; ttl: number; window: string };
 export type Booking = { keys: string[]; amounts: number[]; tokensAt: number[]; neuronsAt: number[] };
+/** A model a call could go to, and what the call would use of its budget. */
+export type Candidate = { m: Model; limits: Limits; tokens: number; neurons: number };
 
 const day = (now: number) => new Date(now).toISOString().slice(0, 10);
 const label = (m: Model) => `${m.provider}/${m.model}`;
 
 /** Every counter a call books: usage._counters, key for key (a window that can never refuse and nobody reads is left out
- * there too: each counter is a billed Upstash command). paced: the hourly pace is enforced (false: still counted).
+ * there too). paced: the hourly pace is enforced (false: still counted).
  * who: the caller's network, whose fair share of each daily limit is booked too. share: the part of each daily limit
  * this caller may fill (x-budget-share, CI's cap), counted in the same counters as everyone's. */
 export function counters(m: Model, limits: Limits, tokens: number, neurons: number, paced: boolean, who: string,
@@ -250,16 +264,21 @@ export function counters(m: Model, limits: Limits, tokens: number, neurons: numb
   return c;
 }
 
-/** Books one call, all or nothing. why: paused, minute, hour, day or share (what had no room). */
-export async function reserve(env: Env, m: Model, limits: Limits, tokens: number, neurons: number, paced: boolean,
-  who: string, share: number): Promise<{ booking: Booking | null; why: string }> {
-  const c = counters(m, limits, tokens, neurons, paced, who, share);
-  const keys = c.map((x) => x.key);
-  const result = await run(env, RESERVE, [`paused:${label(m)}`, `paused:provider:${m.provider}`, ...keys],
-    c.flatMap((x) => [x.amount, x.limit, x.ttl]));
-  if (result !== 1) return { booking: null, why: result === 0 ? "paused" : (c[result - 3]?.window ?? "busy") };
+/** Books one call with the first of these models that has room, all or nothing, in one script: three billed commands
+ * however many models are full (asked one by one, each full model cost two more).
+ * why: for each model passed over, in order, what stopped it: paused, minute, hour, day or share. The model booked is
+ * the one after them; without a booking, every model was passed over. */
+export async function reserve(env: Env, models: Candidate[], paced: boolean, who: string, share: number): Promise<{ booking: Booking | null; why: string[] }> {
+  const all = models.map((x) => counters(x.m, x.limits, x.tokens, x.neurons, paced, who, share));
+  const codes = [await run(env, RESERVE,
+    models.flatMap(({ m }, i) => [`paused:${label(m)}`, `paused:provider:${m.provider}`, ...all[i].map((c) => c.key)]),
+    all.flatMap((own) => [own.length, ...own.flatMap((c) => [c.amount, c.limit, c.ttl])]))].flat();
+  const booked = codes.indexOf(1);
+  const why = (booked < 0 ? codes : codes.slice(0, booked)).map((code, i) => (code === 0 ? "paused" : (all[i][code - 3]?.window ?? "busy")));
+  if (booked < 0) return { booking: null, why };
+  const own = all[booked], keys = own.map((c) => c.key);
   const at = (part: string) => keys.flatMap((k, i) => (k.includes(part) ? [i] : []));
-  return { booking: { keys, amounts: c.map((x) => x.amount), tokensAt: at(":tok:"), neuronsAt: at(":neu:") }, why: "" };
+  return { booking: { keys, amounts: own.map((c) => c.amount), tokensAt: at(":tok:"), neuronsAt: at(":neu:") }, why };
 }
 
 /** Corrects a booking to what the call really used (the provider answered: the request stays counted). */

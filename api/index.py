@@ -431,22 +431,22 @@ async def health(x_agent_secret: str | None = Header(None)):
     expected = env("AGENT_SHARED_SECRET")
     if not (expected and hmac.compare_digest(x_agent_secret or "", expected)):
         return {"ok": True}
-    if _health["at"] > time.time() - HEALTH_CACHE_S:  # the dashboard polls every 2 min: ~20 Redis reads once a minute at most
+    if _health["at"] > time.time() - HEALTH_CACHE_S:  # the dashboard polls every 2 min: a few Redis reads once a minute at most
         return _health["report"]
-    from agent import llm
+    from agent import embeddings, llm
 
+    # One read for every model and embedding route: this report was 28 Redis commands until 30 Dec 2026.
+    used = await usage.get_all([m.name for m in llm.M.values()] + [e.remote.name for e in embeddings.ENGINES if e.remote])
     models = {}
     for key, m in llm.M.items():
-        u = await usage.get(m.name)
+        u = used[m.name]
         models[key] = {"model": m.name, "available": m.available, "paused": bool(u["paused"]),
                        "requests_today": f"{u['req_day']}/{m.rpd or '∞'}",
                        "tokens_today": f"{u['tok_day']}/{m.tpd or '∞'}", "tokens_this_minute": u["tok_min"]}
-    from agent import embeddings
-
     engines = {}  # the embedding lineup, in order; the local one is test-run so a broken runtime shows here
     for e in embeddings.ENGINES:
         engines[e.name] = {"model": e.model, "ready": e.ready,
-                           "paused": bool((await usage.get(e.remote.name))["paused"]) if e.remote else False}
+                           "paused": bool(used[e.remote.name]["paused"]) if e.remote else False}
         if e.remote is None and e.ready:
             try:
                 engines[e.name]["probe"] = f"ok, {(await e.embed(['ping'])).shape[1]}-dim"

@@ -8,9 +8,10 @@
  *                               also today's failed attempts per model and status)
  *
  * The agent asks for a ROLE (writer-L1/L2/L3, checker, care, summary), never a model. For each role the gateway
- * walks its pool, best first (routes.json, exported from agent/llm.py by `npm run gateway:routes`), and for each model:
- *   books its free budget (budget.ts: one Upstash script, the same keys and rules as the agent's direct path) → calls
- *   the provider → on an error or a broken contract, settles the booking and tries the next model.
+ * walks its pool, best first (routes.json, exported from agent/llm.py by `npm run gateway:routes`):
+ *   books the free budget of the first model with room (budget.ts: one Upstash script for several models, the same
+ *   keys and rules as the agent's direct path) → calls it → on an error or a broken contract, settles the booking and books
+ *   the next model with room after it.
  * The first walk keeps every model within its hourly pace (so the best last all day); a model only over its pace is
  * asked, unpaced, when no other answered. A 429 pauses that model for everyone, or its whole provider when the limit is
  * the provider's account's (routes.json: the provider's shared limits); timeouts and 5xx seen from several networks
@@ -45,7 +46,7 @@
 
 import routes from "./routes.json";
 import capabilities from "./capabilities.json";
-import { type Booking, type Env, type Limits, type Model, failure, failures, refund, reserve, settle, storeStatus } from "./budget";
+import { type Booking, type Candidate, type Env, type Limits, type Model, failure, failures, refund, reserve, settle, storeStatus } from "./budget";
 
 type Role = { max_tokens: number; effort: string; timeout: number; pool: string[] };
 type Provider = { url: string; key: string; limits: Limits };
@@ -73,6 +74,7 @@ const ANSWER_BY_MS = 500; // answer this long before the caller's deadline (the 
 const FIRST_LINE_MAX = 400; // characters: a first line longer than this is judged as it stands
 const HOLD_FOR_CALL = 1000; // characters a start that may still become a tool call is held for one
 const NONE_LEFT_MS = 60_000; // nothing could be booked for a caller: answer them "busy" this long without asking Upstash
+const AT_ONCE = 8; // models one booking looks at: more would rarely save an Upstash command, and each costs CPU to write out
 const TEMPERATURE = 0.3;
 // The request fields passed on to the provider (the gateway sets the model, the token limit, the stream and the
 // reasoning effort itself). Anything else a client sends stays here.
@@ -458,6 +460,7 @@ async function handle(req: ChatRequest, env: Env, ctx: ExecutionContext, o: Opti
   const pool = o.only ? [o.only] : role.pool; // only: one model measured on its own
 
   walk: for (const paced of [true, false]) {
+    let left: (Candidate & { name: string; provider: Provider; key: string })[] = []; // this pass's models, best first
     for (const name of paced ? pool : overPace) {
       const m = R.models[name];
       const provider = R.providers[m.provider];
@@ -468,19 +471,25 @@ async function handle(req: ChatRequest, env: Env, ctx: ExecutionContext, o: Opti
       if (!o.only && o.contract && CAN[name]?.first_line === false) continue; // measured: it skips the required first line
       const tokens = promptTokens + maxOut + (m.reasoning ? R.budget.reasoning_headroom[role.effort] : 0);
       if (tokens > Math.min(m.context, m.tpm || m.context)) continue; // the prompt does not fit this model (llm.fits)
+      left.push({ name, m, provider, key, limits: provider.limits, tokens, neurons: neuronsFor(m, promptTokens, maxOut) });
+    }
+    while (left.length) {
       // A role whose models get less than MIN_CALL_MS to answer needs only that: the care check (1.2 s a model, 2.4 s in
       // all) was answered "busy" before any model was asked, and a visitor in distress got a plain line (5 Dec 2026).
       if (deadline - Date.now() < Math.min(MIN_CALL_MS, role.timeout * 1000)) {
         outOfTime = true;
         break walk;
       }
-      const { booking, why } = await reserve(env, m, provider.limits, tokens, neuronsFor(m, promptTokens, maxOut), paced, o.who, o.share);
-      if (!booking) {
+      const next = left.slice(0, AT_ONCE);
+      const { booking, why } = await reserve(env, next, paced, o.who, o.share);
+      why.forEach((what, i) => { // the models passed over
         refused = true;
-        if (why === "hour" && paced) overPace.push(name);
-        minuteLimited ||= why === "minute";
-        continue;
-      }
+        if (what === "hour" && paced) overPace.push(next[i].name);
+        minuteLimited ||= what === "minute";
+      });
+      left = left.slice(booking ? why.length + 1 : next.length);
+      if (!booking) continue;
+      const { name, m, provider, key } = next[why.length];
       tried.push(name);
       const answer = await attempt({
         name, m, url: providerUrl(env, provider), key, role, roleName, requested: req.model, booking,
