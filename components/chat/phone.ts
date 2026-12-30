@@ -44,7 +44,8 @@ export function useKeyboardFit(sheet: RefObject<HTMLElement | null>, active: boo
 // The chat's own step in the tab's history while it covers the page. The rest of the entry stays Next's (its router
 // ignores an entry without its own fields), and no address is passed, so nobody counts it as a page view.
 const MARK = "agentOverPage";
-const marked = () => Boolean((window.history.state as Record<string, unknown> | null)?.[MARK]);
+/** The chat covers the page and has its own step in the history. */
+export const marked = () => Boolean((window.history.state as Record<string, unknown> | null)?.[MARK]);
 
 /**
  * Dumbledore is about to move the visitor while his chat covers the page: the chat's step becomes the page he goes to,
