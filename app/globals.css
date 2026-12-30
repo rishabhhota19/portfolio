@@ -85,6 +85,9 @@
 @custom-variant bar-full (@container site (min-width: 78rem));
 @custom-variant vp-sm (@media (min-width: 40rem));
 @custom-variant vp-lg (@media (min-width: 64rem));
+/* The chat window itself, when it is short: a phone with its keyboard up, or held sideways. Then the conversation and the
+   question field get all of it (components/chat/ChatPanel.tsx). */
+@custom-variant short (@container sheet (max-height: 25rem));
 
 /* One typeface everywhere: headlines, text and the small capital labels. */
 :root {
@@ -170,6 +173,18 @@ body::after {
   }
   .agent-sheet {
     animation: agent-in 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+}
+/* The chat window is a container too, measured by its height (`short:` above). */
+.chat-sheet {
+  container: sheet / size;
+}
+/* Where the chat covers the page, the page under it stays still: a swipe past the end of the conversation doesn't scroll
+   it, and a pull at the top doesn't reload it, which would lose the conversation. */
+@media not all and (min-width: 64rem) {
+  :root[data-agent="open"] {
+    overflow: hidden;
+    overscroll-behavior: none;
   }
 }
 @keyframes agent-in {

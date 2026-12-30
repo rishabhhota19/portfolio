@@ -31,7 +31,7 @@ export default function PublicationsPage() {
                 {p.date ? <span className="block">{p.date}</span> : null}
               </p>
               {p.link ? (
-                <a href={p.link} target="_blank" rel="noreferrer" data-umami-event="paper_click" data-umami-event-paper={p.slug} className="link-underline text-sm text-accent">
+                <a href={p.link} target="_blank" rel="noreferrer" data-umami-event="paper_click" data-umami-event-paper={p.slug} className="link-underline inline-flex items-center text-sm text-accent pointer-coarse:min-h-11">
                   {p.linkLabel} ↗
                 </a>
               ) : null}

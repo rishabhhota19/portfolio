@@ -93,7 +93,7 @@ export default function Home() {
                 <li key={q.label}>
                   <AskAgentButton
                     question={q.question}
-                    className="rounded-full border border-rule px-3.5 py-2 text-left text-sm text-muted transition-colors duration-500 hover:border-accent hover:text-accent"
+                    className="rounded-full border border-rule px-3.5 py-2 text-left text-sm text-muted pointer-coarse:min-h-11 transition-colors duration-500 hover:border-accent hover:text-accent"
                   >
                     {q.label}
                   </AskAgentButton>
@@ -227,7 +227,7 @@ export default function Home() {
                 {p.date ? ` · ${p.date}` : ""}
               </p>
               {p.link ? (
-                <a href={p.link} target="_blank" rel="noreferrer" data-umami-event="paper_click" data-umami-event-paper={p.slug} className="link-underline mt-3 w-fit text-sm text-accent">
+                <a href={p.link} target="_blank" rel="noreferrer" data-umami-event="paper_click" data-umami-event-paper={p.slug} className="link-underline mt-3 inline-flex w-fit items-center text-sm text-accent pointer-coarse:min-h-11">
                   Read the paper ↗
                 </a>
               ) : null}

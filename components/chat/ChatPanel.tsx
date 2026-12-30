@@ -24,6 +24,7 @@ import { agentCoversPage, useWideScreen } from "./agent-state";
 import { AgentTabs } from "./AgentTabs";
 import type { PendingQuestion } from "./ChatLauncher";
 import { LeadForm } from "./LeadForm";
+import { giveUpStep, keyboardOnScreen, useKeyboardFit } from "./phone";
 import dynamic from "next/dynamic";
 
 // The booking card loads when Dumbledore (or the visitor) opens it, not with the chat.
@@ -91,6 +92,9 @@ const scrollBehavior = (): ScrollBehavior => (window.matchMedia("(prefers-reduce
 export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingHandled, embedded = false, pagePath }: Props) {
   const router = useRouter();
   const beside = useWideScreen() && !embedded; // a wide screen: the agent sits beside the site, not over it
+  // Anywhere else (a phone, a tablet, the 3D page's window) height is what runs out, so only the question field and one
+  // line about privacy stay put; who he is and the ready-made questions scroll away with the conversation.
+  const tight = !beside;
   const currentPage = useCallback(() => pagePath ?? window.location.pathname, [pagePath]);
   const [messages, setMessages] = useState<UiMessage[]>([]);
   const [status, setStatus] = useState<Status>("idle");
@@ -107,6 +111,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
   const [announce, setAnnounce] = useState(""); // what a screen reader hears: each finished answer once, not every streamed line
   const [chatRun, setChatRun] = useState(0); // counts chats in this tab, so each new one streams the greeting again
   const [greeted, setGreeted] = useState(false);
+  const [ending, setEnding] = useState(false); // End chat was tapped once, on a touch screen: it asks before it deletes
   const [cut, setCut] = useState(false); // the last paste was longer than one message may be, and was cut to fit
 
   const conversation = useRef<{ id: string; startedAt: string } | null>(null);
@@ -115,14 +120,21 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
   const logged = useRef({ count: 0, ended: false }); // how much of this chat the server has, and whether as its end
   const messagesRef = useRef<UiMessage[]>([]);
   const abortRef = useRef<AbortController | null>(null);
+  const sheetRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const pinned = useRef(true); // the reader is at the end of the conversation: new lines keep it in view
+  const talkRef = useRef<HTMLDivElement>(null); // what scrolls inside it
+  const formRef = useRef<HTMLDivElement>(null); // "Share your details" or the booking card, when open
+  const toForm = useRef(false); // the visitor just opened a form: that is what they want to see, not the last answer
+  const pinned = useRef(true); // the reader is following the conversation: new lines come into view
+  const lastTop = useRef(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // When the element that had keyboard focus goes away (a quick answer, "Try again", a form that closes), focus moves to
-  // the question field, the next thing to use, instead of falling to the top of the page.
-  const focusComposer = () => requestAnimationFrame(() => inputRef.current?.focus());
+  // the question field, the next thing to use, instead of falling to the top of the page. Where that would pop a
+  // keyboard up over the conversation it moves to the chat itself, and the visitor taps the field when they want it.
+  const focusChat = useCallback(() => (keyboardOnScreen() ? sheetRef.current?.focus({ preventScroll: true }) : inputRef.current?.focus()), []);
+  const focusComposer = useCallback(() => requestAnimationFrame(focusChat), [focusChat]);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -198,23 +210,41 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
     };
   }, [logEnd]);
 
-  // Follows the conversation only while the reader is at its end: someone scrolled up to reread isn't pulled down by
-  // every streamed line.
+  // Follows the conversation down as it grows, but never past the start of the last turn: an answer taller than the
+  // window is read from its first line, so once the question is at the top the view stays there. It only ever moves
+  // down, and only for a reader who hasn't scrolled back up to reread.
+  const follow = useCallback(() => {
+    const list = scrollRef.current;
+    if (!list || !pinned.current) return;
+    const start = (toForm.current && formRef.current) || [...list.querySelectorAll("[data-turn]")].pop();
+    if (!start) return; // only the greeting so far: it is read from the top
+    const from = start.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - 12;
+    const top = Math.min(from, list.scrollHeight - list.clientHeight);
+    if (top > list.scrollTop + 1) list.scrollTo({ top, behavior: scrollBehavior() });
+  }, []);
+  useEffect(follow, [messages, showLead, booking, follow]);
+  // The rest of what changes the room or the length: a form that loads its open times, a keyboard, a turned phone.
   useEffect(() => {
-    if (pinned.current) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: scrollBehavior() });
-  }, [messages, showLead, booking]);
+    const sizes = new ResizeObserver(follow);
+    for (const el of [scrollRef.current, talkRef.current]) if (el) sizes.observe(el);
+    return () => sizes.disconnect();
+  }, [follow]);
   const onListScroll = () => {
     const el = scrollRef.current;
-    if (el) pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    if (!el) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) pinned.current = true;
+    else if (el.scrollTop < lastTop.current - 2) pinned.current = false;
+    lastTop.current = el.scrollTop;
   };
 
   useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open]);
+    if (open) focusChat();
+  }, [open, focusChat]);
 
   // On a phone or tablet the chat covers the whole screen, so it is modal there: the site behind it is inert (no Tab,
   // no screen reader) until the visitor goes back to it. Beside the site on a wide screen, both stay in use.
   const modal = open && !beside && !embedded;
+  useKeyboardFit(sheetRef, modal);
   useEffect(() => {
     const shell = document.querySelector<HTMLElement>(".site-shell");
     if (!modal || !shell) return;
@@ -256,7 +286,13 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
       if (!SITE_PATH.test(path)) return;
       track("agent_navigate", { path, source }); // our own page path, never visitor text
       if (embedded) return tellHost({ source: "dumbledore", type: "navigate", path, focus });
-      if (path !== window.location.pathname + window.location.hash) router.push(path);
+      if (path !== window.location.pathname + window.location.hash) {
+        // Covering the page, the chat has a step of its own in the tab's history (phone.ts): the new page takes it.
+        if (agentCoversPage()) {
+          giveUpStep();
+          router.replace(path);
+        } else router.push(path);
+      }
       // Phones and tablets show the chat full-screen: step aside so the visitor sees the page they asked for.
       if (focus && agentCoversPage()) onMinimize();
     },
@@ -283,15 +319,16 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
       }
       if (what === "back") {
         if (pagesSeen.current < 2) return goTo("/", "agent");
-        router.back();
+        window.history.go(giveUpStep() ? -2 : -1); // past the chat's own step, if it still has one
       } else {
+        giveUpStep(); // or closing the chat would put the page back where it was
         const page = window.innerHeight * 0.8;
         const top = what === "top" ? 0 : what === "bottom" ? document.documentElement.scrollHeight : window.scrollY + (what === "down" ? page : -page);
         window.scrollTo({ top, behavior: scrollBehavior() });
       }
       if (agentCoversPage()) onMinimize(); // the chat covers a phone: step aside
     },
-    [embedded, goTo, router, onMinimize],
+    [embedded, goTo, onMinimize],
   );
 
   const ask = useCallback(
@@ -305,6 +342,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         const limit = "That's the limit for one chat. Leave your details and Mr. Hota will pick it up from here.";
         append({ role: "assistant", kind: "notice", content: limit });
         setAnnounce(limit);
+        toForm.current = false;
         setShowLead(true);
         return;
       }
@@ -325,6 +363,9 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         track("chat_question", { page: currentPage() }); // never the question text
       }
       pinned.current = true; // a new question brings the end of the conversation back into view
+      toForm.current = false;
+      setEnding(false);
+      if (keyboardOnScreen()) focusChat(); // the keyboard goes down: the answer gets the whole screen
       setInput("");
       setCut(false);
       wake(); // a retry while resting: this answer decides the status now
@@ -465,7 +506,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         abortRef.current = null;
       }
     },
-    [status, goTo, moveUi, currentPage],
+    [status, goTo, moveUi, currentPage, focusChat, focusComposer],
   );
 
   const stop = () => abortRef.current?.abort();
@@ -486,6 +527,8 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
   // A ready-made question answers at once and, like a typed one, takes the visitor to the page that proves it.
   const pickStarter = (q: string, a: string, show?: PageLink) => {
     track("chat_quick_answer", { question: q }); // our own canned question, not visitor text
+    pinned.current = true;
+    toForm.current = false;
     append({ role: "user", content: q, kind: "starter" });
     append({ role: "assistant", content: a, kind: "starter", ...(show ? { opened: show.label } : {}) });
     setAnnounce(a.replace(/[*_`]|\[([^\]]+)\]\([^)]*\)/g, "$1")); // read out like a typed answer
@@ -512,9 +555,32 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
     token.current = null;
     logged.current = { count: 0, ended: false };
     conversation.current = null;
+    setEnding(false);
+    pinned.current = true;
+    toForm.current = false;
     onEnd?.();
     onMinimize();
   };
+  // Ending deletes the conversation, and on a touch screen the button sits a thumb's width from the tabs.
+  const onEndPressed = () => (messages.length && keyboardOnScreen() ? setEnding(true) : endChat());
+  const endConfirm = (
+    <span role="group" aria-label="End the chat?" className="flex shrink-0 items-center gap-1 text-sm">
+      <button
+        type="button"
+        autoFocus
+        onClick={() => {
+          setEnding(false);
+          focusComposer();
+        }}
+        className="min-h-11 rounded-full px-3 text-muted outline-none transition-colors duration-300 hover:text-ink"
+      >
+        Keep
+      </button>
+      <button type="button" onClick={endChat} className="min-h-11 rounded-full border border-accent px-3.5 text-accent transition-colors duration-300 hover:bg-accent hover:text-accent-ink">
+        Delete chat
+      </button>
+    </span>
+  );
 
   const submitLead = async (lead: Lead) => {
     const body: LeadRequest = { ...endPayload("lead_submitted"), lead };
@@ -555,6 +621,9 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
   // Before the first question, beside the site: the greeting and the question field sit in the middle of the sheet,
   // and the field goes to the bottom once the conversation starts. Same elements either way, only placed differently.
   const centred = beside && messages.length === 0 && !showLead && !booking;
+  // The two ways to reach Mr. Hota sit with the ready-made questions until the conversation starts, then above the
+  // question field. In a tight window an open form takes their place.
+  const reachBelow = tight ? messages.length > 0 && !showLead && !booking : !centred;
 
   const bookingChat = () => {
     const end = endPayload("lead_submitted");
@@ -570,15 +639,20 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
     setAnnounce(sent);
     focusComposer();
   };
+  const showForm = () => {
+    toForm.current = true;
+    pinned.current = true;
+  };
   const bookButton =
     !booked && !booking ? (
       <button
         type="button"
         onClick={() => {
           setShowLead(false);
+          showForm();
           setBooking({ topic: "", chat: chatNo.current });
         }}
-        className="rounded-full border border-accent/50 px-3.5 py-2 text-left text-[0.82rem] text-accent transition-colors duration-300 hover:bg-accent hover:text-accent-ink"
+        className="rounded-full border border-accent/50 px-3.5 py-2 text-left text-[0.82rem] text-accent transition-colors duration-300 hover:bg-accent hover:text-accent-ink pointer-coarse:min-h-11"
       >
         Book a call
       </button>
@@ -587,16 +661,76 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
     !leadSent && !showLead ? (
       <button
         type="button"
-        onClick={() => setShowLead(true)}
-        className="rounded-full border border-rule px-3.5 py-2 text-left text-[0.82rem] text-muted transition-colors duration-300 hover:border-accent hover:text-accent"
+        onClick={() => {
+          showForm();
+          setShowLead(true);
+        }}
+        className="rounded-full border border-rule px-3.5 py-2 text-left text-[0.82rem] text-muted transition-colors duration-300 hover:border-accent hover:text-accent pointer-coarse:min-h-11"
       >
         ✉ Share your details
       </button>
     ) : null;
   const seconds = (ms: number) => `${ms < 9950 ? (ms / 1000).toFixed(1) : Math.round(ms / 1000)} s`;
 
+  const identity = (
+    <>
+      <span className="grid size-11 shrink-0 place-items-center rounded-full border border-accent/60 font-serif text-xl italic text-accent" aria-hidden>
+        D
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium leading-tight">
+          Dumbledore <span className="font-normal text-muted">· AI concierge</span>
+        </p>
+        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+          <span
+            className={`inline-block size-1.5 shrink-0 rounded-full ${status === "offline" ? "bg-muted" : "bg-accent pulse-dot"}`}
+            aria-hidden
+          />
+          {status === "offline" ? (
+            "Resting a moment · quick answers below"
+          ) : (
+            <span>
+              Answers from his real work
+              {/* Beside the two buttons of the 3D page's window, a phone has no room for the second half. */}
+              <span className={embedded ? "hidden min-[26rem]:inline" : ""}> · takes you to any page</span>
+            </span>
+          )}
+        </p>
+      </div>
+    </>
+  );
+  // Ready-made questions: with the conversation in a tight window; beside the site, under the question field while the
+  // sheet is centred and above it otherwise.
+  const quickAnswers = showStarters ? (
+    <div className={`mx-auto flex w-full max-w-2xl flex-wrap gap-2 ${tight ? "" : centred ? "order-1 px-5 pt-4" : "px-5 pb-1"}`}>
+      {starters.map((s) => (
+        <button
+          key={s.q}
+          type="button"
+          onClick={() => pickStarter(s.q, s.a, "show" in s ? s.show : undefined)}
+          className="rounded-full border border-rule px-3.5 py-2 text-left text-[0.82rem] text-muted transition-colors duration-300 hover:border-accent hover:text-accent pointer-coarse:min-h-11"
+        >
+          {s.q}
+        </button>
+      ))}
+      {reachBelow ? null : bookButton}
+      {reachBelow ? null : leadButton}
+    </div>
+  ) : null;
+  const quota =
+    tokens > 0 ? (
+      <span
+        className={tight ? "block pt-1 text-xs text-muted" : "label ml-auto !text-[0.62rem]"}
+        title="Tokens this chat counted against the AI models' free limits. Prompt tokens a model served from its cache are free and not included."
+      >
+        This chat · {tokens.toLocaleString("en-IN")} tokens of free quota
+      </span>
+    ) : null;
+
   return (
     <section
+      ref={sheetRef}
+      tabIndex={-1}
       role="dialog"
       aria-label="Chat with Dumbledore, Mr. Hota's AI concierge"
       aria-modal={modal}
@@ -606,53 +740,50 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
       }}
       className={
         embedded
-          ? "fixed inset-0 z-50 flex flex-col bg-paper" // the host page draws the frame
+          ? "chat-sheet fixed inset-0 z-50 flex flex-col bg-paper outline-none" // the host page draws the frame
           : // Phones and tablets: the whole screen, with Agent · Site tabs. Wide screens: a sheet over the left 40%,
             // the site beside it (app/globals.css moves it), with one tight corner where the two meet.
-            "agent-sheet fixed inset-0 z-50 flex flex-col bg-paper vp-lg:inset-auto vp-lg:bottom-3 vp-lg:left-3 vp-lg:top-3 vp-lg:w-[calc(40vw-1.5rem)] vp-lg:overflow-hidden vp-lg:rounded-[2rem] vp-lg:rounded-tr-[0.6rem] vp-lg:border vp-lg:border-accent/30 vp-lg:bg-surface/70 vp-lg:shadow-[var(--lift)]"
+            "agent-sheet chat-sheet fixed inset-0 z-50 flex flex-col bg-paper outline-none vp-lg:inset-auto vp-lg:bottom-3 vp-lg:left-3 vp-lg:top-3 vp-lg:w-[calc(40vw-1.5rem)] vp-lg:overflow-hidden vp-lg:rounded-[2rem] vp-lg:rounded-tr-[0.6rem] vp-lg:border vp-lg:border-accent/30 vp-lg:bg-surface/70 vp-lg:shadow-[var(--lift)]"
       }
     >
       {!embedded ? (
-        <div className="flex items-center justify-between px-4 pt-3 vp-lg:hidden">
+        <div className="flex items-center justify-between gap-2 px-3 pb-1 pt-2 vp-lg:hidden">
           <AgentTabs
             view="agent"
             onPick={(view) => {
+              setEnding(false);
               if (view === "site") onMinimize();
             }}
           />
-          <button type="button" onClick={endChat} className="rounded-full px-3 py-2 text-sm text-muted transition-colors duration-300 hover:text-accent" aria-label="End chat and delete this conversation">
-            End chat
-          </button>
+          {ending ? (
+            endConfirm
+          ) : (
+            <button type="button" onClick={onEndPressed} className="rounded-full px-3 py-2 text-sm text-muted transition-colors duration-300 hover:text-accent pointer-coarse:min-h-11" aria-label="End chat and delete this conversation">
+              End chat
+            </button>
+          )}
         </div>
       ) : null}
 
-      {/* Header */}
-      <header className="flex items-center gap-3 px-5 pb-3 pt-4 vp-lg:pt-5">
-        <span className="grid size-11 shrink-0 place-items-center rounded-full border border-accent/60 font-serif text-xl italic text-accent" aria-hidden>
-          D
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-medium leading-tight">
-            Dumbledore <span className="font-normal text-muted">· AI concierge</span>
-          </p>
-          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
-            <span
-              className={`inline-block size-1.5 shrink-0 rounded-full ${status === "offline" ? "bg-muted" : "bg-accent pulse-dot"}`}
-              aria-hidden
-            />
-            {status === "offline" ? "Resting a moment · quick answers below" : "Answers from his real work · takes you to any page"}
-          </p>
-        </div>
-        {/* Embedded and beside the site, two round buttons; on a phone the tabs row above does both jobs. */}
-        <div className={embedded ? "flex" : "hidden vp-lg:flex"}>
-          <button type="button" onClick={onMinimize} className="grid size-9 place-items-center rounded-full text-muted transition-colors duration-300 hover:bg-surface hover:text-ink" aria-label="Minimize chat (keeps this conversation)" title="Put the agent away — keeps the chat while you browse">
-            —
-          </button>
-          <button type="button" onClick={endChat} className="grid size-9 place-items-center rounded-full text-muted transition-colors duration-300 hover:bg-surface hover:text-accent" aria-label="End chat and delete this conversation" title="End chat — deletes this conversation">
-            ✕
-          </button>
-        </div>
-      </header>
+      {/* Header. Beside the site and in the 3D page's window it carries two round buttons; on a phone the tabs row above
+          does both jobs, and who he is opens the conversation instead. */}
+      {beside || embedded ? (
+        <header className={`flex items-center gap-3 px-5 pt-4 vp-lg:pt-5 ${embedded ? "pb-2" : "pb-3"}`}>
+          {identity}
+          {ending ? (
+            endConfirm
+          ) : (
+            <div className="flex">
+              <button type="button" onClick={onMinimize} className="grid size-9 place-items-center rounded-full text-muted transition-colors duration-300 hover:bg-surface hover:text-ink pointer-coarse:size-11" aria-label="Minimize chat (keeps this conversation)" title="Put the agent away — keeps the chat while you browse">
+                —
+              </button>
+              <button type="button" onClick={onEndPressed} className="grid size-9 place-items-center rounded-full text-muted transition-colors duration-300 hover:bg-surface hover:text-accent pointer-coarse:size-11" aria-label="End chat and delete this conversation" title="End chat — deletes this conversation">
+                ✕
+              </button>
+            </div>
+          )}
+        </header>
+      ) : null}
 
       {/* Messages. One hidden status line announces each finished answer; a live region on the list would re-read
           every streamed line. */}
@@ -664,22 +795,25 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         <div
           ref={scrollRef}
           onScroll={onListScroll}
-          className={`overflow-y-auto px-5 py-4 [scrollbar-color:var(--rule)_transparent] [scrollbar-width:thin] ${centred ? "flex-none" : "flex-1"}`}
+          className={`overflow-y-auto overscroll-contain px-5 py-4 [scrollbar-color:var(--rule)_transparent] [scrollbar-width:thin] ${centred ? "flex-none" : "flex-1"} ${tight ? "pointer-coarse:pt-2" : ""}`}
         >
-          <div className="mx-auto w-full max-w-2xl space-y-4">
+          <div ref={talkRef} className="mx-auto w-full max-w-2xl space-y-4">
+            {beside || embedded ? null : <div className="flex items-center gap-3">{identity}</div>}
             {/* Dumbledore speaks without a bubble; only the visitor's words sit in a shape. */}
             <div className={`font-serif leading-snug ${centred ? "text-[1.55rem]" : "max-w-[94%] text-[1.2rem]"}`}>
               <StreamedGreeting key={chatRun} active={open} onDone={() => setGreeted(true)} />
             </div>
+            {tight && messages.length === 0 ? quickAnswers : null}
 
             {messages.map((m) =>
               m.role === "user" ? (
-                <div key={m.id} className="ml-auto w-fit max-w-[85%] rounded-[1.4rem] rounded-br-md border border-accent/30 bg-accent/10 px-4 py-2.5 text-[0.95rem] leading-relaxed">
+                <div key={m.id} data-turn className="ml-auto w-fit max-w-[85%] rounded-[1.4rem] rounded-br-md border border-accent/30 bg-accent/10 px-4 py-2.5 text-[0.95rem] leading-relaxed">
                   {m.content}
                 </div>
               ) : (
                 <div
                   key={m.id}
+                  data-turn={m.kind === "notice" ? "" : undefined}
                   className={`max-w-[94%] text-[0.95rem] leading-relaxed [overflow-wrap:anywhere] ${
                     m.kind === "notice" ? "rounded-2xl border border-dashed border-rule px-4 py-3 text-muted" : "px-0.5"
                   }`}
@@ -687,7 +821,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
                   {m.content ? (
                     <>
                       {m.thought !== undefined && m.kind !== "notice" ? <p className="mb-1.5 text-xs text-muted">Thought for {seconds(m.thought)}</p> : null}
-                      <Markdown text={m.content} onPage={embedded ? (href) => goTo(href, "button") : undefined} />
+                      <Markdown text={m.content} onPage={tight ? (href) => goTo(href, "button") : undefined} />
                     </>
                   ) : (
                     <span className="thinking text-sm">Thinking…</span>
@@ -700,7 +834,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
                       <button
                         type="button"
                         onClick={onMinimize}
-                        className="mt-3 inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-ink shadow-[0_8px_24px_-12px_var(--accent)]"
+                        className="mt-3 inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-left text-sm font-medium text-accent-ink shadow-[0_8px_24px_-12px_var(--accent)] pointer-coarse:min-h-11"
                       >
                         View {m.opened} →
                       </button>
@@ -716,7 +850,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
                         focusComposer(); // this button goes while the answer is on its way
                       }}
                       disabled={busy}
-                      className="mt-2 rounded-full border border-accent/50 px-3 py-1.5 text-xs text-accent transition-colors duration-300 hover:bg-accent hover:text-accent-ink disabled:opacity-40"
+                      className="mt-2 rounded-full border border-accent/50 px-3 py-1.5 text-xs text-accent transition-colors duration-300 hover:bg-accent hover:text-accent-ink disabled:opacity-40 pointer-coarse:min-h-11 pointer-coarse:px-4"
                     >
                       Try again
                     </button>
@@ -729,7 +863,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
                           type="button"
                           onClick={() => goTo(l.path, "button")}
                           title={l.label}
-                          className="max-w-full truncate rounded-full border border-accent/50 px-3 py-1.5 text-left text-xs text-accent transition-colors duration-300 hover:bg-accent hover:text-accent-ink"
+                          className="max-w-full truncate rounded-full border border-accent/50 px-3 py-1.5 text-left text-xs text-accent transition-colors duration-300 hover:bg-accent hover:text-accent-ink pointer-coarse:min-h-11 pointer-coarse:px-4"
                         >
                           Take me to {l.label} →
                         </button>
@@ -740,70 +874,54 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
               ),
             )}
 
-            {showLead ? (
-              <LeadForm
-                onSubmit={submitLead}
-                onCancel={() => {
-                  setShowLead(false);
-                  focusComposer();
-                }}
-              />
-            ) : null}
-            {booking ? (
-              <LazyPart what="The booking form">
-                <BookingCard
-                  page={currentPage}
-                  compact
-                  focusOnOpen
-                  from="chat"
-                  topic={booking.topic}
-                  chat={bookingChat}
-                  onBooked={(when, name) => onBooked(when, name, booking.chat)}
-                  onCancel={() => {
-                    setBooking(null);
-                    focusComposer();
-                  }}
-                />
-              </LazyPart>
+            {tight && messages.length > 0 ? quickAnswers : null}
+            {tight && !busy ? quota : null}
+
+            {showLead || booking ? (
+              <div ref={formRef} className="space-y-4">
+                {showLead ? (
+                  <LeadForm
+                    onSubmit={submitLead}
+                    onCancel={() => {
+                      setShowLead(false);
+                      focusComposer();
+                    }}
+                  />
+                ) : null}
+                {booking ? (
+                  <LazyPart what="The booking form">
+                    <BookingCard
+                      page={currentPage}
+                      compact
+                      focusOnOpen
+                      from="chat"
+                      topic={booking.topic}
+                      chat={bookingChat}
+                      onBooked={(when, name) => onBooked(when, name, booking.chat)}
+                      onCancel={() => {
+                        setBooking(null);
+                        focusComposer();
+                      }}
+                    />
+                  </LazyPart>
+                ) : null}
+              </div>
             ) : null}
           </div>
         </div>
 
-        {/* Ready-made questions: under the question field while the sheet is centred, above it otherwise. */}
-        {showStarters ? (
-          <div className={`mx-auto flex w-full max-w-2xl flex-wrap gap-2 px-5 ${centred ? "order-1 pt-4" : "pb-1"}`}>
-            {starters.map((s) => (
-              <button
-                key={s.q}
-                type="button"
-                onClick={() => pickStarter(s.q, s.a, "show" in s ? s.show : undefined)}
-                className="rounded-full border border-rule px-3.5 py-2 text-left text-[0.82rem] text-muted transition-colors duration-300 hover:border-accent hover:text-accent"
-              >
-                {s.q}
-              </button>
-            ))}
-            {centred ? bookButton : null}
-            {centred ? leadButton : null}
-          </div>
-        ) : null}
+        {tight ? null : quickAnswers}
 
         {/* Composer */}
-        <div className="mx-auto w-full max-w-2xl px-4 pt-2">
-          <div className="mb-2 flex items-center justify-between gap-2 empty:hidden">
-            {centred ? null : (
+        <div className={`mx-auto w-full max-w-2xl pt-2 ${tight ? "px-3 short:pb-2" : "px-4"}`}>
+          <div className="mb-2 flex items-center justify-between gap-2 empty:hidden short:hidden">
+            {reachBelow && (bookButton || leadButton) ? (
               <span className="flex flex-wrap gap-2">
                 {bookButton}
                 {leadButton}
               </span>
-            )}
-            {tokens > 0 ? (
-              <span
-                className="label ml-auto !text-[0.62rem]"
-                title="Tokens this chat counted against the AI models' free limits. Prompt tokens a model served from its cache are free and not included."
-              >
-                This chat · {tokens.toLocaleString("en-IN")} tokens of free quota
-              </span>
             ) : null}
+            {tight ? null : quota}
           </div>
           {/* One pill: the words and the send button share it. */}
           <form
@@ -829,9 +947,10 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
                 }
               }}
               rows={1}
-              placeholder={status === "offline" ? "Dumbledore is resting a moment — try again shortly" : "Ask about his work, or “take me to…”"}
+              enterKeyHint="send"
+              placeholder={status === "offline" ? "Dumbledore is resting a moment — try again shortly" : tight ? "Ask about his work" : "Ask about his work, or “take me to…”"}
               disabled={status === "offline"}
-              className="max-h-32 min-h-[2.6rem] flex-1 resize-none bg-transparent py-2.5 text-[0.95rem] outline-none focus-visible:outline-none placeholder:text-muted placeholder-shown:overflow-hidden placeholder-shown:text-ellipsis placeholder-shown:whitespace-nowrap disabled:opacity-60"
+              className="max-h-32 min-h-[2.6rem] flex-1 resize-none bg-transparent py-2.5 text-[0.95rem] pointer-coarse:min-h-11 pointer-coarse:text-base outline-none focus-visible:outline-none placeholder:text-muted placeholder-shown:overflow-hidden placeholder-shown:text-ellipsis placeholder-shown:whitespace-nowrap disabled:opacity-60"
             />
             {/* While an answer is coming, the same button stops it. */}
             {busy ? (
@@ -840,7 +959,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
                 onClick={stop}
                 aria-label="Stop the answer"
                 title="Stop"
-                className="grid size-[2.6rem] shrink-0 place-items-center rounded-full bg-accent text-accent-ink transition-opacity duration-300"
+                className="grid size-[2.6rem] pointer-coarse:size-11 shrink-0 place-items-center rounded-full bg-accent text-accent-ink transition-opacity duration-300"
               >
                 <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden fill="currentColor">
                   <rect x="3.5" y="3.5" width="9" height="9" rx="1.5" />
@@ -851,7 +970,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
                 type="submit"
                 disabled={!input.trim() || status === "offline"}
                 aria-label="Send"
-                className="grid size-[2.6rem] shrink-0 place-items-center rounded-full bg-accent text-accent-ink transition-opacity duration-300 disabled:bg-rule disabled:text-muted"
+                className="grid size-[2.6rem] pointer-coarse:size-11 shrink-0 place-items-center rounded-full bg-accent text-accent-ink transition-opacity duration-300 disabled:bg-rule disabled:text-muted"
               >
                 <svg viewBox="0 0 16 16" className="size-4" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" />
@@ -872,10 +991,13 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
           </p>
         </div>
         {centred ? <div className="order-2 flex-1" aria-hidden /> : null}
-        <p className="order-3 mx-auto w-full max-w-2xl px-6 pb-4 pt-2.5 text-[0.7rem] leading-snug text-muted">
-          Your messages go to the AI models that answer them. Dumbledore remembers which pages he used, never your words,
-          and forgets the chat when you end it; a short summary is kept so Mr. Hota can follow up.{" "}
-          <button type="button" onClick={() => goTo("/privacy", "button")} className="underline underline-offset-2 hover:text-accent">
+        {/* What happens to the visitor's words: said in full beside the site, in one line where the window is tight (the
+            privacy page has the whole of it), and always before the first question is sent. */}
+        <p className={`order-3 mx-auto w-full max-w-2xl leading-snug text-muted short:hidden ${tight ? "px-4 pb-2.5 pt-2 text-center text-xs" : "px-6 pb-4 pt-2.5 text-[0.7rem]"}`}>
+          {tight
+            ? "Messages go to AI models; a short summary is kept."
+            : "Your messages go to the AI models that answer them. Dumbledore remembers which pages he used, never your words, and forgets the chat when you end it; a short summary is kept so Mr. Hota can follow up."}{" "}
+          <button type="button" onClick={() => goTo("/privacy", "button")} className="underline underline-offset-2 hover:text-accent pointer-coarse:-m-3 pointer-coarse:p-3">
             Privacy
           </button>
         </p>

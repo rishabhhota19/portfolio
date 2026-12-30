@@ -23,7 +23,7 @@ export function ThemeToggle() {
           localStorage.setItem("theme", next);
         } catch {}
       }}
-      className="inline-flex size-9 items-center justify-center rounded-full border border-rule text-muted transition-colors duration-500 hover:border-accent hover:text-accent"
+      className="inline-flex size-9 pointer-coarse:size-11 items-center justify-center rounded-full border border-rule text-muted transition-colors duration-500 hover:border-accent hover:text-accent"
       aria-label={`Switch to the ${next} theme`}
       title={`Switch to the ${next} theme`}
       suppressHydrationWarning

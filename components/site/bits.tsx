@@ -21,7 +21,7 @@ export function SectionHead({
       {href ? (
         <Link
           href={href}
-          className="shrink-0 rounded-full border border-rule px-3.5 py-2 text-sm transition-colors duration-500 hover:border-accent hover:text-accent"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-rule px-3.5 py-2 text-sm pointer-coarse:min-h-11 transition-colors duration-500 hover:border-accent hover:text-accent"
         >
           {linkLabel ?? "View all"} <span aria-hidden>→</span>
         </Link>
