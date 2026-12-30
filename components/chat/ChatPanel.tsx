@@ -1,7 +1,7 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { track } from "@/lib/analytics";
 import { sessionId } from "@/lib/visit";
 import site from "@/content/site.json";
@@ -24,7 +24,7 @@ import { agentCoversPage, useWideScreen } from "./agent-state";
 import { AgentTabs } from "./AgentTabs";
 import type { PendingQuestion } from "./ChatLauncher";
 import { LeadForm } from "./LeadForm";
-import { giveUpStep, keyboardOnScreen, useKeyboardFit } from "./phone";
+import { giveUpStep, keyboardOnScreen, marked, useKeyboardFit } from "./phone";
 import dynamic from "next/dynamic";
 
 // The booking card loads when Dumbledore (or the visitor) opens it, not with the chat.
@@ -61,6 +61,8 @@ type Props = {
   onMinimize: () => void;
   /** The visitor ended the chat (the conversation is deleted), as opposed to putting it aside. */
   onEnd?: () => void;
+  /** The pages behind this one, this one last, for "go back". The 3D page does its own going back. */
+  trail?: RefObject<string[]>;
   pendingQuestion: PendingQuestion | null;
   onPendingHandled: () => void;
   /** Inside the 3D page (components/chat/EmbeddedAgent.tsx): the panel fills its frame, and instead of changing this
@@ -89,7 +91,7 @@ const newId = () => crypto.randomUUID();
 
 /** Smooth scrolling, unless the visitor asked their system for less motion. */
 const scrollBehavior = (): ScrollBehavior => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
-export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingHandled, embedded = false, pagePath }: Props) {
+export function ChatPanel({ open, onMinimize, onEnd, trail, pendingQuestion, onPendingHandled, embedded = false, pagePath }: Props) {
   const router = useRouter();
   const beside = useWideScreen() && !embedded; // a wide screen: the agent sits beside the site, not over it
   // Anywhere else (a phone, a tablet, the 3D page's window) height is what runs out, so only the question field and one
@@ -299,13 +301,6 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
     [router, onMinimize, embedded],
   );
 
-  // How many pages of this site the visitor has seen: "go back" must never send them off the site.
-  const pathname = usePathname();
-  const pagesSeen = useRef(0);
-  useEffect(() => {
-    pagesSeen.current += 1;
-  }, [pathname]);
-
   // Dumbledore doing what was asked where the visitor already is. Embedded, the 3D page does it, in chambers.
   const moveUi = useCallback(
     (what: UiMove) => {
@@ -318,8 +313,13 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
         return goTo(PAGE_ORDER[(at + step + PAGE_ORDER.length) % PAGE_ORDER.length], "agent");
       }
       if (what === "back") {
-        if (pagesSeen.current < 2) return goTo("/", "agent");
-        window.history.go(giveUpStep() ? -2 : -1); // past the chat's own step, if it still has one
+        const steps = marked() ? 2 : 1; // past the chat's own step, if it still has one
+        // "Go back" must never send them off the site. Newer browsers say how far back this site goes; for the rest
+        // there is the trail.
+        const depth = (window as { navigation?: { currentEntry?: { index: number } | null } }).navigation?.currentEntry?.index;
+        if (depth === undefined ? (trail?.current.length ?? 0) < 2 : depth < steps) return goTo("/", "agent");
+        giveUpStep();
+        window.history.go(-steps);
       } else {
         giveUpStep(); // or closing the chat would put the page back where it was
         const page = window.innerHeight * 0.8;
@@ -328,7 +328,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
       }
       if (agentCoversPage()) onMinimize(); // the chat covers a phone: step aside
     },
-    [embedded, goTo, onMinimize],
+    [embedded, goTo, onMinimize, trail],
   );
 
   const ask = useCallback(
@@ -691,8 +691,7 @@ export function ChatPanel({ open, onMinimize, onEnd, pendingQuestion, onPendingH
           ) : (
             <span>
               Answers from his real work
-              {/* Beside the two buttons of the 3D page's window, a phone has no room for the second half. */}
-              <span className={embedded ? "hidden min-[26rem]:inline" : ""}> · takes you to any page</span>
+              {embedded ? null : " · takes you to any page" /* no room beside the two buttons of the 3D page's window */}
             </span>
           )}
         </p>

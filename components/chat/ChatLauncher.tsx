@@ -29,6 +29,14 @@ export function ChatLauncher() {
   const [inChat, setInChat] = useState(false); // a chat is under way (opened, not ended): the tabs stay on a phone
   const [pending, setPending] = useState<PendingQuestion | null>(null);
   const [failed, setFailed] = useState(false); // the chat's code didn't load: the page stays whole, and says so
+  // The pages between where the visitor came in and where they are, for "go back". Kept here and not in the panel, which
+  // only exists from the first time the agent opens: he knew nothing of the pages before that. A page already on the
+  // trail cuts it there, so the first page always has nothing behind it.
+  const trail = useRef<string[]>([]);
+  useEffect(() => {
+    const at = trail.current.indexOf(pathname);
+    trail.current = at < 0 ? [...trail.current, pathname] : trail.current.slice(0, at + 1);
+  }, [pathname]);
   const opener = useRef<HTMLElement | null>(null); // what had keyboard focus when the agent opened
 
   useEffect(() => {
@@ -103,6 +111,7 @@ export function ChatLauncher() {
               setInChat(false);
               setPending(null); // a question still waiting its turn belonged to that chat
             }}
+            trail={trail}
             pendingQuestion={pending}
             onPendingHandled={() => setPending(null)}
           />
