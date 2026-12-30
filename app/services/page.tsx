@@ -65,7 +65,7 @@ export default function ServicesPage() {
             <div className="flex flex-col items-start gap-2 md:items-end md:text-right">
               <AskAgentButton
                 question={`What would it look like to hire him for this: ${s.title}?`}
-                className="group inline-flex items-center gap-2 rounded-full border border-accent/45 px-4 py-2 text-sm transition-colors duration-500 hover:border-accent hover:text-accent"
+                className="group inline-flex items-center gap-2 rounded-full border border-accent/45 px-4 py-2 text-sm pointer-coarse:min-h-11 transition-colors duration-500 hover:border-accent hover:text-accent"
               >
                 <span className="pulse-dot inline-block size-2 rounded-full bg-accent" aria-hidden />
                 Ask Dumbledore
@@ -74,7 +74,7 @@ export default function ServicesPage() {
                 href={`mailto:${site.email}?subject=${encodeURIComponent(`Build: ${s.title}`)}`}
                 data-umami-event="email_click"
                 data-umami-event-from="services"
-                className="link-underline inline-flex items-center gap-1.5 text-sm text-muted hover:text-accent"
+                className="link-underline inline-flex items-center gap-1.5 text-sm text-muted hover:text-accent pointer-coarse:min-h-11"
               >
                 <MailIcon className="size-4" />
                 Email about this ↗

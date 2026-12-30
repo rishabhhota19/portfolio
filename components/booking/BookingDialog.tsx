@@ -47,7 +47,7 @@ export function BookingDialog() {
             type="button"
             onClick={() => ref.current?.close()}
             aria-label="Close"
-            className="absolute right-4 top-4 z-10 grid size-9 place-items-center rounded-full border border-rule bg-paper text-muted hover:text-ink"
+            className="absolute right-4 top-4 z-10 grid size-9 place-items-center rounded-full border border-rule bg-paper pointer-coarse:size-11 text-muted hover:text-ink"
           >
             <svg viewBox="0 0 24 24" className="size-4" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M6 6l12 12M18 6 6 18" />

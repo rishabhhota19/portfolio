@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import site from "@/content/site.json";
+import { keyboardOnScreen } from "@/components/chat/phone";
 import { Field, TextField } from "@/components/site/Field";
 import { track } from "@/lib/analytics";
 import { sessionId } from "@/lib/visit";
@@ -49,6 +50,13 @@ export function BookingCard({ from, topic = "", chat, page, onBooked, onCancel, 
   }, [focusOnOpen]);
   const [day, setDay] = useState("");
   const [slot, setSlot] = useState("");
+  // On a phone the open times fill the screen and the details open below it, so picking one seemed to do nothing. There
+  // the days and times fold into one line once a time is picked, and the details follow right under it.
+  const [folded, setFolded] = useState(false);
+  const chosenLine = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (folded) chosenLine.current?.focus(); // the pressed time is gone; this also brings the line into view
+  }, [folded]);
   const [picked, setPicked] = useState(false); // a time was chosen once: the details stay from then on, whatever happens to it
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState("");
@@ -98,6 +106,7 @@ export function BookingCard({ from, topic = "", chat, page, onBooked, onCancel, 
         setProblem(said.message ?? "That didn't go through. Please send an email instead.");
         if (said.error === "taken") {
           setSlot("");
+          setFolded(false);
           fetchSlots();
         }
         return;
@@ -168,7 +177,20 @@ export function BookingCard({ from, topic = "", chat, page, onBooked, onCancel, 
         <>
           {/* Plain buttons that say whether they're picked (aria-pressed): Tab reaches each one, and the chosen day
               and time are solid gold with the paper colour on top, readable in both themes. */}
-          <div className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(3.4rem,1fr))] gap-1.5" role="group" aria-label="Day">
+          {folded && slot ? (
+            <div ref={chosenLine} tabIndex={-1} className="mt-4 flex items-center justify-between gap-2 rounded-2xl border border-accent py-1 pl-4 pr-1 outline-none">
+              <p className="py-1 leading-tight">
+                <span className="block text-xs text-muted">Your time</span>
+                <span className="font-medium">
+                  {fmt(slot, { weekday: "short", day: "numeric", month: "short" })}, {time(slot)}
+                </span>
+              </p>
+              <button type="button" onClick={() => setFolded(false)} className="min-h-11 rounded-full px-3 text-sm text-accent">
+                Change
+              </button>
+            </div>
+          ) : null}
+          <div hidden={folded} className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(3.4rem,1fr))] gap-1.5" role="group" aria-label="Day">
             {days.map((d) => {
               const on = d === chosen;
               return (
@@ -185,14 +207,14 @@ export function BookingCard({ from, topic = "", chat, page, onBooked, onCancel, 
                     on ? "border-accent bg-accent text-accent-ink" : "border-field hover:border-accent"
                   }`}
                 >
-                  <span className={`text-[0.65rem] uppercase tracking-wider ${on ? "" : "text-muted"}`}>{fmt(d[0], { weekday: "short" })}</span>
+                  <span className={`text-[0.65rem] uppercase tracking-wider pointer-coarse:text-xs pointer-coarse:tracking-normal ${on ? "" : "text-muted"}`}>{fmt(d[0], { weekday: "short" })}</span>
                   <span className="font-serif text-xl leading-none">{fmt(d[0], { day: "numeric" })}</span>
-                  <span className={`text-[0.65rem] ${on ? "" : "text-muted"}`}>{fmt(d[0], { month: "short" })}</span>
+                  <span className={`text-[0.65rem] pointer-coarse:text-xs ${on ? "" : "text-muted"}`}>{fmt(d[0], { month: "short" })}</span>
                 </button>
               );
             })}
           </div>
-          <div className={`mt-3 grid gap-1.5 ${compact ? "grid-cols-3" : "grid-cols-3 sm:grid-cols-4"}`} role="group" aria-label="Time">
+          <div hidden={folded} className={`mt-3 grid gap-1.5 ${compact ? "grid-cols-3" : "grid-cols-3 sm:grid-cols-4"}`} role="group" aria-label="Time">
             {chosen.map((s) => {
               const on = slot === s;
               return (
@@ -203,13 +225,14 @@ export function BookingCard({ from, topic = "", chat, page, onBooked, onCancel, 
                   onClick={() => {
                     setSlot(s);
                     setPicked(true);
+                    setFolded(keyboardOnScreen());
                   }}
-                  className={`rounded-xl border px-2 py-2 text-sm transition-colors duration-300 ${
+                  className={`rounded-xl border px-2 py-2 text-sm transition-colors duration-300 pointer-coarse:min-h-11 ${
                     on ? "border-accent bg-accent text-accent-ink" : "border-field hover:border-accent"
                   }`}
                 >
                   {time(s)}
-                  {inIndia() ? null : <span className={`block text-[0.62rem] ${on ? "" : "text-muted"}`}>{time(s, "Asia/Kolkata")} IST</span>}
+                  {inIndia() ? null : <span className={`block text-[0.62rem] pointer-coarse:text-xs ${on ? "" : "text-muted"}`}>{time(s, "Asia/Kolkata")} IST</span>}
                 </button>
               );
             })}
@@ -253,7 +276,7 @@ export function BookingCard({ from, topic = "", chat, page, onBooked, onCancel, 
 
       <div className="mt-4 flex items-center justify-end gap-2">
         {onCancel ? (
-          <button type="button" onClick={onCancel} className="label px-3 py-2 hover:text-ink">
+          <button type="button" onClick={onCancel} className="label px-3 py-2 hover:text-ink pointer-coarse:min-h-11">
             Cancel
           </button>
         ) : null}

@@ -10,7 +10,7 @@ export function AgentTabs({ view, onPick, className = "" }: { view: AgentView; o
       type="button"
       aria-pressed={view === name}
       onClick={() => onPick(name)}
-      className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm transition-colors duration-300 ${
+      className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm pointer-coarse:min-h-11 transition-colors duration-300 ${
         view === name ? "bg-accent text-accent-ink" : "text-muted hover:text-ink"
       }`}
     >
@@ -19,7 +19,7 @@ export function AgentTabs({ view, onPick, className = "" }: { view: AgentView; o
     </button>
   );
   return (
-    <div role="group" aria-label="Show the agent or the site" className={`inline-flex rounded-full border border-rule bg-surface p-1 ${className}`}>
+    <div role="group" aria-label="Show the agent or the site" className={`inline-flex rounded-full border border-rule bg-surface p-1 pointer-coarse:p-0.5 ${className}`}>
       {tab("agent", "Agent")}
       {tab("site", "Site")}
     </div>

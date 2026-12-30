@@ -31,36 +31,36 @@ export function Footer() {
             {site.title} · {site.location}
           </p>
         </div>
-        <div className="flex flex-col gap-2 text-sm">
+        <div className="flex flex-col gap-2 text-sm pointer-coarse:gap-0">
           <span className="label mb-1">Contact</span>
-          <a className="link-underline inline-flex w-fit items-center gap-2" href={`mailto:${site.email}`} data-umami-event="email_click">
+          <a className="link-underline inline-flex w-fit items-center gap-2 pointer-coarse:min-h-11" href={`mailto:${site.email}`} data-umami-event="email_click">
             <MailIcon className="size-4 text-accent" />
             {site.email}
           </a>
-          <a className="link-underline inline-flex w-fit items-center gap-2" href={site.linkedin} target="_blank" rel="noreferrer" data-umami-event="linkedin_click">
+          <a className="link-underline inline-flex w-fit items-center gap-2 pointer-coarse:min-h-11" href={site.linkedin} target="_blank" rel="noreferrer" data-umami-event="linkedin_click">
             <LinkedInIcon className="size-4 text-accent" />
             LinkedIn ↗
           </a>
           {site.github ? (
-            <a className="link-underline inline-flex w-fit items-center gap-2" href={site.github} target="_blank" rel="noreferrer" data-umami-event="github_click">
+            <a className="link-underline inline-flex w-fit items-center gap-2 pointer-coarse:min-h-11" href={site.github} target="_blank" rel="noreferrer" data-umami-event="github_click">
               <GitHubIcon className="size-4 text-accent" />
               GitHub ↗
             </a>
           ) : null}
-          <a className="link-underline inline-flex w-fit items-center gap-2" href={site.resume} data-umami-event="resume_download" data-umami-event-from="footer">
+          <a className="link-underline inline-flex w-fit items-center gap-2 pointer-coarse:min-h-11" href={site.resume} data-umami-event="resume_download" data-umami-event-from="footer">
             <DocumentIcon className="size-4 text-accent" />
             Résumé (PDF)
           </a>
         </div>
-        <div className="flex flex-col gap-2 text-sm">
+        <div className="flex flex-col gap-2 text-sm pointer-coarse:gap-0">
           <span className="label mb-1">Colophon</span>
           <p className="text-muted">
             {site.location}. Built with Next.js, LangGraph and RAG on a ₹0/month stack.
           </p>
-          <Link href="/blog/how-my-portfolio-agent-works" className="link-underline w-fit">
+          <Link href="/blog/how-my-portfolio-agent-works" className="link-underline inline-flex w-fit items-center pointer-coarse:min-h-11">
             How the agent works →
           </Link>
-          <Link href="/privacy" className="link-underline w-fit text-muted">
+          <Link href="/privacy" className="link-underline inline-flex w-fit items-center text-muted pointer-coarse:min-h-11">
             Privacy
           </Link>
         </div>

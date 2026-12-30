@@ -5,10 +5,12 @@ import { usePathname } from "next/navigation";
 import { track } from "@/lib/analytics";
 import { isPrivatePath } from "@/lib/private";
 import { warmAgent } from "@/lib/visit";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { LazyPart } from "@/components/site/LazyPart";
+import { useWideScreen } from "./agent-state";
 import { AgentTabs } from "./AgentTabs";
 import { HIDE_AGENT_EVENT, OPEN_AGENT_EVENT, openAgent, type OpenAgentDetail } from "./events";
+import { useBackCloses } from "./phone";
 
 // The panel (and its logic) only downloads the first time someone opens the agent.
 const ChatPanel = dynamic(() => import("./ChatPanel").then((m) => m.ChatPanel), { ssr: false });
@@ -60,6 +62,9 @@ export function ChatLauncher() {
   // The stylesheet moves the site aside while he is on screen, and the header reads the same mark (agent-state.ts).
   const admin = isPrivatePath(pathname); // the dashboard and the booking decision page have no visitor chat
   const shown = open && !admin && !failed;
+  const wide = useWideScreen();
+  const hide = useCallback(() => setOpen(false), []);
+  useBackCloses(shown && !wide, hide);
   useEffect(() => {
     if (shown) document.documentElement.dataset.agent = "open";
     else delete document.documentElement.dataset.agent;
@@ -93,7 +98,7 @@ export function ChatLauncher() {
         <LazyPart what="The chat" onFail={() => setFailed(true)} className="fixed bottom-4 left-4 z-50 max-w-xs shadow-[var(--lift)]">
           <ChatPanel
             open={open}
-            onMinimize={() => setOpen(false)}
+            onMinimize={hide}
             onEnd={() => {
               setInChat(false);
               setPending(null); // a question still waiting its turn belonged to that chat

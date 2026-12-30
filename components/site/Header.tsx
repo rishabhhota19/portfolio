@@ -92,7 +92,7 @@ export function Header() {
       className="site-header sticky top-0 z-30 border-b border-rule bg-paper/85 backdrop-blur-md"
     >
       <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-8 md:gap-4">
-        <Link href="/" onClick={() => setMenu(false)} className="flex shrink-0 items-center gap-3" aria-label={`${site.name}, home`}>
+        <Link href="/" onClick={() => setMenu(false)} className="flex shrink-0 items-center gap-3 pointer-coarse:min-h-11" aria-label={`${site.name}, home`}>
           <span className="grid size-10 place-items-center rounded-xl bg-accent text-[0.95rem] font-bold text-accent-ink" aria-hidden>
             RH
           </span>
@@ -170,36 +170,38 @@ export function Header() {
 
       {/* Outside the header: its blur and slide would otherwise pin this "fixed" layer inside the header bar. */}
       {menu ? (
+        // Every section and both buttons fit without scrolling on a phone in its browser, bars and all: the buttons share
+        // a row, and a screen shorter than 40rem (an iPhone SE shows 553 px) sets the links a step smaller.
         <div ref={panel} id="mobile-menu" className="fixed inset-x-0 bottom-0 top-[4.3rem] z-30 flex flex-col bg-paper md:hidden">
-          <nav aria-label="Main" className="flex-1 overflow-y-auto px-6 py-4">
+          <nav aria-label="Main" className="flex-1 overflow-y-auto overscroll-contain px-6 py-4 [@media(max-height:40rem)]:py-2">
             <ul>
               {links.map((l) => (
                 <li key={l.href}>
                   <Link
                     href={l.href}
                     onClick={() => setMenu(false)}
-                    className={`block py-2.5 font-serif text-3xl ${isActive(l.href) ? "text-accent" : ""}`}
+                    className={`block py-2.5 font-serif text-3xl [@media(max-height:40rem)]:py-1.5 [@media(max-height:40rem)]:text-2xl ${isActive(l.href) ? "text-accent" : ""}`}
                   >
                     {l.label}
                   </Link>
                 </li>
               ))}
               <li>
-                <a href="/3d" data-umami-event="three_d_open" data-umami-event-from="menu" className="flex items-center gap-3 py-2.5 font-serif text-3xl">
+                <a href="/3d" data-umami-event="three_d_open" data-umami-event-from="menu" className="flex items-center gap-3 py-2.5 font-serif text-3xl [@media(max-height:40rem)]:py-1.5 [@media(max-height:40rem)]:text-2xl">
                   3D tour
                   <span className="rounded-full bg-accent px-2.5 py-0.5 font-sans text-xs font-bold text-accent-ink">New</span>
                 </a>
               </li>
             </ul>
-            <div className="mt-6 flex items-center gap-3 text-muted">
+            <div className="mt-6 flex items-center gap-3 text-muted [@media(max-height:40rem)]:mt-1">
               <ThemeToggle />
               <span className="text-sm">Theme</span>
             </div>
           </nav>
-          <div className="flex flex-col gap-2.5 border-t border-rule px-6 pb-8 pt-4">
-            <BookCall from="menu" className="btn-lg w-full">Book a 30-min call</BookCall>
+          <div className="flex flex-wrap gap-2.5 border-t border-rule px-4 pb-5 pt-3">
+            <BookCall from="menu" className="min-h-[3.25rem] flex-[1_1_9.5rem] !px-2" />
             {chat ? (
-              <button type="button" onClick={ask} className="btn-ghost btn-lg w-full !border-accent !text-accent">
+              <button type="button" onClick={ask} className="btn-ghost min-h-[3.25rem] flex-[1_1_9.5rem] !border-accent !px-2 !text-accent">
                 <SparkleIcon />
                 Ask Dumbledore
               </button>
