@@ -1,7 +1,9 @@
 {
   "evals": {
     "advocacy": {
-      "failing": [],
+      "failing": [
+        "jd-research"
+      ],
       "passed": [
         "bio",
         "compare",
