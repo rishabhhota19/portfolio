@@ -2,7 +2,8 @@
   "evals": {
     "advocacy": {
       "failing": [
-        "compare"
+        "compare",
+        "jd-agentic"
       ],
       "passed": [
         "bio",
